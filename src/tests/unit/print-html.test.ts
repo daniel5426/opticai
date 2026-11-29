@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { printHtml, setDirectPrintingEnabled } from '@/lib/pdf-exporter';
+import { printHtml, registerPrintPreview, setDirectPrintingEnabled } from '@/lib/pdf-exporter';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
@@ -34,9 +34,23 @@ it('prints from a hidden frame that stays while the dialog is open, until the ne
   expect(document.querySelectorAll('iframe')).toHaveLength(1);
 });
 
-it('uses the native printer by default and skips the dialog when submission succeeds', async () => {
+it('shows the preview unless direct printing was switched on', async () => {
+  const printHtmlSilently = vi.fn();
+  vi.stubGlobal('electronAPI', { printHtmlSilently });
+  const preview = vi.fn();
+  const unregister = registerPrintPreview(preview);
+
+  await printHtml('<p>order</p>');
+  unregister();
+
+  expect(printHtmlSilently).not.toHaveBeenCalled();
+  expect(preview).toHaveBeenCalledExactlyOnceWith('<p>order</p>');
+});
+
+it('uses the native printer when direct printing is on and skips the dialog when submission succeeds', async () => {
   const printHtmlSilently = vi.fn().mockResolvedValue(true);
   vi.stubGlobal('electronAPI', { printHtmlSilently });
+  setDirectPrintingEnabled(true);
 
   await printHtml('<p>order</p>');
 
@@ -61,6 +75,7 @@ it.each([false, new Error('Printer unavailable')])('falls back to the dialog whe
   if (result instanceof Error) printHtmlSilently.mockRejectedValue(result);
   else printHtmlSilently.mockResolvedValue(result);
   vi.stubGlobal('electronAPI', { printHtmlSilently });
+  setDirectPrintingEnabled(true);
 
   const printed = observePrintDialog();
   await printHtml('<p>referral</p>');

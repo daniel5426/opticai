@@ -170,6 +170,8 @@ export interface ElectronAPI {
   migrationUploadBundle: (payload: { apiBaseUrl: string; jobId: string; zipPath: string; accessToken: string }) => Promise<any>;
   migrationUploadStatus: (payload: { jobId: string }) => Promise<Record<string, any> | null>;
   printHtmlSilently?: (html: string) => Promise<boolean>;
+  listPrinters?: () => Promise<import('../lib/print/print-types').SystemPrinter[]>;
+  printDocument?: (payload: import('../lib/print/print-types').PrintDocumentPayload) => Promise<import('../lib/print/print-types').PrintDocumentResult>;
   exportHtmlToPdf: (payload: {
     html: string;
     defaultFileName: string;

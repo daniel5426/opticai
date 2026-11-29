@@ -24,9 +24,10 @@ export function supportsDirectPrinting(): boolean {
   return typeof window.electronAPI?.printHtmlSilently === "function";
 }
 
+/** Opt-in: unless it was switched on, printing shows the preview first. */
 export function isDirectPrintingEnabled(): boolean {
   try {
-    return localStorage.getItem(DIRECT_PRINT_KEY) !== "false";
+    return localStorage.getItem(DIRECT_PRINT_KEY) === "true";
   } catch {
     return false;
   }
@@ -36,9 +37,21 @@ export function setDirectPrintingEnabled(enabled: boolean): void {
   localStorage.setItem(DIRECT_PRINT_KEY, String(enabled));
 }
 
+type PrintPreviewHandler = (html: string) => void;
+
+let previewHandler: PrintPreviewHandler | null = null;
+
+/** The app's print preview registers itself here. Returns a function that unregisters it. */
+export function registerPrintPreview(handler: PrintPreviewHandler) {
+  previewHandler = handler;
+  return () => {
+    if (previewHandler === handler) previewHandler = null;
+  };
+}
+
 /**
- * Uses the default printer when direct printing is enabled and available. Otherwise opens the print dialog.
- * The page sits in a hidden frame. print() can return while the dialog is still open, so the frame stays until the next print.
+ * Uses the default printer when direct printing is enabled and available. Otherwise opens the print preview,
+ * or the print dialog when no preview is mounted.
  */
 export async function printHtml(html: string): Promise<void> {
   const printDirectly = window.electronAPI?.printHtmlSilently;
@@ -46,10 +59,22 @@ export async function printHtml(html: string): Promise<void> {
     try {
       if (await printDirectly(html)) return;
     } catch {
-      // The print dialog lets the user choose a printer if direct submission fails.
+      // The preview or the print dialog lets the user choose a printer if direct submission fails.
     }
   }
 
+  if (previewHandler) {
+    previewHandler(html);
+    return;
+  }
+  await printInFrame(html);
+}
+
+/**
+ * Opens the system's or the browser's print dialog for a page.
+ * The page sits in a hidden frame. print() can return while the dialog is still open, so the frame stays until the next print.
+ */
+export async function printInFrame(html: string): Promise<void> {
   document.getElementById(PRINT_FRAME_ID)?.remove();
   const frame = document.createElement("iframe");
   frame.id = PRINT_FRAME_ID;

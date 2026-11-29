@@ -15,19 +15,19 @@ it('shows the setting only when the desktop printing bridge is available', () =>
   expect(screen.queryByRole('switch')).toBeNull();
 });
 
-it.each(['he', 'en', 'fr'])('defaults to direct printing and remembers opting out in %s', async (locale) => {
+it.each(['he', 'en', 'fr'])('leaves direct printing off and remembers opting in in %s', async (locale) => {
   await i18n.changeLanguage(locale);
   vi.stubGlobal('electronAPI', { printHtmlSilently: vi.fn() });
   const { container, unmount } = render(<PrintingPreferences />);
   const preference = screen.getByRole('switch', { name: i18n.t('printing.direct') });
 
   expect(container.firstElementChild).toHaveAttribute('dir', locale === 'he' ? 'rtl' : 'ltr');
-  expect(preference).toBeChecked();
+  expect(preference).not.toBeChecked();
   expect(preference).toHaveAccessibleDescription(i18n.t('printing.description'));
   fireEvent.click(preference);
-  expect(preference).not.toBeChecked();
+  expect(preference).toBeChecked();
 
   unmount();
   render(<PrintingPreferences />);
-  expect(screen.getByRole('switch', { name: i18n.t('printing.direct') })).not.toBeChecked();
+  expect(screen.getByRole('switch', { name: i18n.t('printing.direct') })).toBeChecked();
 });

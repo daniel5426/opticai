@@ -1,5 +1,6 @@
 import googleCalendarTranslations from "./google-calendar.json";
 import printingTranslations from "./printing.json";
+import printPreviewTranslations from "./print-preview.json";
 import contactLensDiametersTranslations from "./contact-lens-diameters.json";
 import layoutDurationTranslations from "./layout-duration.json";
 import scannerTranslations from "./scanner.json";
@@ -1449,6 +1450,10 @@ for (const [language, translations] of Object.entries(contactLensDiametersTransl
 
 for (const [language, translations] of Object.entries(googleCalendarTranslations)) {
   i18n.addResourceBundle(language, "translation", { googleCalendar: translations }, true, true);
+}
+
+for (const [language, translations] of Object.entries(printPreviewTranslations)) {
+  i18n.addResourceBundle(language, "translation", { printPreview: translations }, true, true);
 }
 
 for (const [language, translations] of Object.entries(printingTranslations)) {

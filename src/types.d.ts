@@ -67,6 +67,8 @@ declare interface Window {
     // Medical Log operations
     getMedicalLogsByClient: (clientId: number) => Promise<any[]>;
     createMedicalLog: (logData: any) => Promise<any>;
+    listPrinters?: () => Promise<import('./lib/print/print-types').SystemPrinter[]>;
+    printDocument?: (payload: import('./lib/print/print-types').PrintDocumentPayload) => Promise<import('./lib/print/print-types').PrintDocumentResult>;
     exportHtmlToPdf?: (payload: {
       html: string;
       defaultFileName: string;

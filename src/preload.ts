@@ -105,6 +105,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   migrationUploadBundle: (payload: { apiBaseUrl: string; jobId: string; zipPath: string; accessToken: string }) => ipcRenderer.invoke('migration-upload-bundle', payload),
   migrationUploadStatus: (payload: { jobId: string }) => ipcRenderer.invoke('migration-upload-status', payload),
   printHtmlSilently: (html: string) => ipcRenderer.invoke('print-html-silently', html),
+  listPrinters: () => ipcRenderer.invoke('print-list-printers'),
+  printDocument: (payload: import('./lib/print/print-types').PrintDocumentPayload) => ipcRenderer.invoke('print-document', payload),
   exportHtmlToPdf: (payload: { html: string; defaultFileName: string }) => ipcRenderer.invoke('export-html-to-pdf', payload),
   onUserLogoutBeforeClose: (callback: () => Promise<void> | void) => {
     const handler = async () => {
