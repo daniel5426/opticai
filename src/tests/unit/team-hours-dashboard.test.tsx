@@ -116,7 +116,7 @@ test("a CEO edits a shift's hours from the list; others get no pencil", async ()
   const end = screen.getByLabelText("שעת סיום");
   await userEvent.clear(end);
   await userEvent.type(end, "15:00");
-  expect(screen.getByLabelText("6 ש׳ 1 ד׳")).toBeInTheDocument();
+  expect(await screen.findByLabelText("6 ש׳ 1 ד׳")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "שמירה" }));
   await waitFor(() => expect(api.updateWorkShift).toHaveBeenCalledWith(7, { start_time: "08:59", end_time: "15:00", duration_minutes: 361 }));
 });

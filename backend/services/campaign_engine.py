@@ -147,6 +147,11 @@ def estimate(db, campaign, d, acct, test_destinations=None, retry_run=None):
     total, included = 0, 0
     errors = []
     if not prices.enabled or not settings.CAMPAIGN_SENDING_ENABLED: errors.append('sending_disabled')
+    for channel in ('email', 'sms'):
+        requested = getattr(campaign, channel + '_enabled') and (
+            test_destinations is None or any(item.get(channel) for item in test_destinations))
+        if requested and not getattr(acct, channel + '_sending_enabled'):
+            errors.append(f'{channel}_paused_by_owner')
     if campaign.email_enabled and not providers.email_ready(): errors.append('email_not_configured')
     if campaign.email_enabled and not money.clinic_settings(db, campaign.clinic_id).reply_to: errors.append('reply_to_required')
     adapter = providers.sms_adapter()

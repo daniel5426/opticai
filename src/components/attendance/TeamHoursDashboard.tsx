@@ -421,7 +421,7 @@ export function TeamHoursDashboard({ users, canEditShifts = false, canManageShif
         apiClient.getNationalIds(workers.map((user) => user.id!)),
         Promise.all(workers.map((user) => apiClient.getWorkShiftsByUserAndRange(user.id!, range.from, range.to))),
       ]);
-      if (shifts.some((response) => response.error)) throw new Error("shifts");
+      if (ids.error || shifts.some((response) => response.error)) throw new Error("shifts");
       await printHtml(attendanceReportHtml({
         from: range.from,
         to: range.to,

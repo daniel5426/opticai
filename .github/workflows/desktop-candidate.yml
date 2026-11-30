@@ -66,6 +66,7 @@ jobs:
       - name: Generate production environment file
         run: |
           cat > .env.production <<'EOF'
+          VITE_CAMPAIGNS_ENABLED=true
           VITE_API_URL=${{ secrets.VITE_API_URL }}
           DOWNLOAD_PAGE_URL=${{ secrets.DOWNLOAD_PAGE_URL }}
           GOOGLE_DESKTOP_CLIENT_ID=${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
@@ -131,6 +132,7 @@ jobs:
         shell: pwsh
         run: |
           @"
+          VITE_CAMPAIGNS_ENABLED=true
           VITE_API_URL=${{ secrets.VITE_API_URL }}
           DOWNLOAD_PAGE_URL=${{ secrets.DOWNLOAD_PAGE_URL }}
           GOOGLE_DESKTOP_CLIENT_ID=${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}

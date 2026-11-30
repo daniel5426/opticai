@@ -94,6 +94,20 @@ describe.each(['he','en','fr'])('campaign workspace in %s',locale=>{
   expect(screen.getByRole('button',{name:i18n.t('campaign.send')})).toBeDisabled();
   expect(screen.getByText(i18n.t('campaign.billingUnits')).parentElement).toHaveTextContent('7');
  });
+ it('shows one SMS count when multiple network segments use one credit per recipient', async () => {
+  await i18n.changeLanguage(locale);
+  const request = mocks.request.getMockImplementation()!;
+  mocks.request.mockImplementation(async (path, ...args) => {
+   const result = await request(path, ...args);
+   return path.endsWith('/preview') ? { ...result, billing_units: result.sms } : result;
+  });
+  render(<CampaignsPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Recall' }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: i18n.t('campaign.review') }), { button: 0, ctrlKey: false });
+  await screen.findByText(i18n.t('campaign.sending_disabled'));
+  expect(screen.getByText(i18n.t('campaign.sms'), { exact: true }).parentElement).toHaveTextContent('3');
+  expect(screen.queryByText(i18n.t('campaign.billingUnits'))).not.toBeInTheDocument();
+ });
  it('preserves audience conditions when switching between all clients and a focused audience',async()=>{
   await i18n.changeLanguage(locale);render(<CampaignsPage/>);
   fireEvent.click(await screen.findByRole('button',{name:'Recall'}));

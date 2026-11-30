@@ -98,14 +98,15 @@ export function attendanceReportHtml({ from, to, clinicName, workers, t, locale,
     <span class="meta">${escape([clinicName, t("attendanceReportPrinted", { date: fullDate(printedAt) })].filter(Boolean).join(" · "))}</span></div>`;
   const time = (value?: string | null) => `<span class="ltr">${escape((value || "").slice(0, 5))}</span>`;
   const hours = (minutes: number) => `<span class="ltr">${hoursMinutes(minutes)}</span>`;
-  const listAllDays = eachDay(from, to).length <= ALL_DAYS_LIMIT;
+  const rangeDays = 1 + (Date.parse(to) - Date.parse(from)) / 86_400_000;
+  const calendarDays = rangeDays > 0 && rangeDays <= ALL_DAYS_LIMIT ? eachDay(from, to) : undefined;
 
   const workerPage = (worker: AttendanceReportWorker) => {
     const byDay = new Map<string, WorkShift[]>();
     for (const shift of [...worker.shifts].sort((a, b) => `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`))) {
       byDay.set(shift.date, [...(byDay.get(shift.date) || []), shift]);
     }
-    const days = listAllDays ? eachDay(from, to) : [...byDay.keys()];
+    const days = calendarDays ?? [...byDay.keys()];
     const rows = days.flatMap((date) => {
       const shifts = byDay.get(date) || [];
       const rest = isRestDay(date) && !shifts.length ? ' class="rest"' : "";

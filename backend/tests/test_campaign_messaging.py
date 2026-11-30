@@ -1075,3 +1075,40 @@ def test_checkout_migration_keeps_legacy_payment_identity_and_money(state):
         with Operations.context(MigrationContext.configure(connection)):module.upgrade()
         assert connection.execute(text("SELECT amount_minor,status,provider_login,checkout_mode FROM messaging_topups WHERE id='old-checkout'")).one()==(12345,'paid',None,'hosted_fields')
     s.db.expire_all()
+
+
+def test_owner_channel_pause_blocks_quotes_and_releases_unsent_reservations(state, monkeypatch):
+    s = state
+    run = quote_run(s)
+    path = f'/admin/messaging/companies/{s.company.id}'
+    payload = {'email_sending_enabled': False, 'sms_sending_enabled': True, 'reason': 'Pause this company'}
+    assert s.http.put(path + '/channels', json=payload).status_code == 403
+    monkeypatch.setattr(settings, 'OWNER_USER_IDS', str(s.user.id))
+    assert s.http.put(path + '/channels', json=payload).json() == {
+        'email_sending_enabled': False, 'sms_sending_enabled': True}
+    quote = s.http.post(f'/campaigns/{s.c.id}/preview', json={}).json()
+    assert 'email_paused_by_owner' in quote['errors']
+    assert 'sms_paused_by_owner' not in quote['errors']
+    assert s.http.get('/messaging/summary').json()['email_sending_enabled'] is False
+    other = s.http.get(f'/admin/messaging/companies/{s.other.company_id}').json()
+    assert other['email_sending_enabled'] is True
+    monkeypatch.setattr(providers, 'send_email', lambda *_: pytest.fail('Paused email reached provider'))
+    assert deliver_once(s.sessions)
+    s.db.expire_all()
+    delivery = s.db.query(CampaignDelivery).filter_by(run_id=run.id).one()
+    assert (delivery.status, delivery.error, delivery.settled) == ('suppressed', 'email_paused_by_owner', True)
+    assert s.acct.held == 0
+    s.db.rollback()
+    assert s.http.get(path + '/usage').json() == [{
+        'clinic_id': s.clinic.id, 'clinic': s.clinic.name, 'channel': 'email',
+        'deliveries': 1, 'units': 0, 'cost': 0}]
+    assert s.http.get(f'/admin/messaging/companies/{s.other.company_id}/usage').json() == []
+
+
+def test_new_redirect_checkout_requires_separate_messaging_credentials(monkeypatch):
+    from services import allpay
+    monkeypatch.setattr(settings, 'MESSAGING_ALLPAY_CHECKOUT_MODE', 'redirect')
+    monkeypatch.setattr(settings, 'MESSAGING_ALLPAY_API_LOGIN', '')
+    monkeypatch.setattr(settings, 'MESSAGING_ALLPAY_API_KEY', '')
+    with pytest.raises(allpay.AllpayError, match='billing_not_configured'):
+        allpay.credentials(messaging=True)

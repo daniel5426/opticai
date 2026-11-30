@@ -52,6 +52,8 @@ def credentials(*, messaging=False, integration_login=None):
         else:
             raise AllpayError('payment_configuration_changed')
     else:
+        if settings.MESSAGING_ALLPAY_CHECKOUT_MODE == 'redirect' and not settings.MESSAGING_ALLPAY_API_LOGIN:
+            raise AllpayError('billing_not_configured')
         if bool(settings.MESSAGING_ALLPAY_API_LOGIN) != bool(settings.MESSAGING_ALLPAY_API_KEY):
             raise AllpayError('billing_not_configured')
         login = settings.MESSAGING_ALLPAY_API_LOGIN or settings.ALLPAY_API_LOGIN

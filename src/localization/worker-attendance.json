@@ -1,5 +1,6 @@
 {
   "en": {
+    "attendanceNationalIdInvalid": "Enter up to nine digits for the employee ID.",
     "teamHoursTitle": "Team hours",
     "teamHoursSubtitle": "How long each worker worked from {{from}} to {{to}}",
     "teamHoursThisMonth": "This month",
@@ -64,6 +65,7 @@
     "attendanceReportError": "Could not produce the report"
   },
   "he": {
+    "attendanceNationalIdInvalid": "תעודת זהות צריכה להכיל עד 9 ספרות",
     "teamHoursTitle": "שעות הצוות",
     "teamHoursSubtitle": "כמה כל עובד עבד בין {{from}} ל-{{to}}",
     "teamHoursThisMonth": "החודש",
@@ -131,6 +133,7 @@
     "attendanceReportError": "לא ניתן להפיק את הדוח"
   },
   "fr": {
+    "attendanceNationalIdInvalid": "Saisissez jusqu’à neuf chiffres pour le numéro d’identité.",
     "teamHoursTitle": "Heures de l’équipe",
     "teamHoursSubtitle": "Temps travaillé par chaque employé du {{from}} au {{to}}",
     "teamHoursThisMonth": "Ce mois-ci",

@@ -83,7 +83,7 @@ export function buildPreviewDocument(sourceHtml: string, settings: PageSettings)
   const margins = marginsFor(settings.margins, css);
   const { width, height } = paperSizeMm(settings);
   // Order groups mark one section per order; each starts on its own page.
-  const groups = Array.from(source.body.querySelectorAll(":scope > .group-print-page"));
+  const groups = Array.from(source.body.querySelectorAll(":scope > .group-print-page, :scope > section.page"));
   const sections = (groups.length ? groups : [source.body])
     .map((section) => `<div class="pp-section">${section.innerHTML}</div>`)
     .join("");
@@ -166,8 +166,32 @@ function flow(document: Document, nodes: Element[], zoom: number) {
       current.content.append(...moved);
       if (!overflows(document, current)) continue;
     }
-    // A single block taller than the paper is shrunk rather than cut off.
-    shrinkToFit(document, current);
+    // Attendance tables can span a year. Repeat column headings on continuation pages.
+    if (node.tagName === "TABLE" && node.querySelector("th")) {
+      const rows = Array.from((node as HTMLTableElement).rows);
+      const header = rows.shift();
+      if (header && rows.length) {
+        const table = node.cloneNode(false) as HTMLTableElement;
+        node.replaceWith(table);
+        let body = table.createTBody();
+        body.append(header.cloneNode(true));
+        for (const row of rows) {
+          body.append(row);
+          if (body.rows.length <= 2 || !overflows(document, current)) continue;
+          current = createPage(document, zoom);
+          const next = table.cloneNode(false) as HTMLTableElement;
+          current.content.append(next);
+          body = next.createTBody();
+          body.append(header.cloneNode(true), row);
+        }
+        continue;
+      }
+    }
+    if (!shrinkToFit(document, current)) {
+      // Let Chromium fragment an oversized indivisible preview block when printing.
+      current.page.style.height = "auto";
+      current.page.style.overflow = "visible";
+    }
   }
 }
 

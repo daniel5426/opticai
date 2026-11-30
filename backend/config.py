@@ -118,7 +118,7 @@ class Settings:
     CAMPAIGNS_ENABLED: bool = os.getenv("CAMPAIGNS_ENABLED", "false" if APP_ENV == "production" else "true").lower() == "true"
     CAMPAIGN_SENDING_ENABLED: bool = os.getenv("CAMPAIGN_SENDING_ENABLED", "false").lower() == "true"
     MICROPAY_TOKEN: str = os.getenv("MICROPAY_TOKEN", "")
-    MICROPAY_SENDER: str = os.getenv("MICROPAY_SENDER", "Prysm")
+    MICROPAY_SENDER: str = os.getenv("MICROPAY_SENDER", "").strip()
     MICROPAY_WEBHOOK_SECRET: str = os.getenv("MICROPAY_WEBHOOK_SECRET", "")
     MICROPAY_UNIT_TIERS: str = os.getenv("MICROPAY_UNIT_TIERS", "[[134,1]]")
     CAMPAIGN_EMAIL_FROM: str = os.getenv("CAMPAIGN_EMAIL_FROM", "")

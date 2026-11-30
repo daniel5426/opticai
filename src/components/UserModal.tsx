@@ -5,6 +5,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
+import { useTranslation } from 'react-i18next'
 import { User } from '@/lib/db/schema-interface'
 import { createUser, updateUser } from '@/lib/db/users-db'
 import { apiClient } from '@/lib/api-client'
@@ -37,6 +38,7 @@ export function UserModal({
   onUserUpdated,
   disableRoleChange = false
 }: UserModalProps) {
+  const { t } = useTranslation()
   const [userForm, setUserForm] = useState({
     full_name: '',
     username: '',
@@ -102,27 +104,22 @@ export function UserModal({
     }
   }
 
-  // The ID number is kept apart from the user record, so it is loaded and saved through its own endpoint.
+  const [loadedIdFor, setLoadedIdFor] = useState<number>()
   const [savedNationalId, setSavedNationalId] = useState('')
   useEffect(() => {
-    setSavedNationalId('')
+    setLoadedIdFor(undefined)
     if (!isOpen || !editingUser?.id) return
+    const id = editingUser.id
     let active = true
-    void apiClient.getNationalIds([editingUser.id]).then((response) => {
-      const value = response.data?.[String(editingUser.id)] || ''
-      if (!active) return
+    void apiClient.getNationalIds([id]).then(({ data, error }) => {
+      if (!active || error || !data || !(String(id) in data)) return
+      const value = data[String(id)] || ''
+      setUserForm(previous => ({ ...previous, national_id: value }))
       setSavedNationalId(value)
-      setUserForm((previous) => ({ ...previous, national_id: value }))
+      setLoadedIdFor(id)
     })
     return () => { active = false }
-  }, [isOpen, editingUser?.id])
-
-  const saveNationalId = async (userId?: number) => {
-    const value = userForm.national_id.trim()
-    if (!userId || value === savedNationalId) return
-    const response = await apiClient.updateNationalId(userId, value || null)
-    if (response.error) toast.error('שגיאה בשמירת תעודת הזהות')
-  }
+  }, [isOpen, editingUser, defaultClinicId])
 
   const handleUserSave = async () => {
     setIsSaving(true)
@@ -133,7 +130,7 @@ export function UserModal({
         return
       }
       if (userForm.national_id.trim() && !/^\d{1,9}$/.test(userForm.national_id.trim())) {
-        toast.error('תעודת זהות צריכה להכיל עד 9 ספרות')
+        toast.error(t('attendanceNationalIdInvalid'))
         setIsSaving(false)
         return
       }
@@ -144,6 +141,8 @@ export function UserModal({
       }
 
       const userData = {
+        ...((!editingUser || (loadedIdFor === editingUser.id && userForm.national_id !== savedNationalId))
+          ? { national_id: userForm.national_id.trim() || null } : {}),
         full_name: userForm.full_name.trim(),
         username: userForm.username.trim(),
         email: userForm.email.trim() || undefined,
@@ -158,7 +157,6 @@ export function UserModal({
       if (editingUser) {
         const updatedUser = await updateUser({ ...userData, id: editingUser.id })
         if (updatedUser) {
-          await saveNationalId(editingUser.id)
           onUserUpdated(updatedUser)
           toast.success('המשתמש עודכן בהצלחה')
           onClose()
@@ -168,7 +166,6 @@ export function UserModal({
       } else {
         const newUser = await createUser(userData)
         if (newUser) {
-          await saveNationalId(newUser.id)
           onUserSaved(newUser)
           toast.success('המשתמש נוצר בהצלחה')
           onClose()
@@ -302,8 +299,9 @@ export function UserModal({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="national_id" className="text-right block">תעודת זהות</Label>
+            <Label htmlFor="national_id" className="text-start block">{t("attendanceReportNationalId")}</Label>
             <Input
+              disabled={Boolean(editingUser && loadedIdFor !== editingUser.id)}
               id="national_id"
               value={userForm.national_id}
               onChange={(e) => handleUserFormChange('national_id', e.target.value)}

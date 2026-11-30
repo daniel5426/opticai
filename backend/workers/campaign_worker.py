@@ -54,7 +54,7 @@ def deliver_once(sessions=SessionLocal):
             or_(CampaignDelivery.status == 'queued', (CampaignDelivery.status == 'sending') & (CampaignDelivery.lease_until < now())),
             or_(CampaignDelivery.next_attempt.is_(None), CampaignDelivery.next_attempt <= now())).order_by(CampaignDelivery.created_at).first()
         if not candidate: return False
-        money.account(db, candidate[1])
+        acct = money.account(db, candidate[1])
         delivery = db.query(CampaignDelivery).filter_by(id=candidate[0]).with_for_update().populate_existing().one()
         if delivery.status == 'sending':
             if delivery.lease_until and aware(delivery.lease_until) < now():
@@ -67,6 +67,8 @@ def deliver_once(sessions=SessionLocal):
         d = engine.details(db, c)
         try:
             if not settings.CAMPAIGN_SENDING_ENABLED or not money.catalog(db).enabled: return False
+            if not getattr(acct, delivery.channel + '_sending_enabled'):
+                money.reject(f'{delivery.channel}_paused_by_owner')
             actor_id = db.get(engine.CampaignRun, delivery.run_id).actor_id
             actor = db.get(User, actor_id)
             if not actor: money.reject('account_inactive')

@@ -51,7 +51,12 @@ export function MessagingTab({company=false}:{company?:boolean}) {
         {summary&&!summary.period_end&&<p role="status" className="flex items-start gap-2"><Info className="mt-0.5 size-4 shrink-0" aria-hidden="true"/><span>{tr('setupPeriod')}</span></p>}
         {summary&&summary.available<summary.low_balance&&<p role="status" className="flex items-start gap-2"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true"/><span>{tr('lowBalance')}</span></p>}
       </div>}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1"><span>{tr('email')}: {tr(summary?.email_ready?'ready':'notReady')}</span><span>{tr('sms')}: {tr(summary?.sms_ready?'ready':'notReady')}</span>{summary&&!summary.sending_enabled&&<span>{tr('sending_disabled')}</span>}</div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        {(['email', 'sms'] as const).map(channel => summary?.[`${channel}_sending_enabled`] === false
+          ? <span key={channel}>{tr(`${channel}_paused_by_owner`)}</span>
+          : <span key={channel}>{tr(channel)}: {tr(summary?.[`${channel}_ready`] ? 'ready' : 'notReady')}</span>)}
+        {summary && !summary.sending_enabled && <span>{tr('sending_disabled')}</span>}
+      </div>
     </div>
     {summary&&<div className="space-y-1 text-sm text-muted-foreground">{Object.entries(summary.provider_status).map(([provider,value])=><div key={provider}><span>{provider==='micropay'?tr('providerCredit'):tr('emailQuota')}: </span>{provider==='micropay'?<bdi>{value.credit_units??'—'}</bdi>:<span>{Object.entries(value.usage??{}).map(([period,quota])=>`${tr(period)}: ${quota.used} / ${quota.limit??'∞'}`).join(' · ')}</span>}{value.checked_at&&<span> · {tr('checkedAt')}: {new Date(value.checked_at).toLocaleString(locale)}</span>}{(value.error||value.blocked_reason)&&<p role="status">{tr(value.error||value.blocked_reason||'error')}</p>}</div>)}</div>}
     {summary?.can_pay&&<div className="flex flex-wrap items-center gap-2"><span className="text-sm">{tr('topup')}</span>{summary.packs.map(p=><Button key={p} variant="outline" disabled={busy} onClick={()=>topup(p)}>{money(p*10000,locale)}</Button>)}</div>}

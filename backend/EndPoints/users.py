@@ -127,9 +127,17 @@ def link_company(
     db.refresh(db_user)
     return db_user
 
+class ManagedUserCreate(UserCreate):
+    national_id: Optional[str] = None
+
+
+class ManagedUserUpdate(UserUpdate):
+    national_id: Optional[str] = None
+
+
 @router.post("/", response_model=UserSchema)
 def create_user(
-    user: UserCreate,
+    user: ManagedUserCreate,
     db: Session = Depends(get_db),
     current_user: UserModel = Depends(get_current_user)
 ):
@@ -171,6 +179,7 @@ def create_user(
     
     hashed_password = get_password_hash(user.password) if user.password else None
     up = user.dict(exclude={'password'})
+    up['national_id'] = _clean_national_id(user.national_id)
     if up.get('profile_picture'):
         try:
             up['profile_picture'] = upload_base64_image(up['profile_picture'], f"users/profile")
@@ -328,7 +337,7 @@ def _clean_national_id(value: Optional[str]) -> Optional[str]:
     text = (value or "").strip()
     if not text:
         return None
-    if not text.isdigit() or len(text) > 9:
+    if not text.isascii() or not text.isdigit() or len(text) > 9:
         raise HTTPException(status_code=422, detail="national_id must be up to 9 digits")
     return text
 
@@ -576,7 +585,7 @@ def get_users_by_company(
 @router.put("/{user_id}", response_model=UserSchema)
 def update_user(
     user_id: int,
-    user: UserUpdate,
+    user: ManagedUserUpdate,
     db: Session = Depends(get_db),
     current_user: UserModel = Depends(get_current_user)
 ):
@@ -593,6 +602,8 @@ def update_user(
     
     update_data = user.dict(exclude_unset=True)
     _validate_user_update_scope(db, current_user, update_data)
+    if "national_id" in update_data:
+        update_data["national_id"] = _clean_national_id(update_data["national_id"])
     if update_data.get("is_active") is True and not db_user.is_active:
         enforce_limit(db, resolve_company_id(db, current_user), "staff")
     if update_data.get('profile_picture'):

@@ -49,6 +49,20 @@ class AccountUpdate(BaseModel):
     reason: str = Field(min_length=3, max_length=1000)
 
 
+class ChannelControls(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    email_sending_enabled: bool
+    sms_sending_enabled: bool
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+CHANNEL_FIELDS = ('email_sending_enabled', 'sms_sending_enabled')
+
+
+def channel_controls(row):
+    return {key: getattr(row, key) for key in CHANNEL_FIELDS}
+
+
 def topup_dict(row):
     return {k: getattr(row, k) for k in ('id', 'amount_minor', 'status', 'payment_url', 'receipt_url', 'created_at', 'reversed', 'test_mode', 'checkout_mode')}
 
@@ -71,7 +85,7 @@ def summary(clinic_id: int | None = None, user: User = Depends(get_current_user)
     adapter = providers.sms_adapter()
     result = {k: getattr(acct, k) for k in ('balance', 'reserved', 'allowance', 'used', 'held', 'period_start', 'period_end', 'low_balance')}
     period = money.current_period(db, acct)
-    result.update({'included': money.allowances(db, acct), 'eligible_clinics': period.eligible_clinics if period else 0,
+    result.update({**channel_controls(acct), 'included': money.allowances(db, acct), 'eligible_clinics': period.eligible_clinics if period else 0,
         'per_clinic': {'email': period.email_per_clinic if period else prices.email_per_clinic, 'sms': period.sms_per_clinic if period else prices.sms_per_clinic},
         'provider_status': providers_status(db), 'available': acct.balance - acct.reserved, 'currency': 'ILS', 'money_scale': money.MICRO,
         'email_rate': prices.email_rate, 'sms_rate': prices.sms_rate, 'packs': prices.packs,
@@ -242,8 +256,46 @@ def update_catalog(payload: CatalogUpdate, owner: User = Depends(require_owner),
 @admin_router.get('/companies/{company_id}')
 def admin_account(company_id: int, db: Session = Depends(get_db)):
     row = money.account(db, company_id)
+    period = money.current_period(db, row)
+    result = {k: getattr(row, k) for k in (
+        'balance', 'reserved', 'allowance', 'used', 'held', 'period_start',
+        'period_end', 'manual_anchor', 'allowance_override', 'sms_allowance_override')}
+    result.update(channel_controls(row), included=money.allowances(db, row),
+                  eligible_clinics=period.eligible_clinics if period else 0)
     db.commit()
-    return {k: getattr(row, k) for k in ('balance', 'reserved', 'allowance', 'used', 'held', 'period_start', 'period_end', 'manual_anchor', 'allowance_override', 'sms_allowance_override')} | {'included': money.allowances(db, row)}
+    return result
+
+
+@admin_router.put('/companies/{company_id}/channels')
+def update_channels(company_id: int, payload: ChannelControls, owner: User = Depends(require_owner),
+                    db: Session = Depends(get_db)):
+    row = money.account(db, company_id)
+    before = channel_controls(row)
+    after = payload.model_dump(exclude={'reason'})
+    if before != after:
+        for key, value in after.items():
+            setattr(row, key, value)
+        audit(db, company_id, owner.id, 'messaging_channels', payload.reason, before, after)
+    db.commit()
+    return after
+
+
+@admin_router.get('/companies/{company_id}/usage')
+def admin_company_usage(company_id: int, db: Session = Depends(get_db)):
+    clinics = db.query(Clinic.id, Clinic.name).filter_by(company_id=company_id).order_by(Clinic.id).all()
+    clinic_names = dict(clinics)
+    billable = CampaignDelivery.settled & CampaignDelivery.status.in_(engine.ACCEPTED)
+    rows = db.query(
+        CampaignDelivery.clinic_id, CampaignDelivery.channel, func.count(),
+        func.sum(case((billable, CampaignDelivery.billing_units), else_=0)),
+        func.sum(case((billable, CampaignDelivery.cost), else_=0)),
+    ).filter(CampaignDelivery.company_id == company_id,
+             CampaignDelivery.created_at >= now() - timedelta(days=30)
+    ).group_by(CampaignDelivery.clinic_id, CampaignDelivery.channel
+    ).order_by(CampaignDelivery.clinic_id, CampaignDelivery.channel).all()
+    return [{'clinic_id': clinic_id, 'clinic': clinic_names.get(clinic_id), 'channel': channel,
+             'deliveries': deliveries, 'units': units, 'cost': cost}
+            for clinic_id, channel, deliveries, units, cost in rows]
 
 @admin_router.put('/companies/{company_id}')
 def update_account(company_id: int, payload: AccountUpdate, owner: User = Depends(require_owner), db: Session = Depends(get_db)):
@@ -318,11 +370,25 @@ def usage_export(clinic_id: int | None = None, start: datetime | None = None, en
 
 @admin_router.get('/operations')
 def operations(db: Session = Depends(get_db)):
+    from config import settings
+    from services import allpay
+
     p = money.catalog(db)
+    try:
+        allpay.credentials(messaging=True)
+        topups_ready = settings.MESSAGING_TOPUPS_ENABLED and (
+            settings.MESSAGING_ALLPAY_TEST_MODE or settings.ALLPAY_LIVE_PAYMENTS_ENABLED)
+    except allpay.AllpayError:
+        topups_ready = False
+    sms = providers.sms_adapter()
     groups = db.query(CampaignDelivery.status, func.count()).group_by(CampaignDelivery.status).all()
     uncertain = db.query(CampaignDelivery).filter(CampaignDelivery.status.in_(['uncertain','sending'])).order_by(CampaignDelivery.created_at).limit(100).all()
     pending = db.query(MessagingTopup).filter(MessagingTopup.status.in_(['pending','uncertain'])).order_by(MessagingTopup.created_at).limit(100).all()
     return {'worker_heartbeat': p.worker_heartbeat, 'counts': dict(groups), 'providers': providers_status(db),
+        'configuration': {'api_sending_enabled': settings.CAMPAIGN_SENDING_ENABLED,
+            'catalog_sending_enabled': p.enabled, 'email_configured': providers.email_ready(),
+            'sms_configured': bool(sms and sms.ready()), 'topups_configured': topups_ready,
+            'topups_test_mode': settings.MESSAGING_ALLPAY_TEST_MODE},
         'pending_callbacks': db.query(engine.MessagingEvent).filter_by(kind='pending').count(),
         'reserved_wallet': db.query(func.coalesce(func.sum(MessagingAccount.reserved), 0)).scalar(),
         'deliveries': [{k: getattr(r,k) for k in ('id','company_id','clinic_id','channel','status','provider','provider_id','provider_cost','error','created_at')} for r in uncertain],

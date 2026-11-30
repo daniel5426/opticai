@@ -23,6 +23,8 @@ class MessagingAccount(Base):
     manual_anchor = Column(DateTime(timezone=True))
     allowance_override = Column(Integer)
     sms_allowance_override = Column(Integer)
+    email_sending_enabled = Column(Boolean, nullable=False, default=True)
+    sms_sending_enabled = Column(Boolean, nullable=False, default=True)
     low_balance = Column(BigInteger, nullable=False, default=20_000_000)
 
 class MessagingCatalog(Base):

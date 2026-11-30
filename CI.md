@@ -500,18 +500,35 @@ passed; scoped lint had one existing class-order warning. The main repository's
 global type check still reports unrelated baseline dependency/application errors;
 no changed campaign or approval UI path appeared in that output.
 
-For a future expressly requested release: apply Alembic through `0062_messaging_checkout`
-before the compatible API/UI, configure `MESSAGING_ALLPAY_API_LOGIN` and
+For the campaign release, apply Alembic through `0070_messaging_channel_controls`
+before the compatible API and deploy the adjacent `prysm-web` admin UI after it.
+Set `CAMPAIGNS_ENABLED=true` on the API to expose campaign and owner endpoints,
+and `VITE_CAMPAIGNS_ENABLED=true` at build time for each clinic web or desktop
+artifact intended to show campaigns. For manual funding, configure `MESSAGING_ALLPAY_API_LOGIN` and
 `MESSAGING_ALLPAY_API_KEY` for the dedicated redirect integration,
 `MESSAGING_ALLPAY_CHECKOUT_MODE=redirect`, and verify stable public payment,
 Resend and Micropay callback/unsubscribe origins. Set
 `MESSAGING_ALLPAY_TEST_MODE=false` and `ALLPAY_LIVE_PAYMENTS_ENABLED=true` only at
 that release's funding activation. `MESSAGING_TOPUPS_ENABLED=true` enables manual
-funding without enabling `BILLING_CHARGING_ENABLED`. Keep campaign sending disabled
-until sender approval, suitable Resend capacity and the matching reviewed Agent
-contract have been deployed and qualified. Then activate the catalog and
-`CAMPAIGN_SENDING_ENABLED` deliberately. No local temporary origin or isolated
-Agent resource ID belongs in production configuration.
+funding independently of `BILLING_CHARGING_ENABLED`. Set the normal public API
+origin for unsubscribe links and confirm the permanent provider callbacks with the
+production credentials. Use the verified numeric Micropay sender for v1 with
+`MICROPAY_UNIT_TIERS=[[134,1]]`. Use the existing Resend account quota and keep
+the verified sending domain. Enable the server sending flag and catalog for the
+intended release. Use the matching published Agent manifest and verified Ask gate
+when enabling `PRYSM_CAMPAIGN_AGENT_ENABLED`.
+
+`/admin/messaging` shows the API and catalog sending switches, provider setup
+and Allpay test mode. Each selected company has independent audited Email and SMS
+switches, current and remaining allowances, wallet reservations, top-ups and usage
+by clinic/channel. A paused channel blocks new approval. The worker releases
+reservations when it stops a delivery that has not entered submission. Provider
+submissions already in progress and callbacks continue settling. A schedule
+blocked while paused needs a fresh review before reactivation.
+
+Migration note: 0070 adds two enabled-by-default company switches and leaves
+existing campaigns and payments intact. Applied to the allowlisted staging
+database. The production API migration precedes the new owner portal.
 
 ## Local integration of Zohar PRs 74 and 75
 
@@ -814,3 +831,15 @@ desktop Google OAuth browser handoff, and direct desktop printing with dialog
 fallback. No new Alembic revisions. Windows and macOS candidates launch the
 packaged app and exercise printing through its preload with a synthetic printer.
 Candidate npm installs prefer cached packages and retain lockfile integrity checks.
+
+
+## Campaign release and employee attendance
+
+Release the combined clinic app, personal-number Micropay adapter and owner portal.
+Apply additive 0074_user_national_id through the API pre-deploy migration.
+Employee IDs are optional and restricted to authorized employee access. Existing
+users and historical records keep their current values. Deploy the compatible
+API before the website account and owner pages. Enable the clinic build flag on
+web and desktop. Keep the manual Allpay redirect credentials separate from
+subscription collection. Production verification includes signed callbacks,
+per-company pricing and channel controls, and approval-only AI drafting.
