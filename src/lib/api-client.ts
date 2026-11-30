@@ -1970,6 +1970,19 @@ class ApiClient {
     return this.request<WorkShift[]>(`/work-shifts/user/${userId}/range?${params}`);
   }
 
+  /** Employees' ID numbers, by user id, for those the caller may see. */
+  async getNationalIds(userIds: number[]) {
+    const params = new URLSearchParams({ user_ids: userIds.join(',') });
+    return this.request<Record<string, string | null>>(`/users/national-ids?${params}`);
+  }
+
+  async updateNationalId(userId: number, nationalId: string | null) {
+    return this.request<{ user_id: number; national_id: string | null }>(`/users/${userId}/national-id`, {
+      method: 'PUT',
+      body: JSON.stringify({ national_id: nationalId }),
+    });
+  }
+
   async getTeamWorkSummary(userIds: number[], startDate: string, endDate: string) {
     const params = new URLSearchParams({ user_ids: userIds.join(','), start_date: startDate, end_date: endDate });
     return this.request<Array<{ user_id: number; total_minutes: number; shifts: number; active_days: number; open_shifts: number }>>(`/work-shifts/team-summary?${params}`);

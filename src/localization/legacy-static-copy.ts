@@ -7280,6 +7280,14 @@ export const legacyStaticCopy = {
     "en": "movement",
     "fr": "mouvement"
   },
+  "תעודת זהות צריכה להכיל עד 9 ספרות": {
+    "en": "The ID number can have up to 9 digits",
+    "fr": "Le numéro d’identité peut comporter jusqu’à 9 chiffres"
+  },
+  "שגיאה בשמירת תעודת הזהות": {
+    "en": "Could not save the ID number",
+    "fr": "Impossible d’enregistrer le numéro d’identité"
+  },
   "תעודת זהות": {
     "en": "identity card",
     "fr": "carte d'identité"

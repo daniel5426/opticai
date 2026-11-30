@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query, Body
 from sqlalchemy import and_, literal, or_, select
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy.exc import IntegrityError
+from pydantic import BaseModel
 from database import get_db
 from models import User, Clinic
 from schemas import UserCreate, UserUpdate, User as UserSchema, UserPublic, UserSelectItem
@@ -15,6 +16,7 @@ from services.subscription_service import enforce_limit
 from security.scope import (
     assert_clinic_belongs_to_company,
     get_allowed_clinic_ids,
+    get_scoped_user,
     get_visible_user,
     require_company_admin,
     resolve_company_id,
@@ -317,6 +319,51 @@ def get_users_for_select(
             is_active=u.is_active
         ))
     return result
+
+class NationalIdUpdate(BaseModel):
+    national_id: Optional[str] = None
+
+
+def _clean_national_id(value: Optional[str]) -> Optional[str]:
+    text = (value or "").strip()
+    if not text:
+        return None
+    if not text.isdigit() or len(text) > 9:
+        raise HTTPException(status_code=422, detail="national_id must be up to 9 digits")
+    return text
+
+
+@router.get("/national-ids")
+def get_national_ids(
+    user_ids: str = Query(..., description="Comma-separated user IDs"),
+    db: Session = Depends(get_db),
+    current_user: UserModel = Depends(get_current_user),
+):
+    """Employees' ID numbers, for those the caller may see: themselves, or their staff as a manager."""
+    result = {}
+    for raw in user_ids.split(","):
+        if not raw.strip().isdigit():
+            continue
+        try:
+            target = get_scoped_user(db, current_user, int(raw))
+        except HTTPException:
+            continue
+        result[str(target.id)] = target.national_id
+    return result
+
+
+@router.put("/{user_id}/national-id")
+def update_national_id(
+    user_id: int,
+    payload: NationalIdUpdate,
+    db: Session = Depends(get_db),
+    current_user: UserModel = Depends(get_current_user),
+):
+    target = get_scoped_user(db, current_user, user_id)
+    target.national_id = _clean_national_id(payload.national_id)
+    db.commit()
+    return {"user_id": target.id, "national_id": target.national_id}
+
 
 @router.get("/record-directory")
 def get_record_staff(db: Session = Depends(get_db), current_user: UserModel = Depends(get_current_user)):
