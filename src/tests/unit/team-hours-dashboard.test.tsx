@@ -8,9 +8,12 @@ import { TeamHoursDashboard, formatDuration, presetRange } from "@/components/at
 
 const api = vi.hoisted(() => ({
   getTeamWorkSummary: vi.fn(), getWorkShiftsByUserAndRange: vi.fn(), updateWorkShift: vi.fn(),
-  createWorkShift: vi.fn(), deleteWorkShift: vi.fn(),
+  createWorkShift: vi.fn(), deleteWorkShift: vi.fn(), getNationalIds: vi.fn(),
 }));
 vi.mock("@/lib/api-client", () => ({ apiClient: api }));
+const printer = vi.hoisted(() => ({ printHtml: vi.fn() }));
+vi.mock("@/lib/pdf-exporter", () => printer);
+vi.mock("@/contexts/UserContext", () => ({ useUser: () => ({ currentClinic: { id: 11, name: "בדיקה חדש" } }) }));
 
 Element.prototype.hasPointerCapture = () => false;
 Element.prototype.scrollIntoView = vi.fn();
@@ -165,4 +168,22 @@ test.each([
   await userEvent.click(within(deleteDialog).getByRole("button", { name: i18n.t("teamHoursDelete") }));
   await waitFor(() => expect(api.deleteWorkShift).toHaveBeenCalledWith(id));
   await waitFor(() => expect(screen.queryByText("22:00")).not.toBeInTheDocument());
+});
+
+test("exports one report for the employees who worked, with their ID numbers", async () => {
+  api.getNationalIds.mockResolvedValue({ data: { "1": "345393839", "2": null } });
+  api.getWorkShiftsByUserAndRange.mockImplementation(async (userId: number) => ({
+    data: [{ id: userId, user_id: userId, date: "2026-11-11", start_time: "09:00", end_time: "14:00", duration_minutes: 300, status: "completed" }],
+  }));
+  renderDashboard();
+  await screen.findAllByText("Eli");
+  await userEvent.click(screen.getByRole("button", { name: "ייצוא דוח" }));
+  await waitFor(() => expect(printer.printHtml).toHaveBeenCalledOnce());
+  // Only those who worked: Noa, with no shifts, is left out.
+  expect(api.getNationalIds).toHaveBeenCalledWith([1, 2]);
+  const html = printer.printHtml.mock.calls[0][0] as string;
+  expect(html).toContain("בדיקה חדש");
+  expect(html).toContain("345393839");
+  expect(html).toContain("סה״כ 2 עובדים");
+  expect(html).not.toContain("Noa");
 });

@@ -91,6 +91,9 @@ class User(Base):
     username = Column(String, nullable=False, unique=True)
     email = Column(String)
     phone = Column(String)
+    # The employee's ID number, for attendance reports. Read and changed only through its own
+    # endpoints, which apply the employee scope; it is not part of the user schemas.
+    national_id = Column(String, nullable=True)
     password_hash = Column(String)
     role_level = Column(Integer, nullable=False, default=1)
     is_active = Column(Boolean, default=True)

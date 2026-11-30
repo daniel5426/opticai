@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
 import { User } from '@/lib/db/schema-interface'
 import { createUser, updateUser } from '@/lib/db/users-db'
+import { apiClient } from '@/lib/api-client'
 import { CustomModal } from '@/components/ui/custom-modal'
 import { ROLE_LEVELS, getRoleLabel, isRoleAtLeast } from '@/lib/role-levels'
  
@@ -41,6 +42,7 @@ export function UserModal({
     username: '',
     email: '',
     phone: '',
+    national_id: '',
     hasPassword: false,
     password: '',
     role_level: ROLE_LEVELS.worker as 1 | 2 | 3 | 4,
@@ -57,6 +59,7 @@ export function UserModal({
         username: editingUser.username,
         email: editingUser.email || '',
         phone: editingUser.phone || '',
+        national_id: '',
         hasPassword: !!editingUser.has_password,
         password: '',
         role_level: (editingUser.role_level as 1 | 2 | 3 | 4) || ROLE_LEVELS.worker,
@@ -68,6 +71,7 @@ export function UserModal({
         username: '',
         email: '',
         phone: '',
+        national_id: '',
         hasPassword: false,
         password: '',
         role_level: ROLE_LEVELS.worker,
@@ -98,11 +102,38 @@ export function UserModal({
     }
   }
 
+  // The ID number is kept apart from the user record, so it is loaded and saved through its own endpoint.
+  const [savedNationalId, setSavedNationalId] = useState('')
+  useEffect(() => {
+    setSavedNationalId('')
+    if (!isOpen || !editingUser?.id) return
+    let active = true
+    void apiClient.getNationalIds([editingUser.id]).then((response) => {
+      const value = response.data?.[String(editingUser.id)] || ''
+      if (!active) return
+      setSavedNationalId(value)
+      setUserForm((previous) => ({ ...previous, national_id: value }))
+    })
+    return () => { active = false }
+  }, [isOpen, editingUser?.id])
+
+  const saveNationalId = async (userId?: number) => {
+    const value = userForm.national_id.trim()
+    if (!userId || value === savedNationalId) return
+    const response = await apiClient.updateNationalId(userId, value || null)
+    if (response.error) toast.error('שגיאה בשמירת תעודת הזהות')
+  }
+
   const handleUserSave = async () => {
     setIsSaving(true)
     try {
       if (!userForm.username.trim()) {
         toast.error('שם המשתמש הוא שדה חובה')
+        setIsSaving(false)
+        return
+      }
+      if (userForm.national_id.trim() && !/^\d{1,9}$/.test(userForm.national_id.trim())) {
+        toast.error('תעודת זהות צריכה להכיל עד 9 ספרות')
         setIsSaving(false)
         return
       }
@@ -127,6 +158,7 @@ export function UserModal({
       if (editingUser) {
         const updatedUser = await updateUser({ ...userData, id: editingUser.id })
         if (updatedUser) {
+          await saveNationalId(editingUser.id)
           onUserUpdated(updatedUser)
           toast.success('המשתמש עודכן בהצלחה')
           onClose()
@@ -136,6 +168,7 @@ export function UserModal({
       } else {
         const newUser = await createUser(userData)
         if (newUser) {
+          await saveNationalId(newUser.id)
           onUserSaved(newUser)
           toast.success('המשתמש נוצר בהצלחה')
           onClose()
@@ -266,6 +299,19 @@ export function UserModal({
                 dir="rtl"
               />
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="national_id" className="text-right block">תעודת זהות</Label>
+            <Input
+              id="national_id"
+              value={userForm.national_id}
+              onChange={(e) => handleUserFormChange('national_id', e.target.value)}
+              inputMode="numeric"
+              maxLength={9}
+              className="text-right"
+              dir="ltr"
+            />
           </div>
 
           {clinics.length > 0 && userForm.role_level !== ROLE_LEVELS.ceo && (

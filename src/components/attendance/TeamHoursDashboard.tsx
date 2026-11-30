@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { IconCalendar, IconChevronDown, IconClock, IconPencil, IconPlus, IconTrash, IconUsers } from "@tabler/icons-react";
+import { IconCalendar, IconChevronDown, IconClock, IconPencil, IconPlus, IconPrinter, IconTrash, IconUsers } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DateInput } from "@/components/ui/date";
@@ -13,6 +13,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
+import { attendanceReportHtml } from "@/lib/attendance-report";
+import { printHtml } from "@/lib/pdf-exporter";
+import { useUser } from "@/contexts/UserContext";
 import type { User, WorkShift } from "@/lib/db/schema-interface";
 import { useAppLocale } from "@/localization/use-app-locale";
 
@@ -402,6 +405,43 @@ export function TeamHoursDashboard({ users, canEditShifts = false, canManageShif
   const dateLocale = locale === "fr" ? "fr-FR" : locale === "en" ? "en-US" : "he-IL";
   const formatDate = (value: string) => (value ? new Date(`${value}T12:00:00`).toLocaleDateString(dateLocale) : "");
 
+  const { currentClinic } = useUser();
+  const [exporting, setExporting] = useState(false);
+  // The report covers the employees who worked in the range, by name, each with their shifts and ID number.
+  const exportReport = async () => {
+    const workers = rows.filter((row) => row.hours.shifts > 0).map((row) => row.user)
+      .sort((a, b) => (a.full_name || a.username).localeCompare(b.full_name || b.username, dateLocale));
+    if (!workers.length) {
+      toast.info(t("attendanceReportNoHours"));
+      return;
+    }
+    setExporting(true);
+    try {
+      const [ids, shifts] = await Promise.all([
+        apiClient.getNationalIds(workers.map((user) => user.id!)),
+        Promise.all(workers.map((user) => apiClient.getWorkShiftsByUserAndRange(user.id!, range.from, range.to))),
+      ]);
+      if (shifts.some((response) => response.error)) throw new Error("shifts");
+      await printHtml(attendanceReportHtml({
+        from: range.from,
+        to: range.to,
+        clinicName: currentClinic?.name,
+        workers: workers.map((user, index) => ({
+          name: user.full_name || user.username,
+          nationalId: ids.data?.[String(user.id)],
+          shifts: shifts[index].data || [],
+        })),
+        t,
+        locale,
+        dir: direction,
+      }));
+    } catch {
+      toast.error(t("attendanceReportError"));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const tiles = [
     { icon: IconClock, label: t("teamHoursTotal"), value: <Duration minutes={totalMinutes} />, strong: true },
     { icon: IconCalendar, label: t("teamHoursShifts"), value: String(totalShifts) },
@@ -440,6 +480,10 @@ export function TeamHoursDashboard({ users, canEditShifts = false, canManageShif
               <span className="text-muted-foreground text-sm">{t("teamHoursTo")}</span>
               <DateInput name="team_hours_to" aria-label={t("teamHoursTo")} value={range.to} onChange={(event) => setRange((previous) => ({ ...previous, to: event.target.value }))} className="w-40 text-center" dir="ltr" />
             </div>
+            <Button type="button" variant="outline" size="sm" onClick={() => void exportReport()} disabled={exporting || !validRange || summary.isLoading}>
+              <IconPrinter className="size-4" aria-hidden="true" />
+              {t("attendanceReportExport")}
+            </Button>
             {canManageShifts && <AddShift users={users} defaultDate={rangeIncludesToday ? today : range.to || today} />}
           </div>
         </div>

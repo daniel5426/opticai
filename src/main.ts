@@ -28,7 +28,7 @@ if (process.env.NODE_ENV === 'production') {
 import { app, BrowserWindow, ipcMain, dialog, shell, Menu } from "electron";
 import { autoUpdater } from "electron-updater";
 import { GoogleOAuthService } from './lib/google/google-oauth';
-import { printOnDefaultPrinter } from './lib/desktop-printing';
+import { listPrinters, printDocument, printOnDefaultPrinter } from './lib/desktop-printing';
 import { pruneSoftOpticExport } from "./lib/softoptic-prune";
 import { discoverOpticPlus, prepareOpticPlusInput, exportOpticPlus, type OpticPlusCandidate } from "./lib/opticplus-export";
 import registerListeners from "./helpers/ipc/listeners-register";
@@ -1639,6 +1639,25 @@ function setupIpcHandlers() {
       return await printOnDefaultPrinter(event.sender, html);
     } catch {
       return false;
+    }
+  });
+
+  ipcMain.handle('print-list-printers', async (event) => {
+    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+      return [];
+    }
+    return listPrinters(event.sender);
+  });
+
+  ipcMain.handle('print-document', async (event, payload: import('./lib/print/print-types').PrintDocumentPayload) => {
+    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame || typeof payload?.html !== 'string') {
+      return { success: false, error: 'Printing is not available' };
+    }
+    try {
+      return await printDocument(payload);
+    } catch (error) {
+      console.error('Error printing document:', error);
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
 

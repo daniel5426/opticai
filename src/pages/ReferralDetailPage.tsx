@@ -521,8 +521,15 @@ export default function ReferralDetailPage() {
     onSave: handleSave,
   });
 
+  // Printing and exporting read the saved referral, so unsaved changes would be left out without a word.
+  const askToSaveFirst = () => {
+    if (!checkDirty()) return false;
+    toast.info(t("referralSaveBeforePrint"));
+    return true;
+  };
+
   const handleExportDocx = async () => {
-    if (isExportInFlight) return;
+    if (isExportInFlight || askToSaveFirst()) return;
 
     try {
       const referralIdToExport = Number(formData.id || referralId);
@@ -543,7 +550,7 @@ export default function ReferralDetailPage() {
   };
 
   const handleExportPdf = async () => {
-    if (isPdfExportInFlight) return;
+    if (isPdfExportInFlight || askToSaveFirst()) return;
 
     try {
       const referralIdToExport = Number(formData.id || referralId);
@@ -564,7 +571,7 @@ export default function ReferralDetailPage() {
   };
 
   const handlePrintPdf = async () => {
-    if (isPrintInFlight) return;
+    if (isPrintInFlight || askToSaveFirst()) return;
 
     try {
       const referralIdToExport = Number(formData.id || referralId);
