@@ -246,14 +246,25 @@ def process_one(db):
 
 
 def provider_transactions(params, *, test_mode, provider_login=None, messaging=False):
+    expected_mode = str(int(test_mode))
     for page in range(1, 101):
         response = allpay.request("gettransactions", {**params, "page": page}, messaging=messaging,
                                   integration_login=provider_login, test_mode=test_mode, api_version="api16")
-        if not isinstance(response.get("transactions"), list):
+        transactions = response.get("transactions")
+        if not isinstance(transactions, list):
             raise allpay.AllpayError("unexpected_transactions")
-        if str(response.get("test_mode")) != str(int(test_mode)):
+        page_mode = response.get("test_mode")
+        if page_mode is not None and str(page_mode) != expected_mode:
             raise allpay.AllpayError("payment_environment_mismatch")
-        yield from response["transactions"]
+        for row in transactions:
+            if not isinstance(row, dict):
+                raise allpay.AllpayError("unexpected_transactions")
+            # Allpay's export can mix live and test transactions on the same page.
+            row_mode = str(row.get("test_mode", page_mode))
+            if row_mode not in {"0", "1"}:
+                raise allpay.AllpayError("payment_environment_mismatch")
+            if row_mode == expected_mode:
+                yield row
         last_page = int(response.get("next_page") or 0)
         if not last_page:
             return

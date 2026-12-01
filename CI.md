@@ -883,6 +883,13 @@ uncertain creation searches SUMIT using its external reference. If the search
 does not prove an outcome, confirm it in SUMIT before issuing a manual document.
 An accepted send is queued by SUMIT. Verify inbox delivery during qualification.
 
+Production uses the merchant's exempt SUMIT account for חשבון/קבלה. Set the
+same live activation timestamp on the API and billing worker. Store the sealed
+SUMIT credential on the worker and reference the API's dedicated messaging
+Allpay credentials there for refund reconciliation. Allpay transaction exports
+can mix live and test rows, so match each transaction's environment before
+issuing any refund document. The initial rollout applies to newly paid orders.
+
 An enrolled dashboard promo uses a per-link secret derived from
 `BILLING_PROMO_DASHBOARD_SECRET`. Keep `BILLING_PROMO_DASHBOARD_LIVE_ENABLED`
 off. Allpay's documented dashboard webhook example lacks a stable transaction

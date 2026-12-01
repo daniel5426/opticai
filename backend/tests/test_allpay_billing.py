@@ -702,10 +702,12 @@ def test_receipt_credit_documents_follow_verified_distinct_refunds(state, receip
         {"transaction_id": 101, "type": "refund", "amount": -30, "parent_transaction_id": 100},
         {"transaction_id": 102, "type": "refund", "amount": -400, "parent_transaction_id": 100},
         {"transaction_id": 103, "type": "refund", "amount": -100, "parent_transaction_id": 99},
+        {"transaction_id": 104, "type": "refund", "amount": -10, "parent_transaction_id": 100, "test_mode": 0},
     ]
     for record in records:
         record.update(order_id=attempt.id, ts=int(billing.now().timestamp()), currency_payment="ILS")
-    monkeypatch.setattr(allpay, "request", lambda *args, **kwargs: {"test_mode": 1, "transactions": records})
+        record.setdefault("test_mode", 1)
+    monkeypatch.setattr(allpay, "request", lambda *args, **kwargs: {"transactions": records})
     assert receipts.scan_refunds(state.db)
     billing.settle(state.db, attempt.id, data)
     assert receipts.scan_refunds(state.db)
