@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy import func
 from models import Campaign, CampaignClientExecution, Clinic, Client, Settings, User
 from campaign_models import (CampaignDetails, CampaignRun, CampaignDelivery, CampaignContactClaim,
-    MessagingEvent, MessagingSuppression, MessagingConsent, MessagingLedger, now, uid)
+    MessagingEvent, MessagingSuppression, MessagingLedger, now, uid)
 from services import campaign_filters as filters, campaign_providers as providers, messaging_billing as money
 from services.subscription_service import aware
 from security.entitlements import campaign_delivery
@@ -92,7 +92,6 @@ def audience(db, campaign, d, test_destinations=None):
     skipped = {}
     targets, seen = [], set()
     blocked = {(r.channel, r.destination) for r in db.query(MessagingSuppression).filter(MessagingSuppression.scope.in_([0, clinic.company_id])).all()}
-    consented = {(r.channel, r.destination) for r in db.query(MessagingConsent).filter_by(company_id=clinic.company_id, granted=True)}
     claimed = set()
     if campaign.execute_once_per_client:
         claimed = {(r.client_id, r.channel) for r in db.query(CampaignContactClaim).filter_by(campaign_id=campaign.id)}
@@ -113,7 +112,6 @@ def audience(db, campaign, d, test_destinations=None):
             destination = filters.normalize(channel, raw)
             if not destination: skip('invalid_' + channel); continue
             if (channel, destination) in blocked: skip('suppressed'); continue
-            if test_destinations is None and (channel, destination) not in consented: skip('consent_required'); continue
             if (channel, destination) in seen: skip('duplicate'); continue
             if campaign.execute_once_per_client and client.id and (client.id, channel) in claimed:
                 skip('already_contacted'); continue

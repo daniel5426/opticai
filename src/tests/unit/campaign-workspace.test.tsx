@@ -124,13 +124,15 @@ describe.each(['he','en','fr'])('campaign workspace in %s',locale=>{
  it('retains the shared date and time values across setup steps without activating a schedule',async()=>{
   await i18n.changeLanguage(locale);render(<CampaignsPage/>);
   fireEvent.click(await screen.findByRole('button',{name:'Recall'}));
-  fireEvent.mouseDown(screen.getByRole('tab',{name:i18n.t('campaign.content')}),{button:0,ctrlKey:false});
+  fireEvent.mouseDown(screen.getByRole('tab',{name:i18n.t('campaign.review')}),{button:0,ctrlKey:false});
+  fireEvent.click(screen.getByText(i18n.t('campaign.schedule'),{selector:'summary'}));
   const date=screen.getByRole('textbox',{name:i18n.t('campaign.startDate')});
   fireEvent.change(date,{target:{value:'14/11/2026'}});fireEvent.blur(date);
   const time=screen.getByRole('textbox',{name:i18n.t('campaign.startTime')});
   fireEvent.change(time,{target:{value:'09:45'}});fireEvent.blur(time);
   fireEvent.mouseDown(screen.getByRole('tab',{name:i18n.t('campaign.audience')}),{button:0,ctrlKey:false});
-  fireEvent.mouseDown(screen.getByRole('tab',{name:i18n.t('campaign.content')}),{button:0,ctrlKey:false});
+  fireEvent.mouseDown(screen.getByRole('tab',{name:i18n.t('campaign.review')}),{button:0,ctrlKey:false});
+  fireEvent.click(screen.getByText(i18n.t('campaign.schedule'),{selector:'summary'}));
   expect(screen.getByRole('textbox',{name:i18n.t('campaign.startDate')})).toHaveValue('14/11/2026');
   expect(screen.getByRole('textbox',{name:i18n.t('campaign.startTime')})).toHaveValue('09:45');
   expect(screen.getByRole('button',{name:i18n.t('campaign.activate')})).toBeDisabled();
@@ -151,6 +153,8 @@ describe.each(['he','en','fr'])('campaign workspace in %s',locale=>{
   fireEvent.change(screen.getByRole('textbox',{name:i18n.t('campaign.name')}),{target:{value:'Updated recall'}});
   fireEvent.mouseDown(screen.getByRole('tab',{name:i18n.t('campaign.review')}),{button:0,ctrlKey:false});
   await screen.findByText(i18n.t('campaign.sending_disabled'));
+  expect(screen.getByText(`${i18n.t('campaign.opted_out')}: 2`)).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:i18n.t('campaign.opted_out')})).toBeInTheDocument();
   const calls=mocks.request.mock.calls;
   const saved=calls.findIndex(([path,,method])=>path==='/campaigns/1'&&method==='PUT');
   const previewed=calls.findIndex(([path])=>path==='/campaigns/1/preview');
@@ -193,7 +197,7 @@ describe.each(['he','en','fr'])('campaign workspace in %s',locale=>{
   await screen.findByText(i18n.t('campaign.sending_disabled'));
   expect(screen.getByText(i18n.t('campaign.billingUnits')).parentElement).toHaveTextContent('7');
  });
- it('activates scheduling from content using a fresh full-audience quote',async()=>{
+ it('activates scheduling from review using a fresh full-audience quote',async()=>{
   await i18n.changeLanguage(locale);render(<CampaignsPage/>);
   fireEvent.click(await screen.findByRole('button',{name:'Recall'}));
   const normal=mocks.request.getMockImplementation()!;
@@ -201,10 +205,12 @@ describe.each(['he','en','fr'])('campaign workspace in %s',locale=>{
    if(path==='/campaigns/1/schedule')return {...draft,status:'scheduled',revision:2};
    const value=await normal(path,...args);return path.endsWith('/preview')?{...value,errors:[]}:value;
   });
-  fireEvent.mouseDown(screen.getByRole('tab',{name:i18n.t('campaign.content')}),{button:0,ctrlKey:false});
+  fireEvent.mouseDown(screen.getByRole('tab',{name:i18n.t('campaign.review')}),{button:0,ctrlKey:false});
+  fireEvent.click(screen.getByText(i18n.t('campaign.schedule'),{selector:'summary'}));
   const date=screen.getByRole('textbox',{name:i18n.t('campaign.startDate')});
   fireEvent.change(date,{target:{value:'14/11/2026'}});fireEvent.blur(date);
   fireEvent.change(screen.getByRole('textbox',{name:i18n.t('campaign.maxCost')}),{target:{value:'1.00'}});
+  await waitFor(()=>expect(screen.getByRole('button',{name:i18n.t('campaign.activate')})).toBeEnabled());
   fireEvent.click(screen.getByRole('button',{name:i18n.t('campaign.activate')}));
   await waitFor(()=>expect(mocks.request).toHaveBeenCalledWith('/campaigns/1/schedule',expect.objectContaining({revision:1,quote:'quote',max_cost:1000000,schedule:expect.objectContaining({start:'2026-11-14T09:00',timezone:'Asia/Jerusalem'})}),undefined));
   expect(mocks.request).toHaveBeenCalledWith('/campaigns/1/preview',{},undefined);
@@ -243,7 +249,9 @@ describe.each(['he','en','fr'])('campaign workspace in %s',locale=>{
   expect(screen.getByText('20 / 400')).toBeInTheDocument();
   expect(screen.getByText(i18n.t('campaign.includedChannelReserved',{count:3}))).toBeInTheDocument();
   expect(screen.getByText(i18n.t('campaign.includedChannelReserved',{count:4}))).toBeInTheDocument();
-  expect(screen.getByRole('tab',{name:i18n.t('campaign.consent')})).toBeInTheDocument();
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(
+   ['usage', 'payments', 'ledger', 'settings'].map(key => i18n.t(`campaign.${key}`)),
+  );
  });
  it('explains the missing allowance period while keeping the funded wallet visible',async()=>{
   const request=mocks.request.getMockImplementation()!;
@@ -277,17 +285,17 @@ describe.each(['he','en','fr'])('campaign workspace in %s',locale=>{
  it('accepts a custom top-up from ₪10 and opens the existing checkout', async () => {
   await i18n.changeLanguage(locale);
   render(<MessagingTab />);
+  fireEvent.click(await screen.findByRole('button', {name:i18n.t('campaign.topup')}));
   const amount = await screen.findByRole('textbox', { name: i18n.t('campaign.customTopup') });
   const submit = screen.getByRole('button', { name: i18n.t('campaign.topup') });
-  expect(amount.closest('section[dir]')).toHaveAttribute('dir', locale === 'he' ? 'rtl' : 'ltr');
+  expect(amount.closest('[role=dialog]')).toHaveAttribute('dir', locale === 'he' ? 'rtl' : 'ltr');
   fireEvent.change(amount, { target: { value: '9.99' } });
   expect(submit).toBeDisabled();
   fireEvent.change(amount, { target: { value: '10' } });
   expect(submit).toBeEnabled();
   fireEvent.change(amount, { target: { value: locale === 'fr' ? '12,75' : '12.75' } });
   fireEvent.click(submit);
-  const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByRole('link', { name: i18n.t('campaign.continuePayment') })).toHaveAttribute('href', 'https://allpay.to/test-redirect');
+  expect(await screen.findByRole('link', { name: i18n.t('campaign.continuePayment') })).toHaveAttribute('href', 'https://allpay.to/test-redirect');
   expect(mocks.request).toHaveBeenCalledWith('/messaging/topups', expect.objectContaining({ amount_minor: 1275, locale }), undefined);
  });
  it('opens redirect checkout without loading hosted fields and verifies settlement',async()=>{

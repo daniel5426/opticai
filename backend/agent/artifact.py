@@ -397,8 +397,8 @@ class CampaignProposal(Input):
 async def campaign_catalog(inputs, config, context):
     from services.ai_campaign_catalog import FILTER_FIELDS, OPERATORS
     return await invoke(context, lambda db, auth: {'fields': FILTER_FIELDS, 'operators': OPERATORS,
-        'audience_policy': {'requires_explicit_marketing_consent': True, 'general_notifications_required': True,
-            'suppression_checked_at_send': True, 'all_clients_meaning': 'All clinic clients are still filtered by channel-specific marketing consent, notification preference and suppressions. Do not invent a consent filter.'},
+        'audience_policy': {'client_email_sms_checkbox_required': True, 'suppression_checked_at_send': True,
+            'all_clients_meaning': 'All eligible clinic clients whose email and SMS marketing switch is on. Unsubscribes and other suppressions still apply to each destination. Do not invent a consent filter.'},
         'placeholders': ['first_name', 'last_name', 'clinic_name', 'clinic_phone', 'clinic_email', 'clinic_address']})
 
 @tool(name='campaign_read', description='List clinic campaigns, read a draft, preview eligible audience counts and costs, or inspect run results. Never sends messages.', input_schema=CampaignQuery)

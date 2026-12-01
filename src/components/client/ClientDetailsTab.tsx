@@ -506,7 +506,6 @@ export function ClientDetailsTab({
                 </svg>
               </div>
               <h3 className="text-lg font-semibold whitespace-nowrap">פרטי התקשרות</h3>
-              {/* Per-client opt-in for notifications; off unless set (or imported as on). */}
               {/* Narrower cards drop the yes/no word, then break the label into two lines, then move it below the title. */}
               <label className="text-muted-foreground ms-auto flex items-center gap-2 text-xs">
                 <span className="leading-tight">{t("clientSendNotifications")}</span>

@@ -172,6 +172,7 @@ function sortSettingsValue(value: unknown): unknown {
 
 export default function SettingsPage() {
   const { direction } = useAppLocale();
+  const [section, setSection] = useState("personal-profile");
   const { t } = useTranslation();
   const { settings, updateSettings: updateBaseSettings } = useSettings();
   const { currentUser, currentClinic, setCurrentUser } = useUser();
@@ -745,7 +746,7 @@ export default function SettingsPage() {
                 {t("clinicSettingsDescription")}
               </p>
             </div>
-            <div className="flex items-center gap-3 pt-6 pl-1">
+            <div className={section === "messaging" && !hasSettingsUnsavedChanges ? "hidden" : "flex items-center gap-3 pt-6 pl-1"}>
               {hasSettingsUnsavedChanges && !saving && (
                 <div className="animate-fade-in flex items-center gap-1.5 text-xs font-medium text-amber-600">
                   <span className="h-2 w-2 rounded-full bg-amber-500" />
@@ -798,7 +799,8 @@ export default function SettingsPage() {
         <div className="flex-1 overflow-hidden">
           <div className="mx-auto h-full max-w-[950px]">
             <Tabs
-              defaultValue="personal-profile"
+              value={section}
+              onValueChange={setSection}
               className="flex h-full"
               orientation="vertical"
               dir={direction}
@@ -809,7 +811,7 @@ export default function SettingsPage() {
               >
                 {/* Scrollable Content Area */}
                 <div
-                  className="flex-1 overflow-y-auto pr-2 pb-8"
+                  className="min-w-0 flex-1 overflow-y-auto pe-2 pb-8"
                   style={{ scrollbarWidth: "none" }}
                 >
                   <TabsContent value="profile" className="mt-0 space-y-6">

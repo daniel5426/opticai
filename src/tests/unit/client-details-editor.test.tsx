@@ -170,12 +170,12 @@ describe("ClientDetailsTab select display", () => {
     })
   })
 
-  test("notifications switch is off by default and edits send_notifications", async () => {
+  test("email and SMS marketing switch is off by default and edits send_notifications", async () => {
     const onFieldChange = vi.fn()
     render(
       <ClientDetailsTab draft={{ id: 1 } as Client} isEditing formRef={{ current: null }} onFieldChange={onFieldChange} />
     )
-    const toggle = screen.getByRole("switch", { name: /קבלת התראות|clientSendNotifications/ })
+    const toggle = screen.getByRole("switch", { name: /אישור דיוור שיווקי במייל וב־SMS|clientSendNotifications/ })
     expect(toggle).toHaveAttribute("aria-checked", "false")
     await userEvent.click(toggle)
     expect(onFieldChange).toHaveBeenCalledWith("send_notifications", true)

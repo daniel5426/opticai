@@ -57,8 +57,6 @@ def state(monkeypatch):
     b=Client(company_id=co.id,clinic_id=clinic.id,first_name='B',email='b@example.com',send_notifications=False)
     f=Client(company_id=foreign.id,clinic_id=other.id,first_name='Foreign',email='foreign@example.com',send_notifications=True)
     db.add_all([d,a,b,f,MessagingClinic(clinic_id=clinic.id,company_id=co.id,reply_to='clinic@example.com')]);db.commit()
-    for destination in ('a@example.com', 'b@example.com'):
-        db.add(MessagingConsent(company_id=co.id, channel='email', destination=destination, granted=True, evidence='Explicit fixture opt-in', actor_id=user.id))
     acct=money.account(db,co.id);acct.balance=100_000_000;db.commit()
     from services import campaign_monitoring
     monkeypatch.setattr(campaign_monitoring, 'email_slot', lambda db: None)
@@ -591,8 +589,6 @@ def micropay(state, monkeypatch):
     monkeypatch.setattr(providers,'_sms',None)
     state.c.email_enabled=False;state.c.sms_enabled=True;state.c.sms_content='שלום'
     state.db.commit()
-    state.db.add(MessagingConsent(company_id=state.company.id, channel='sms', destination='+972501234567', granted=True, evidence='Explicit SMS opt-in fixture', actor_id=state.user.id))
-    state.db.commit()
     return MicropaySms()
 
 
@@ -823,26 +819,34 @@ def test_old_period_callback_settles_original_allowance_after_renewal(state):
     assert s.acct.used == 0 and s.acct.held == 0
 
 
-def test_explicit_marketing_consent_is_required_and_rechecked(state):
+def test_single_client_checkbox_controls_both_channels_at_preview_and_dispatch(state, micropay):
     s = state
-    consent = s.db.get(MessagingConsent, (s.company.id, 'email', 'a@example.com'))
-    consent.granted = False; s.db.commit()
-    q = engine.preview(s.db, s.c, s.user)
-    assert q['emails'] == 0 and q['excluded']['consent_required'] == 1
+    s.c.email_enabled = True
+    s.b.phone_mobile = '0521234567'
+    s.db.add(MessagingConsent(company_id=s.company.id, channel='email', destination='b@example.com',
+        granted=True, evidence='Historical consent record', actor_id=s.user.id))
     s.db.commit()
-    result = s.http.put('/messaging/consent', json={'client_id':s.a.id,'channel':'email','granted':True,'evidence':'Signed consent form 2026-11-08'})
-    assert result.status_code == 200
-    assert s.http.get('/messaging/consent-clients?search=example').json()[0]['channels']['email']['granted']
-    run = quote_run(s)
-    s.db.refresh(consent)
-    consent.granted = False; s.db.commit()
+
+    quote = engine.preview(s.db, s.c, s.user)
+    assert (quote['emails'], quote['sms']) == (1, 1)
+    assert quote['excluded'] == {'opted_out': 2}
+    run = engine.create_run(s.db, s.c, s.user, 'checkbox-campaign-run', quote['quote'])
+
+    s.a.send_notifications = False
+    s.db.commit()
+    quote = engine.preview(s.db, s.c, s.user)
+    assert (quote['emails'], quote['sms']) == (0, 0)
+    assert quote['excluded'] == {'opted_out': 4}
+    s.db.commit()
+    assert deliver_once(s.sessions)
     assert deliver_once(s.sessions)
     s.db.expire_all()
-    delivery = s.db.query(CampaignDelivery).filter_by(run_id=run.id).one()
-    assert delivery.status == 'suppressed' and delivery.error == 'consent_required'
-    assert s.acct.held == 0
-    foreign = s.db.query(Client).filter_by(company_id=s.other.company_id).one()
-    assert s.http.put('/messaging/consent', json={'client_id':foreign.id,'channel':'email','granted':True,'evidence':'Out of scope'}).status_code == 403
+
+    deliveries = s.db.query(CampaignDelivery).filter_by(run_id=run.id).all()
+    assert {(row.channel, row.status, row.error) for row in deliveries} == {
+        ('email', 'suppressed', 'opted_out'), ('sms', 'suppressed', 'opted_out'),
+    }
+    assert s.acct.held == 0 and s.acct.reserved == 0
 
 
 def test_trial_and_unanchored_managed_accounts_receive_no_allowance(state):
@@ -1032,7 +1036,6 @@ def test_thousand_recipient_approval_reserves_atomically_without_per_recipient_f
     for index in range(999):
         destination=f'bulk-{index}@example.com'
         s.db.add(Client(company_id=s.company.id,clinic_id=s.clinic.id,first_name='Fixture',email=destination,send_notifications=True))
-        s.db.add(MessagingConsent(company_id=s.company.id,channel='email',destination=destination,granted=True,evidence='Isolated bulk fixture opt-in',actor_id=s.user.id))
     s.db.commit()
     statements=[]
     def count(*args):statements.append(1)

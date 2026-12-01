@@ -431,9 +431,13 @@ snapshotted. Legacy summary fields remain email-only aliases.
 
 Reservations settle against their original historical period, even after renewal.
 Callbacks and durable inbox reconciliation remain active while new sending is
-paused. Submission uncertainty never authorizes a blind retry. Explicit consent,
-notification preference, clinic access and suppression are checked before dispatch.
-No consent backfill is inferred from existing patient notification preferences.
+paused. Submission uncertainty never authorizes a blind retry. Audience preview
+and dispatch use the client contact checkbox (`send_notifications`) for both
+marketing channels. Existing checkbox values apply as stored. Clinic access and
+per-destination suppressions, including unsubscribe, still apply. Historical
+per-channel consent records are retained for reference. No database migration
+is needed. Release the frontend with the API endpoint retirement and publish the
+updated campaign guidance in the Agent package during the same release.
 
 Manual top-ups require `MESSAGING_TOPUPS_ENABLED=true`, dedicated messaging Allpay credentials and
 the correct public signed callback origin. This flag does not enable automatic

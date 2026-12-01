@@ -111,7 +111,7 @@ Prysm uses a restrained, operational interface for optical-clinic workflows. The
 
 ## Campaign workspaces
 
-- Keep four sections: Audience, Content, Review & send, and Results. Scheduling belongs beside the content editor, using the former preview column.
+- Keep four sections: Audience, Content, Review & send, and Results. Place scheduling and its per-send spending cap in Review & send, alongside the audience and cost quote.
 - Group channel toggles and message language in the composer toolbar. Disabled channels do not get separate cards. Put personalization fields in one insertion menu.
 - Review uses one card with automatic audience/cost calculation, a corner refresh action, and send actions. Save draft edits before calculating; never send or activate a schedule automatically.
 - Test sending uses one dialog with explicit destinations, its own price quote, and an explicit send button. Keep its quote separate from the campaign quote and preserve request keys on uncertain retries.

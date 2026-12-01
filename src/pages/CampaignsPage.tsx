@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Plus, Sparkles, Mail, MessageSquare, LayoutGrid, Rows3 } from 'lucide-react';
 import { toast } from 'sonner';
+import { ListPageHeader } from '@/components/list-page-header';
 import { SiteHeader } from '@/components/site-header';
 import { TableListLayout, TableListPageContent } from '@/components/table-list-layout';
 import { TableFiltersBar } from '@/components/table-filters-bar';
@@ -155,7 +156,7 @@ export default function CampaignsPage() {
   const closeDraft = () => {editorSession.current++;loadedCampaign.current=undefined;setDraft(null);setDirty(false);void navigate({to:'/campaigns',search:{}});};
   const createWithAi = () => {agent?.openCampaignDraft(tr('prompt'));};
   const visibleItems=items.filter(c=>c.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const listToolbar={compact:true,searchValue:query,onSearchChange:setQuery,searchPlaceholder:tr('search'),actions:<><Button variant="outline" onClick={createWithAi} disabled={!agent?.available||agent.pending||Boolean(agent.runtime?.controller?.activeRunId)||!canManage}>{tr('ai')}<Sparkles className="size-4"/></Button><Button disabled={!canManage} onClick={()=>{editorSession.current++;setKind('once');setStart('');setDays(1);setZone('Asia/Jerusalem');setMaxCost('');setRetryRun(null);setPreviewError(false);setDraft(blankCampaign(locale,currentClinic?.id));setDirty(true);setQuote(null);setRuns([]);setTab('audience');}}>{tr('new')}<Plus className="size-4"/></Button></>,inlineControls:
+  const listToolbar={compact:true,searchValue:query,onSearchChange:setQuery,searchPlaceholder:tr('search'),inlineControls:
     <ToggleGroup type="single" variant="outline" dir={direction} value={view} aria-label={tr('view')} onValueChange={value=>{
       if(value!=='table'&&value!=='cards')return;
       setView(value);
@@ -167,9 +168,10 @@ export default function CampaignsPage() {
   return <><SiteHeader title={draft?.name || tr('title')} parentTitle={draft ? tr('title') : undefined} parentLink={draft ? "/campaigns" : undefined} hasUnsavedChanges={!!draft && dirty}/><TableListPageContent>
     {error&&<p role="alert" className="mb-3 text-destructive">{tr('error')} <Button variant="ghost" onClick={()=>void refresh()}>{tr('refresh')}</Button></p>}
     {!draft?<div className="flex min-h-0 flex-1 flex-col gap-2.5">
+      <ListPageHeader title={tr('title')} actions={<><Button variant="outline" onClick={createWithAi} disabled={!agent?.available||agent.pending||Boolean(agent.runtime?.controller?.activeRunId)||!canManage}>{tr('ai')}<Sparkles className="size-4"/></Button><Button disabled={!canManage} onClick={()=>{editorSession.current++;setKind('once');setStart('');setDays(1);setZone('Asia/Jerusalem');setMaxCost('');setRetryRun(null);setPreviewError(false);setDraft(blankCampaign(locale,currentClinic?.id));setDirty(true);setQuote(null);setRuns([]);setTab('audience');}}>{tr('new')}<Plus className="size-4"/></Button></>} className="mb-1" />
       {view==='cards'?<><TableFiltersBar {...listToolbar}/><CampaignCardsGrid items={visibleItems} loading={loading} emptyMessage={tr(items.length?'noMatches':'empty')} onOpen={select}/></>:<TableListLayout loading={loading} columnCount={4} toolbar={listToolbar}
-        header={<TableRow>{['name','status','next_run','actions'].map(k=><TableHead key={k}>{tr(k)}</TableHead>)}</TableRow>} emptyState={!loading&&!visibleItems.length?tr(items.length?'noMatches':'empty'):undefined}>
-        {visibleItems.map(c=><TableRow key={c.id}><TableCell><button className="text-start font-medium" onClick={()=>select(c)}>{c.name}</button><div className="mt-1 flex gap-2 text-muted-foreground">{c.email_enabled&&<Mail className="size-3"/>}{c.sms_enabled&&<MessageSquare className="size-3"/>}</div></TableCell><TableCell><Badge variant="secondary">{tr(c.status||'needs_review')}</Badge></TableCell><TableCell dir="ltr">{c.next_run?new Date(c.next_run).toLocaleString(locale):'—'}</TableCell><TableCell><Button variant="ghost" onClick={()=>select(c)}>{tr('open')}</Button></TableCell></TableRow>)}
+        header={<TableRow>{['name','channel','status','next_run'].map(k=><TableHead key={k}>{tr(k)}</TableHead>)}</TableRow>} emptyState={!loading&&!visibleItems.length?tr(items.length?'noMatches':'empty'):undefined}>
+        {visibleItems.map(c=><TableRow key={c.id}><TableCell><button className="text-start font-medium" onClick={()=>select(c)}>{c.name}</button></TableCell><TableCell><div className="flex flex-wrap gap-3 text-sm text-muted-foreground">{c.email_enabled&&<span className="inline-flex items-center gap-1"><Mail className="size-4"/>{tr('email')}</span>}{c.sms_enabled&&<span className="inline-flex items-center gap-1"><MessageSquare className="size-4"/>{tr('sms')}</span>}</div></TableCell><TableCell><Badge variant="secondary">{tr(c.status||'needs_review')}</Badge></TableCell><TableCell dir="ltr">{c.next_run?new Date(c.next_run).toLocaleString(locale):'—'}</TableCell></TableRow>)}
       </TableListLayout>}
     </div>:<CampaignEditor
       draft={draft} catalog={catalog} tab={tab} busy={busy} dirty={dirty} canManage={canManage}

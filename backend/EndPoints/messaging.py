@@ -8,11 +8,11 @@ from sqlalchemy import func, case
 from sqlalchemy.orm import Session
 from database import get_db
 from auth import get_current_user
-from models import User, Clinic, Client, Subscription
+from models import User, Clinic, Subscription
 from security.scope import get_allowed_clinic_ids
 from security.owner import require_owner
 from campaign_models import (MessagingAccount, MessagingCatalog, MessagingTopup, MessagingLedger, MessagingClinic,
-    MessagingSuppression, MessagingConsent, MessagingProviderState, CampaignDelivery, CampaignRun, now)
+    MessagingSuppression, MessagingProviderState, CampaignDelivery, CampaignRun, now)
 from services import billing_receipts
 from services import messaging_billing as money, campaign_engine as engine, campaign_providers as providers
 from services.saas_billing import audit
@@ -503,51 +503,3 @@ def refresh_providers(db: Session = Depends(get_db)):
     refresh(db)
     db.commit()
     return providers_status(db)
-
-
-class ConsentUpdate(BaseModel):
-    client_id: int
-    channel: Literal['email', 'sms']
-    granted: bool
-    evidence: str = Field(min_length=3, max_length=1000)
-
-
-@router.get('/consent-clients')
-def consent_clients(search: str = Query(min_length=2, max_length=100), clinic_id: int | None = None,
-                    user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    from security.scope import client_clinic_condition
-    from sqlalchemy import or_
-    from services.campaign_filters import normalize
-    engine.manager(user)
-    ids = get_allowed_clinic_ids(db, user, clinic_id)
-    pattern = '%' + search.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
-    clients = db.query(Client).filter(Client.company_id == user.company_id, Client.deleted_at.is_(None),
-        Client.merged_into_client_id.is_(None), client_clinic_condition(ids), or_(
-        Client.first_name.ilike(pattern, escape='\\'), Client.last_name.ilike(pattern, escape='\\'),
-        Client.email.ilike(pattern, escape='\\'), Client.phone_mobile.ilike(pattern, escape='\\'))).limit(20).all()
-    return [{'id': c.id, 'name': ' '.join(v for v in (c.last_name, c.first_name) if v),
-        'channels': {channel: {'destination': normalize(channel, raw),
-            'granted': bool((row := db.get(MessagingConsent, (user.company_id, channel, normalize(channel, raw) or ''))) and row.granted)}
-            for channel, raw in [('email', c.email), ('sms', c.phone_mobile)]}} for c in clients]
-
-
-@router.put('/consent')
-def consent_update(payload: ConsentUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    from security.scope import get_scoped_client
-    from services.campaign_filters import normalize
-    engine.manager(user)
-    client = get_scoped_client(db, user, payload.client_id)
-    if client.deleted_at: money.reject('scope_denied', 403)
-    destination = normalize(payload.channel, client.email if payload.channel == 'email' else client.phone_mobile)
-    if not destination: money.reject('invalid_' + payload.channel, 422)
-    money.account(db, user.company_id)
-    row = db.get(MessagingConsent, (user.company_id, payload.channel, destination))
-    before = {'granted': bool(row and row.granted)}
-    if not row:
-        row = MessagingConsent(company_id=user.company_id, channel=payload.channel, destination=destination)
-        db.add(row)
-    row.granted, row.evidence, row.actor_id, row.recorded_at = payload.granted, payload.evidence.strip(), user.id, now()
-    audit(db, user.company_id, user.id, 'messaging_consent', payload.evidence, before,
-        {'client_id': client.id, 'channel': payload.channel, 'granted': payload.granted})
-    db.commit()
-    return {'saved': True}

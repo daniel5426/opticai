@@ -83,8 +83,6 @@ def deliver_once(sessions=SessionLocal):
                     money.reject('opted_out')
                 raw = client.email if delivery.channel == 'email' else client.phone_mobile
                 if engine.filters.normalize(delivery.channel, raw) != delivery.destination: money.reject('contact_changed')
-            if not delivery.test and not engine.filters.consented(db, delivery.company_id, delivery.channel, delivery.destination):
-                money.reject('consent_required')
             if engine.filters.suppressed(db, delivery.company_id, delivery.channel, delivery.destination): money.reject('suppressed')
             if delivery.channel == 'sms':
                 if not delivery.content.endswith(engine.sms_unsubscribe_url(delivery.id)):

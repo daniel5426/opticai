@@ -1,4 +1,6 @@
 import React, { type ReactNode } from 'react';
+import { Info } from 'lucide-react';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
@@ -22,4 +24,16 @@ export function CampaignChoice({ id, label, value, onValueChange, className, dis
 
 export function CampaignSetting({ id, label, checked, onCheckedChange }: { id: string; label: string; checked: boolean; onCheckedChange: (checked: boolean) => void }) {
   return <div className="inline-flex items-center gap-3"><Label htmlFor={id} className="min-w-0 font-normal leading-5">{label}</Label><Switch id={id} checked={checked} onCheckedChange={onCheckedChange} /></div>;
+}
+
+export function CampaignHint({ text, label }: { text: string; label: string }) {
+  const [open, setOpen] = React.useState(false);
+  const { direction } = useAppLocale();
+  return <Tooltip open={open} onOpenChange={setOpen}>
+    <TooltipTrigger asChild><button type="button" aria-label={label} onClick={() => setOpen(true)}
+      className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+      <Info className="size-4" />
+    </button></TooltipTrigger>
+    <TooltipContent dir={direction} className="max-w-72 px-3 py-2 text-start leading-5">{text}</TooltipContent>
+  </Tooltip>;
 }

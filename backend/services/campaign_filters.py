@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from models import Client, Appointment, OpticalExam, Order, ContactLensOrder, CampaignClientExecution
 from security.scope import client_clinic_condition
 from services.ai_campaign_catalog import FILTER_FIELDS, OPERATORS
-from campaign_models import MessagingSuppression, MessagingConsent, CampaignContactClaim
+from campaign_models import MessagingSuppression
 
 
 def fail(code):
@@ -139,8 +139,3 @@ def normalize(channel, value):
 def suppressed(db, company_id, channel, destination):
     return db.query(MessagingSuppression.id).filter(MessagingSuppression.scope.in_([0, company_id]),
         MessagingSuppression.channel == channel, MessagingSuppression.destination == destination).first() is not None
-
-
-def consented(db, company_id, channel, destination):
-    row = db.get(MessagingConsent, (company_id, channel, destination))
-    return bool(row and row.granted)
