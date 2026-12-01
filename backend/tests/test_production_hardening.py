@@ -69,6 +69,7 @@ def test_non_public_api_routes_require_auth():
         ("GET", "/api/v1/order-groups/capabilities"),
         # Allpay verifies its signed JSON; Stripe is an inert retired endpoint.
         ("POST", "/api/v1/subscriptions/webhooks/allpay"),
+        ("POST", "/api/v1/subscriptions/webhooks/allpay/promos/{promo_id}"),
         ("POST", "/api/v1/subscriptions/webhooks/stripe"),
         # Pairing exchanges a rate-limited, one-use code; phones use scoped bearer grants.
         ("POST", "/api/v1/scanner/pair"),

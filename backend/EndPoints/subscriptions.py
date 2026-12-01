@@ -11,7 +11,7 @@ from database import get_db
 from models import SubscriptionPaymentAttempt, SubscriptionInvoice, User
 from security.owner import is_owner
 from services import allpay, saas_billing as billing
-from services import trial_requests
+from services import billing_promos, trial_requests
 from services.plan_catalog import require_plan
 from services.subscription_service import ensure_legacy_subscription, subscription_response, usage, validate_plan_change
 
@@ -174,6 +174,26 @@ async def allpay_webhook(request: Request, db: Session = Depends(get_db)):
         billing.settle(db, attempt.id, status)
         billing.recover_token(db, attempt.id)
     return {"received": True}
+
+
+@router.post("/webhooks/allpay/promos/{promo_id}")
+async def allpay_promo_webhook(promo_id: str, request: Request, db: Session = Depends(get_db)):
+    import json
+
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > 65536:
+            raise HTTPException(413)
+    try:
+        payload = json.loads(body)
+    except ValueError as exc:
+        raise HTTPException(400, detail={"code": "invalid_payload"}) from exc
+    if not isinstance(payload, dict) or len(promo_id) != 32:
+        raise HTTPException(400, detail={"code": "invalid_payload"})
+    from starlette.concurrency import run_in_threadpool
+
+    return await run_in_threadpool(billing_promos.receive, db, promo_id, payload)
 
 
 @router.post("/webhooks/stripe")

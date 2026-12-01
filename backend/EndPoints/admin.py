@@ -7,11 +7,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from billing_receipt_models import BillingPromo, BillingReceipt, now as receipt_now
+from config import settings
 from database import get_db
 from models import Company, Clinic, User, Subscription, SubscriptionInvoice, SubscriptionPaymentAttempt, SubscriptionPaymentMethod, SubscriptionAuditEvent, SubscriptionTrialRequest
 from security.owner import require_owner, owner_ids
 from services import saas_billing as billing
-from services import trial_requests
+from services import billing_promos, billing_receipts, trial_requests
 from services.plan_catalog import require_plan
 from services.subscription_service import aware, subscription_response
 
@@ -224,6 +226,12 @@ def manual_payment(company_id: int, payload: ManualPayment, owner: User = Depend
     sub = billing.locked_subscription(db, company_id)
     if aware(payload.period_end) <= aware(payload.period_start):
         raise HTTPException(400, detail={"code": "invalid_period"})
+    if payload.reference.startswith("allpay:promo:"):
+        charge = db.query(BillingReceipt).filter_by(
+            company_id=company_id, source="promo", event_key=payload.reference, original_id=None, test_mode=settings.ALLPAY_TEST_MODE,
+        ).first()
+        if not charge or charge.amount_minor != payload.amount_minor:
+            raise HTTPException(422, detail={"code": "payment_mismatch"})
     # Reference uniqueness makes a repeated form submission idempotent.
     cycle = f"manual:{company_id}:{payload.reference}"
     existing = db.query(SubscriptionInvoice).filter_by(cycle_key=cycle).first()
@@ -257,3 +265,69 @@ def reconcile(attempt_id: str, owner: User = Depends(require_owner), db: Session
     db.commit()
     billing.reconcile(db, attempt_id)
     return {"status": db.get(SubscriptionPaymentAttempt, attempt_id).status}
+
+
+class PromoRequest(BaseModel):
+    request_key: str = Field(min_length=8, max_length=80)
+    description: str = Field(min_length=1, max_length=200)
+    amount_minor: int = Field(strict=True, ge=500, le=10_000_000)
+    schedule: Literal["once", "monthly", "ongoing"]
+    charge_count: int | None = Field(default=None, ge=2, le=120)
+    source: Literal["api", "dashboard"] = "api"
+    dashboard_ref: str | None = Field(default=None, min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+@router.get("/customers/{company_id}/receipt-settings")
+def receipt_settings(company_id: int, owner: User = Depends(require_owner), db: Session = Depends(get_db)):
+    if not db.get(Company, company_id):
+        raise HTTPException(404, detail={"code": "customer_not_found"})
+    promos = db.query(BillingPromo).filter_by(company_id=company_id).order_by(BillingPromo.created_at.desc()).limit(100)
+    documents = db.query(BillingReceipt).filter_by(company_id=company_id).order_by(BillingReceipt.paid_at.desc()).limit(100)
+    return {"promos_enabled": settings.BILLING_PROMO_ENABLED,
+            "dashboard_available": billing_promos.dashboard_available(settings.ALLPAY_TEST_MODE),
+            "promos": [billing_promos.public(row) for row in promos],
+            "receipts": [billing_receipts.public(row) for row in documents]}
+
+
+@router.post("/customers/{company_id}/promo-links")
+def create_promo(company_id: int, payload: PromoRequest, owner: User = Depends(require_owner), db: Session = Depends(get_db)):
+    values = payload.model_dump()
+    values["description"] = payload.description.strip()
+    if not values["description"] or (payload.schedule == "monthly") != bool(payload.charge_count):
+        raise HTTPException(422, detail={"code": "invalid_promo_details"})
+    if (payload.source == "dashboard") != bool(payload.dashboard_ref):
+        raise HTTPException(422, detail={"code": "invalid_promo_details"})
+    return billing_promos.public(billing_promos.create(db, company_id, values, owner.id))
+
+
+@router.post("/customers/{company_id}/promo-links/{promo_id}/reconcile")
+def reconcile_promo(company_id: int, promo_id: str, owner: User = Depends(require_owner), db: Session = Depends(get_db)):
+    return billing_promos.public(billing_promos.reconcile(db, company_id, promo_id))
+
+
+class ReceiptAction(BaseModel):
+    action: Literal["recheck", "resend"]
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+@router.post("/customers/{company_id}/receipts/{receipt_id}/actions")
+def receipt_action(company_id: int, receipt_id: str, payload: ReceiptAction,
+                   owner: User = Depends(require_owner), db: Session = Depends(get_db)):
+    job = db.query(BillingReceipt).filter_by(id=receipt_id, company_id=company_id).with_for_update().first()
+    if not job:
+        raise HTTPException(404, detail={"code": "receipt_not_found"})
+    reason = payload.reason.strip()
+    if len(reason) < 3:
+        raise HTTPException(422, detail={"code": "reason_required"})
+    before = job.state
+    if payload.action == "resend" and job.document_id and job.payer_email and job.state in ("emailed", "needs_review"):
+        job.state = "issued"
+    elif payload.action == "recheck" and job.state == "needs_review" and job.error_code in ("document_rejected", "document_uncertain"):
+        job.state = "pending" if job.error_code == "document_rejected" else "checking"
+    else:
+        raise HTTPException(409, detail={"code": "receipt_action_unavailable"})
+    job.work_at, job.attempts, job.error_code = receipt_now(), 0, None
+    billing.audit(db, company_id, owner.id, "receipt_" + payload.action, reason,
+                  {"state": before}, {"receipt_id": job.id, "state": job.state})
+    db.commit()
+    return billing_receipts.public(job)

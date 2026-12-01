@@ -6,13 +6,14 @@ from fastapi.responses import Response
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 SHORT_UNSUBSCRIBE = re.compile(r'/s/[A-Za-z0-9_-]{38}')
+ALLPAY_PROMO = re.compile(r'/api/v1/subscriptions/webhooks/allpay/promos/[a-f0-9]{32}')
 MICROPAY = re.compile(r'/api/v1/messaging/webhooks/micropay/[A-Za-z0-9_-]{32,128}')
 UNSUBSCRIBE = re.compile(r'/api/v1/messaging/unsubscribe/[a-f0-9]{32}\.[a-f0-9]{32}')
 
 
 def allowed(method, path):
     return (method == 'POST' and path in ('/api/v1/messaging/webhooks/resend', '/api/v1/subscriptions/webhooks/allpay')
-            or method == 'POST' and MICROPAY.fullmatch(path) is not None
+            or method == 'POST' and (MICROPAY.fullmatch(path) is not None or ALLPAY_PROMO.fullmatch(path) is not None)
             or method in ('GET', 'POST') and (UNSUBSCRIBE.fullmatch(path) is not None or SHORT_UNSUBSCRIBE.fullmatch(path) is not None))
 
 

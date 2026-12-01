@@ -9,7 +9,7 @@ from campaign_models import (MessagingAccount, MessagingCatalog, MessagingClinic
                             MessagingTopup, MessagingRefund, MessagingPeriod, CampaignDelivery, now, uid)
 from services.subscription_service import aware
 from services.saas_billing import month_after
-from services import allpay
+from services import allpay, billing_receipts
 from config import settings
 
 MICRO = 1_000_000
@@ -226,7 +226,8 @@ def topup(db, user, amount_minor, request_key, locale):
     login, _ = allpay.credentials(messaging=True)
     row = MessagingTopup(id=uid(), company_id=user.company_id, request_key=request_key,
         amount_minor=amount_minor, test_mode=settings.MESSAGING_ALLPAY_TEST_MODE, status='pending',
-        provider_login=login, checkout_mode=settings.MESSAGING_ALLPAY_CHECKOUT_MODE)
+        provider_login=login, checkout_mode=settings.MESSAGING_ALLPAY_CHECKOUT_MODE,
+        receipt_payer={"name": user.full_name or user.username, "email": user.email})
     db.add(row)
     db.commit()  # Persist the provider order before any external operation.
     body = {'order_id': row.id, 'items': [{'name': 'Prysm messaging', 'qty': 1, 'price': amount_minor / 100, 'vat': 1}],
@@ -302,6 +303,14 @@ def reconcile(db, topup_id, include_reverts=False):
         if not db.query(MessagingLedger.id).filter_by(key='topup:' + row.id).first():
             acct.balance += row.amount_minor * AGORA
             entry(db, row.company_id, 'topup:' + row.id, 'topup', row.amount_minor * AGORA, reference=row.id)
+        job = billing_receipts.enqueue(
+            db, company_id=row.company_id, source="topup", source_id=row.id, order_id=row.id,
+            test_mode=row.test_mode, payload=payload, amount_minor=row.amount_minor,
+            description="Prysm messaging", fallback_date=row.created_at, provider_login=row.provider_login,
+            **(row.receipt_payer or {}),
+        )
+        if job and status in (3, 4):
+            job.refund_check_at = now()
         row.status = 'paid'
         receipt = payload.get('receipt', '')
         if isinstance(receipt, str) and receipt.startswith('https://'): row.receipt_url = receipt

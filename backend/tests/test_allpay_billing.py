@@ -530,3 +530,217 @@ def test_paid_token_recovery_warning_is_preserved_without_warning_free_trials(st
     state.sub.automatic_billing = False
     state.db.commit()
     assert state.client.get('/subscriptions/me').json()['renewal_setup_incomplete'] is True
+
+
+@pytest.fixture
+def receipt_mode(monkeypatch):
+    for key, value in {
+        "BILLING_SUMIT_ENABLED": True, "BILLING_SUMIT_TEST_MODE": True,
+        "BILLING_SUMIT_ACTIVATED_AT": (billing.now() - timedelta(days=1)).isoformat(),
+        "BILLING_SUMIT_API_KEY": "fake-sumit-key", "BILLING_SUMIT_TEST_RECIPIENTS": "payer@example.com",
+        "BILLING_PROMO_ENABLED": True, "BILLING_PROMO_DASHBOARD_SECRET": "x" * 40,
+    }.items():
+        monkeypatch.setattr(settings, key, value)
+
+
+@pytest.mark.parametrize("kind", ["initial", "renewal"])
+def test_verified_subscription_payment_is_issued_and_emailed_once(state, receipt_mode, monkeypatch, kind):
+    from billing_receipt_models import BillingReceipt
+    from services import billing_receipts as receipts
+
+    invoice, attempt = invoice_and_attempt(state, kind=kind)
+    attempt.receipt_payer = {"name": "Payer", "email": "payer@example.com"}
+    state.db.commit()
+    result = paid(attempt)
+    billing.settle(state.db, attempt.id, result)
+    billing.settle(state.db, attempt.id, result)
+    job = state.db.query(BillingReceipt).one()
+    calls = []
+
+    def provider(path, payload):
+        calls.append((path, payload))
+        return {"DocumentID": 4001, "DocumentDownloadURL": "https://app.sumit.co.il/documents/4001"}
+
+    monkeypatch.setattr(receipts, "sumit", provider)
+    assert receipts.process_one(state.db)
+    assert receipts.process_one(state.db)
+    assert not receipts.process_one(state.db)
+    assert [path for path, _ in calls] == ["create", "send"]
+    assert calls[0][1]["Details"]["Type"] == 1
+    assert calls[0][1]["Details"]["ExternalReference"] == job.id
+    assert calls[1][1]["EmailAddress"] == "payer@example.com"
+    assert job.state == "emailed"
+    assert invoice.receipt_url == "https://app.sumit.co.il/documents/4001"
+
+
+def test_uncertain_summit_create_reconciles_before_sending(state, receipt_mode, monkeypatch):
+    from billing_receipt_models import BillingReceipt
+    from services import billing_receipts as receipts
+
+    invoice, attempt = invoice_and_attempt(state)
+    attempt.receipt_payer = {"name": "Payer", "email": "payer@example.com"}
+    state.db.commit()
+    billing.settle(state.db, attempt.id, paid(attempt))
+    job = state.db.query(BillingReceipt).one()
+    calls = []
+
+    def provider(path, payload):
+        calls.append(path)
+        if path == "create":
+            raise receipts.SumitError()
+        if path == "list":
+            return {"Documents": [{"ExternalReference": job.id, "DocumentValue": 430, "DocumentID": 93}]}
+        return {}
+
+    monkeypatch.setattr(receipts, "sumit", provider)
+    assert receipts.process_one(state.db)
+    assert job.state == "checking"
+    job.work_at = billing.now() - timedelta(seconds=1)
+    state.db.commit()
+    assert receipts.process_one(state.db)
+    assert receipts.process_one(state.db)
+    assert calls == ["create", "list", "send"]
+
+
+@pytest.mark.parametrize("schedule,count,expected", [("once", None, None), ("monthly", 3, 3), ("ongoing", None, 1)])
+def test_owner_promo_checkout_terms_and_verified_payment_do_not_grant_access(state, receipt_mode, monkeypatch, schedule, count, expected):
+    from billing_receipt_models import BillingReceipt
+
+    calls = []
+    document_count = 0
+
+    def provider(endpoint, payload, **kwargs):
+        calls.append((endpoint, payload))
+        if endpoint == "getpayment":
+            return {"payment_url": "https://allpay.to/test-promo", "test_mode": 1}
+        return {"transactions": [{
+            "transaction_id": index + 100, "type": "payment", "order_id": payload["order_id"],
+            "amount": 150, "currency_payment": "ILS", "ts": int(billing.now().timestamp()),
+            "client_name": "Payer", "client_email": "payer@example.com",
+        } for index in range(document_count)], "test_mode": 1}
+
+    monkeypatch.setattr(allpay, "request", provider)
+    root = f"/admin/customers/{state.owner.company_id}"
+    body = {"amount_minor": 15000, "description": "Prysm promo", "schedule": schedule,
+            "charge_count": count, "request_key": "promo-test-intent"}
+    state.user = state.ceo
+    assert state.client.post(root + "/promo-links", json=body).status_code == 403
+    state.user = state.owner
+    response = state.client.post(root + "/promo-links", json=body)
+    assert response.status_code == 200
+    promo_id = response.json()["id"]
+    assert state.client.post(root + "/promo-links", json=body).json()["id"] == promo_id
+    assert len(calls) == 1
+    terms = calls[0][1].get("subscription")
+    assert terms == ({ "start_type": 1, "end_type": 3, "end_n": count } if count else
+                     {"start_type": 1, "end_type": 1} if expected else None)
+    before = state.sub.current_period_ends_at
+    document_count = 1 if schedule == "once" else 2
+    callback = {"order_id": promo_id, "status": 1, "test_mode": 1}
+    path = f"/subscriptions/webhooks/allpay/promos/{promo_id}"
+    assert state.client.post(path, json=callback).status_code == 400
+    callback["sign"] = allpay.signature(callback, settings.ALLPAY_API_KEY)
+    for _ in range(2):
+        assert state.client.post(path, json=callback).status_code == 200
+    assert state.db.query(BillingReceipt).count() == document_count
+    assert state.sub.current_period_ends_at == before
+    assert state.sub.automatic_billing is True
+    data = state.client.get(root + "/receipt-settings").json()
+    assert len({row["payment_reference"] for row in data["receipts"]}) == document_count
+    other = state.client.get(f"/admin/customers/{state.second.company_id}/receipt-settings").json()
+    assert other["receipts"] == []
+    if schedule == "ongoing":
+        first_reference = data["receipts"][0]["payment_reference"]
+        manual = {
+            "reference": first_reference, "amount_minor": 15000, "reason": "Grant paid promo",
+            "period_start": billing.now().isoformat(),
+            "period_end": (billing.now() + timedelta(days=30)).isoformat(),
+        }
+        assert state.client.post(root + "/payments", json={**manual, "amount_minor": 14000}).status_code == 422
+        response = state.client.post(root + "/payments", json=manual)
+        assert response.status_code == 200
+        assert state.client.post(root + "/payments", json=manual).json()["id"] == response.json()["id"]
+        assert state.sub.automatic_billing is False
+
+
+def test_dashboard_promo_webhook_requires_a_stable_transaction_identity(state, receipt_mode):
+    from billing_receipt_models import BillingReceipt
+
+    body = {"amount_minor": 15000, "description": "Dashboard promo", "schedule": "ongoing",
+            "source": "dashboard", "dashboard_ref": "42", "request_key": "dashboard-test"}
+    root = f"/admin/customers/{state.owner.company_id}"
+    promo = state.client.post(root + "/promo-links", json=body).json()
+    path = "/subscriptions/webhooks/allpay/promos/" + promo["id"]
+    payload = {"status": 1, "amount": 150, "client_email": "payer@example.com"}
+    payload["sign"] = allpay.signature(payload, promo["webhook_secret"])
+    assert state.client.post(path, json=payload).json()["verification_required"]
+    assert state.db.query(BillingReceipt).count() == 0
+
+    payload.update(transaction_id=900, ts=int(billing.now().timestamp()), currency_payment="ILS",
+                   test_mode=1, paypage_id=42, client_name="Payer")
+    payload["sign"] = allpay.signature(payload, promo["webhook_secret"])
+    assert state.client.post(path, json=payload).status_code == 200
+    assert state.db.query(BillingReceipt).count() == 1
+
+
+def test_receipt_credit_documents_follow_verified_distinct_refunds(state, receipt_mode, monkeypatch):
+    from billing_receipt_models import BillingReceipt
+    from services import billing_receipts as receipts
+
+    invoice, attempt = invoice_and_attempt(state)
+    attempt.receipt_payer = {"name": "Payer", "email": "payer@example.com"}
+    state.db.commit()
+    billing.settle(state.db, attempt.id, paid(attempt))
+    job = state.db.query(BillingReceipt).one()
+    job.document_id, job.state = "4001", "emailed"
+    state.db.commit()
+    data = paid(attempt)
+    data.update(status=3, refunded=430)
+    billing.settle(state.db, attempt.id, data)
+    records = [
+        {"transaction_id": 100, "type": "payment", "amount": 430},
+        {"transaction_id": 101, "type": "refund", "amount": -30, "parent_transaction_id": 100},
+        {"transaction_id": 102, "type": "refund", "amount": -400, "parent_transaction_id": 100},
+        {"transaction_id": 103, "type": "refund", "amount": -100, "parent_transaction_id": 99},
+    ]
+    for record in records:
+        record.update(order_id=attempt.id, ts=int(billing.now().timestamp()), currency_payment="ILS")
+    monkeypatch.setattr(allpay, "request", lambda *args, **kwargs: {"test_mode": 1, "transactions": records})
+    assert receipts.scan_refunds(state.db)
+    billing.settle(state.db, attempt.id, data)
+    assert receipts.scan_refunds(state.db)
+    credits = state.db.query(BillingReceipt).filter_by(original_id=job.id).all()
+    assert sorted(row.amount_minor for row in credits) == [3000, 40000]
+    requests = []
+
+    def provider(path, body):
+        requests.append((path, body))
+        return {"DocumentID": 5000 + len(requests)}
+
+    monkeypatch.setattr(receipts, "sumit", provider)
+    while receipts.process_one(state.db):
+        pass
+    created = [body for path, body in requests if path == "create"]
+    assert len(created) == 2
+    assert all(body["Details"]["Type"] == 6 and body["OriginalDocumentID"] == 4001 for body in created)
+    assert invoice.status == "refunded"
+
+
+def test_promo_creation_timeout_reuses_same_order_and_expiry(state, receipt_mode, monkeypatch):
+    submissions = []
+
+    def provider(endpoint, payload, **kwargs):
+        assert endpoint == "getpayment"
+        submissions.append(payload)
+        if len(submissions) == 1:
+            raise allpay.AllpayError("timeout", uncertain=True)
+        return {"payment_url": "https://allpay.to/same-promo", "test_mode": 1}
+
+    monkeypatch.setattr(allpay, "request", provider)
+    path = f"/admin/customers/{state.owner.company_id}/promo-links"
+    body = {"amount_minor": 15000, "description": "Promo", "schedule": "ongoing", "request_key": "promo-timeout"}
+    assert state.client.post(path, json=body).status_code == 503
+    response = state.client.post(path, json=body)
+    assert response.status_code == 200
+    assert response.json()["status"] == "open"
+    assert submissions[0] == submissions[1]

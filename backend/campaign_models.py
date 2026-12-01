@@ -110,6 +110,7 @@ class MessagingTopup(Base):
     status = Column(String(24), nullable=False, default='pending')
     provider_login = Column(String(100))
     checkout_mode = Column(String(20), nullable=False, default='hosted_fields')
+    receipt_payer = Column(JSON)
     test_mode = Column(Boolean, nullable=False)
     payment_url = Column(Text)
     receipt_url = Column(Text)

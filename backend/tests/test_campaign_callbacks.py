@@ -83,3 +83,11 @@ def test_gateway_only_admits_signed_payment_callback_route():
     assert gateway.allowed('POST', path)
     assert not gateway.allowed('GET', path)
     assert not gateway.allowed('POST', path + '/other')
+
+
+def test_gateway_admits_only_exact_post_for_promo_callbacks():
+    path = "/api/v1/subscriptions/webhooks/allpay/promos/" + "a" * 32
+    assert gateway.allowed("POST", path)
+    assert not gateway.allowed("GET", path)
+    assert not gateway.allowed("POST", path + "/other")
+    assert not gateway.allowed("POST", path[:-1])

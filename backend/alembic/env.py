@@ -4,6 +4,7 @@ from sqlalchemy import engine_from_config, pool
 
 from config import settings
 from models import Base
+import billing_receipt_models
 import agent.models  # Additive application-owned integration tables.
 
 config = context.config

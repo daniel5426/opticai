@@ -13,6 +13,7 @@ from security.scope import get_allowed_clinic_ids
 from security.owner import require_owner
 from campaign_models import (MessagingAccount, MessagingCatalog, MessagingTopup, MessagingLedger, MessagingClinic,
     MessagingSuppression, MessagingConsent, MessagingProviderState, CampaignDelivery, CampaignRun, now)
+from services import billing_receipts
 from services import messaging_billing as money, campaign_engine as engine, campaign_providers as providers
 from services.saas_billing import audit
 
@@ -152,10 +153,16 @@ def topup(payload: TopupRequest, user: User = Depends(get_current_user), db: Ses
         payload.locale if payload.locale in ('he', 'en', 'fr') else 'he'))
 
 
+def topup_history(db, company_id):
+    rows = db.query(MessagingTopup).filter_by(company_id=company_id).order_by(MessagingTopup.created_at.desc()).limit(100).all()
+    states = billing_receipts.states(db, "topup", [row.id for row in rows])
+    return [{**topup_dict(row), "receipt_state": states.get(row.id)} for row in rows]
+
+
 @router.get('/topups')
 def topups(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     finance_access(user)
-    return [topup_dict(r) for r in db.query(MessagingTopup).filter_by(company_id=user.company_id).order_by(MessagingTopup.created_at.desc()).limit(100)]
+    return topup_history(db, user.company_id)
 
 
 @router.post('/topups/{topup_id}/reconcile')
@@ -346,7 +353,7 @@ def adjustment(company_id: int, payload: AdjustmentRequest, owner: User = Depend
 
 @admin_router.get('/companies/{company_id}/payments')
 def owner_payments(company_id: int, db: Session = Depends(get_db)):
-    return [topup_dict(r) for r in db.query(MessagingTopup).filter_by(company_id=company_id).order_by(MessagingTopup.created_at.desc()).limit(100)]
+    return topup_history(db, company_id)
 
 @admin_router.post('/topups/{topup_id}/reconcile')
 def owner_reconcile(topup_id: str, db: Session = Depends(get_db)):

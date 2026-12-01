@@ -107,6 +107,15 @@ class Settings:
     PRIVACY_VERSION: str = os.getenv("PRIVACY_VERSION", "2026-08-09")
     SUBSCRIPTION_ENFORCEMENT_MODE: str = os.getenv("SUBSCRIPTION_ENFORCEMENT_MODE", "off").strip().lower()
     API_PUBLIC_URL: str = os.getenv("API_PUBLIC_URL", "http://127.0.0.1:8000").rstrip("/")
+    BILLING_SUMIT_ENABLED: bool = os.getenv("BILLING_SUMIT_ENABLED", "false").lower() == "true"
+    BILLING_SUMIT_TEST_MODE: bool = os.getenv("BILLING_SUMIT_TEST_MODE", "true").lower() == "true"
+    BILLING_SUMIT_TEST_RECIPIENTS: str = os.getenv("BILLING_SUMIT_TEST_RECIPIENTS", "")
+    BILLING_SUMIT_ACTIVATED_AT: str = os.getenv("BILLING_SUMIT_ACTIVATED_AT", "")
+    BILLING_SUMIT_COMPANY_ID: str = os.getenv("BILLING_SUMIT_COMPANY_ID", "")
+    BILLING_SUMIT_API_KEY: str = os.getenv("BILLING_SUMIT_API_KEY", "")
+    BILLING_PROMO_ENABLED: bool = os.getenv("BILLING_PROMO_ENABLED", "false").lower() == "true"
+    BILLING_PROMO_DASHBOARD_LIVE_ENABLED: bool = os.getenv("BILLING_PROMO_DASHBOARD_LIVE_ENABLED", "false").lower() == "true"
+    BILLING_PROMO_DASHBOARD_SECRET: str = os.getenv("BILLING_PROMO_DASHBOARD_SECRET", "")
     ALLPAY_API_LOGIN: str = os.getenv("ALLPAY_API_LOGIN", "")
     ALLPAY_API_KEY: str = os.getenv("ALLPAY_API_KEY", "")
     ALLPAY_TEST_MODE: bool = os.getenv("ALLPAY_TEST_MODE", "true").lower() == "true"

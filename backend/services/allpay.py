@@ -77,7 +77,7 @@ def verify(payload: dict, *, messaging=False, integration_login=None) -> bool:
     return bool(key and isinstance(supplied, str) and hmac.compare_digest(supplied, signature(payload, key)))
 
 
-def request(endpoint: str, data: dict, *, messaging: bool = False, integration_login=None, test_mode=None) -> dict:
+def request(endpoint: str, data: dict, *, messaging: bool = False, integration_login=None, test_mode=None, api_version="api15") -> dict:
     login, key = credentials(messaging=messaging, integration_login=integration_login)
     selected_test_mode = test_mode if test_mode is not None else settings.MESSAGING_ALLPAY_TEST_MODE if messaging else settings.ALLPAY_TEST_MODE
     if endpoint in {"getpayment", "capturetoken", "refund"} and not (settings.MESSAGING_TOPUPS_ENABLED if messaging else settings.BILLING_CHARGING_ENABLED):
@@ -89,7 +89,7 @@ def request(endpoint: str, data: dict, *, messaging: bool = False, integration_l
         body["test_mode"] = int(selected_test_mode)
     body["sign"] = signature(body, key)
     try:
-        response = httpx.post("https://allpay.to/app/", params={"show": endpoint, "mode": "api15"}, json=body, timeout=25)
+        response = httpx.post("https://allpay.to/app/", params={"show": endpoint, "mode": api_version}, json=body, timeout=25)
         response.raise_for_status()
         result = response.json()
         if not isinstance(result, dict):

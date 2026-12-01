@@ -14,7 +14,7 @@ from auth import encrypt_secret, decrypt_secret
 from config import settings
 from models import (Company, Subscription, SubscriptionPaymentMethod, SubscriptionInvoice,
                     SubscriptionPaymentAttempt, SubscriptionAuditEvent, SubscriptionRefund, User)
-from services import allpay
+from services import allpay, billing_receipts
 from services.plan_catalog import require_plan
 from services.subscription_service import aware, access_mode, validate_plan_change
 
@@ -58,7 +58,8 @@ def invoice_dict(row):
 
 def history(db, company_id, limit=100):
     rows = db.query(SubscriptionInvoice).filter_by(company_id=company_id).order_by(SubscriptionInvoice.created_at.desc()).limit(limit).all()
-    return [invoice_dict(row) for row in rows]
+    receipt_states = billing_receipts.states(db, "subscription", [row.id for row in rows])
+    return [{**invoice_dict(row), "receipt_state": receipt_states.get(row.id)} for row in rows]
 
 
 def new_invoice(db, sub, *, kind, cycle, amount, plan=None, start=None, end=None):
@@ -116,6 +117,8 @@ def checkout(db: Session, user: User, *, consent: bool, language: str, replace_c
         "webhook_url": settings.API_PUBLIC_URL.rstrip("/") + settings.API_V1_STR + "/subscriptions/webhooks/allpay",
         "success_url": settings.SITE_URL + ("/account/billing" if replace_card else "/welcome") + "?payment_id=" + order_id,
         "expire": int((now() + timedelta(hours=24)).timestamp())}
+    if invoice:
+        attempt.receipt_payer = {"name": body["client_name"], "email": body["client_email"]}
     db.commit()  # The correlation ID exists before any external side effect.
     try:
         result = allpay.request("capturetoken" if replace_card else "getpayment", body)
@@ -212,6 +215,12 @@ def settle(db, attempt_id, payload):
         gross = Decimal(str(payload.get("amount", -1))) - Decimal(str(payload.get("discount", 0)))
         if gross * 100 != invoice.amount_minor or payload.get("currency_display") != "ILS" or payload.get("currency_payment") != "ILS" or Decimal(str(payload.get("currency_course", 1))) != 1:
             raise HTTPException(400, detail={"code": "payment_mismatch"})
+        billing_receipts.enqueue(
+            db, company_id=attempt.company_id, source="subscription", source_id=invoice.id,
+            order_id=attempt.id, test_mode=attempt.test_mode, payload=payload,
+            amount_minor=invoice.amount_minor, description="Prysm " + invoice.plan_code,
+            fallback_date=attempt.created_at, **(attempt.receipt_payer or {}),
+        )
         if attempt.status == "paid":
             db.commit()
             return
@@ -268,6 +277,17 @@ def settle(db, attempt_id, payload):
     elif status == 0 and invoice.status != "paid" and (payload.get("decline_code") or payload.get("decline_reason") or payload.get("error")):
         failure(db, sub, invoice, attempt, str(payload.get("decline_code") or "declined"))
     elif status in {3, 4}:
+        if attempt.status == "paid":
+            billing_receipts.flag_refunds(db, attempt.id)
+        elif payload.get("order_id") == attempt.id:
+            job = billing_receipts.enqueue(
+                db, company_id=attempt.company_id, source="subscription", source_id=invoice.id,
+                order_id=attempt.id, test_mode=attempt.test_mode, payload={},
+                amount_minor=invoice.amount_minor, description="Prysm " + invoice.plan_code,
+                fallback_date=attempt.created_at, **(attempt.receipt_payer or {}),
+            )
+            if job and job.state == "pending":
+                job.state, job.refund_check_at = "verifying", now()
         refunded = Decimal(str(payload.get("refunded", payload.get("amount", 0)))) * 100
         invoice.refunded_minor = min(invoice.amount_minor, max(invoice.refunded_minor, int(refunded)))
         for pending_refund in db.query(SubscriptionRefund).filter_by(invoice_id=invoice.id, status="submitted").all():
@@ -336,6 +356,7 @@ def charge(db, invoice_id):
         "items": [{"name": "Prysm " + invoice.plan_code, "qty": 1, "price": amount / 100, "vat": 1}],
         "currency_display": "ILS", "currency_payment": "ILS",
         "webhook_url": settings.API_PUBLIC_URL.rstrip("/") + settings.API_V1_STR + "/subscriptions/webhooks/allpay"}
+    attempt.receipt_payer = {"name": body["client_name"], "email": body["client_email"]}
     db.commit()  # A crash from here onward leaves a submitted attempt for reconciliation.
     try:
         result = allpay.request("getpayment", body)
@@ -494,6 +515,7 @@ def refund(db, invoice_id, amount, actor, reason):
     row = db.get(SubscriptionRefund, refund_id)
     row.status = "paid"
     row.receipt_url = result.get("receipt")
+    billing_receipts.flag_refunds(db, order_id)
     invoice = db.query(SubscriptionInvoice).filter_by(id=invoice_id).with_for_update().populate_existing().one()
     invoice.refunded_minor = max(invoice.refunded_minor, row.refunded_before + amount)
     if invoice.refunded_minor >= invoice.amount_minor:

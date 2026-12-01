@@ -6,7 +6,7 @@ from datetime import timedelta
 from config import settings
 from database import SessionLocal
 from models import Subscription, SubscriptionInvoice, SubscriptionPaymentAttempt, User
-from services import saas_billing as billing
+from services import saas_billing as billing, billing_receipts
 from services.transactional_email import send_email
 
 logger = logging.getLogger(__name__)
@@ -53,6 +53,16 @@ def run_once():
         db.commit()
 
 
+def run_receipts_once():
+    if not settings.BILLING_SUMIT_ENABLED:
+        return
+    with SessionLocal() as db:
+        for _ in range(10):
+            if not billing_receipts.process_one(db):
+                break
+        billing_receipts.scan_refunds(db)
+
+
 def main():
     logging.basicConfig(level=logging.INFO)
     while True:
@@ -60,6 +70,10 @@ def main():
             run_once()
         except Exception:
             logger.exception("Billing worker iteration failed")
+        try:
+            run_receipts_once()
+        except Exception:
+            logger.error("Receipt worker iteration failed")
         time.sleep(30)
 
 

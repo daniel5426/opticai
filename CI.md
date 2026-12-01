@@ -854,3 +854,42 @@ Paid clinic grants continue to follow the paid subscription period.
 
 Migration note: No migration is required. Existing wallet credit and
 saved allowance overrides are used in place.
+
+## SUMIT merchant receipts and promo checkout
+
+Apply additive Alembic `0075_sumit_receipts` before the updated API and billing
+worker. The migration adds RLS-protected tables and optional payer snapshots,
+with no historical issuance or payment changes. Deploy the billing worker from
+the same backend revision as the API, then publish the owner portal.
+
+Both promo creation and SUMIT issuance default to disabled. For staging, use
+Allpay API logins whose provider-side test mode is on, and a separate SUMIT test
+organization with its Incomes module enabled. Set `BILLING_SUMIT_ENABLED`,
+`BILLING_SUMIT_TEST_MODE`, `BILLING_SUMIT_COMPANY_ID`, `BILLING_SUMIT_API_KEY`,
+a timezone-aware ISO `BILLING_SUMIT_ACTIVATED_AT`, and restrict
+`BILLING_SUMIT_TEST_RECIPIENTS` to owner-controlled inboxes. Enable
+`BILLING_PROMO_ENABLED` with the existing Allpay billing guards. Keep subscription
+and messaging payment integrations separate. When qualifying localhost, use the
+restricted callback gateway and the temporary public callback override. Existing
+promo links use the callback URL captured at creation, so qualify new links
+after the temporary origin changes.
+
+Before production activation verify the live organization's document type,
+numbering, VAT and email delivery, and confirm neither Morning nor EasyCount is
+issuing for the same payments. Verify checkout, renewal, wallet, promo, and
+refund documents from their own provider-confirmed transactions. Review jobs
+under Admin Customer Payments when a document or email is uncertain. An
+uncertain creation searches SUMIT using its external reference. If the search
+does not prove an outcome, confirm it in SUMIT before issuing a manual document.
+An accepted send is queued by SUMIT. Verify inbox delivery during qualification.
+
+An enrolled dashboard promo uses a per-link secret derived from
+`BILLING_PROMO_DASHBOARD_SECRET`. Keep `BILLING_PROMO_DASHBOARD_LIVE_ENABLED`
+off. Allpay's documented dashboard webhook example lacks a stable transaction
+ID, and API transaction exports exclude dashboard links. Enable this route in
+live mode only after Allpay supplies a signed charge and refund contract with
+stable transaction IDs, event timestamps, environment, and the original
+transaction ID for refunds. Prysm-created links reconcile using the Allpay API
+login export and remain the supported route until then. Promo checkout never
+grants access. Record each paid period manually against its unique payment
+reference. Free credit uses the existing audited wallet adjustment.

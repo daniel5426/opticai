@@ -869,7 +869,7 @@ def test_active_trial_uses_owner_allowances_and_reserves_a_campaign(state):
     assert summary['eligible_clinics'] == 0
     assert summary['included']['email']['limit'] == 0
     assert summary['included']['sms']['limit'] == 0
-    assert summary['period_end'] == s.sub.trial_ends_at.isoformat()
+    assert datetime.fromisoformat(summary['period_end']) == s.sub.trial_ends_at
 
     s.acct.allowance_override = s.acct.sms_allowance_override = 100
     s.db.commit()
@@ -1180,3 +1180,82 @@ def test_new_redirect_checkout_requires_separate_messaging_credentials(monkeypat
     monkeypatch.setattr(settings, 'MESSAGING_ALLPAY_API_KEY', '')
     with pytest.raises(allpay.AllpayError, match='billing_not_configured'):
         allpay.credentials(messaging=True)
+
+
+def test_receipts_distinguish_paid_wallet_topups_from_free_adjustments(state, monkeypatch):
+    from billing_receipt_models import BillingReceipt
+
+    for key, value in {
+        "BILLING_SUMIT_ENABLED": True, "BILLING_SUMIT_TEST_MODE": True,
+        "BILLING_SUMIT_ACTIVATED_AT": (now() - timedelta(days=1)).isoformat(), "OWNER_USER_IDS": str(state.user.id),
+    }.items():
+        monkeypatch.setattr(settings, key, value)
+
+    def provider(endpoint, body, **kwargs):
+        if endpoint == "getpayment":
+            return {"payment_url": "https://allpay.to/test-receipt"}
+        return {"order_id": body["order_id"], "status": 1, "order_amount": 10, "currency_display": "ILS",
+                "currency_payment": "ILS"}
+
+    monkeypatch.setattr(money.allpay, "request", provider)
+    granted = state.http.post(f"/admin/messaging/companies/{state.company.id}/adjustments", json={
+        "amount": 5_000_000, "reason": "Free promotional credit", "request_key": "free-promotional",
+    })
+    assert granted.status_code == 200
+    assert state.db.query(BillingReceipt).count() == 0
+    checkout = state.http.post("/messaging/topups", json={"amount_minor": 1000, "request_key": "paid-topup"})
+    assert checkout.status_code == 200
+    assert state.db.query(BillingReceipt).count() == 0
+    for _ in range(2):
+        assert state.http.post(f"/messaging/topups/{checkout.json()['id']}/reconcile").status_code == 200
+    job = state.db.query(BillingReceipt).one()
+    assert (job.source, job.amount_minor, job.payer_email) == ("topup", 1000, state.user.email)
+
+
+def test_postgres_receipt_worker_claims_one_job_across_workers(state, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from services import billing_receipts as receipts
+
+    if state.db.bind.dialect.name != "postgresql":
+        pytest.skip("Requires a disposable PostgreSQL cluster")
+    for key, value in {
+        "BILLING_SUMIT_ENABLED": True, "BILLING_SUMIT_TEST_MODE": True,
+        "BILLING_SUMIT_ACTIVATED_AT": (now() - timedelta(days=1)).isoformat(),
+        "BILLING_SUMIT_API_KEY": "mock", "BILLING_SUMIT_TEST_RECIPIENTS": "payer@example.com",
+    }.items():
+        monkeypatch.setattr(settings, key, value)
+    job = receipts.enqueue(
+        state.db, company_id=state.company.id, source="topup", source_id="test", order_id="test",
+        test_mode=True, payload={}, amount_minor=1000, description="Prysm messaging", fallback_date=now(),
+        name="Payer", email="payer@example.com",
+    )
+    state.db.commit()
+    started, release = Event(), Event()
+    calls = []
+
+    def provider(path, body):
+        calls.append(path)
+        if path == "create":
+            started.set()
+            assert release.wait(5)
+        return {"DocumentID": 234}
+
+    def work():
+        with state.sessions() as db:
+            return receipts.process_one(db)
+
+    monkeypatch.setattr(receipts, "sumit", provider)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(work)
+        try:
+            assert started.wait(5)
+            assert pool.submit(work).result(5) is False
+        finally:
+            release.set()
+        assert first.result(5) is True
+    assert work() is True
+    state.db.refresh(job)
+    assert calls == ["create", "send"]
+    assert job.state == "emailed"

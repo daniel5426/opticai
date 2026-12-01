@@ -1565,6 +1565,7 @@ class SubscriptionPaymentAttempt(Base):
     payment_url = Column(Text)
     consent_at = Column(DateTime(timezone=True))
     consent_version = Column(String(32))
+    receipt_payer = Column(JSON)
     test_mode = Column(Boolean, nullable=False, default=True)
     error_code = Column(String(40))
     token_pending = Column(Boolean, nullable=False, default=False)
