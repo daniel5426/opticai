@@ -32,6 +32,8 @@ def test_release_migrations_preserve_existing_clients_and_fit_version_table(pg_e
         for name in names:
             connection.execute(text('DROP TABLE ' + name))
         # Recreate the pre-release shape instead of leaving newer model columns in place.
+        connection.execute(text('DROP TABLE IF EXISTS billing_receipts, billing_promos'))
+        connection.execute(text('ALTER TABLE subscription_payment_attempts DROP COLUMN receipt_payer'))
         connection.execute(text('DROP TABLE discount_definitions'))
         connection.execute(text('ALTER TABLE billings DROP COLUMN line_subtotal_offset'))
         connection.execute(text('ALTER TABLE billings DROP COLUMN line_total_offset'))

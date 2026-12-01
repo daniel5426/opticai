@@ -890,6 +890,16 @@ Allpay credentials there for refund reconciliation. Allpay transaction exports
 can mix live and test rows, so match each transaction's environment before
 issuing any refund document. The initial rollout applies to newly paid orders.
 
+Use separate Allpay subscription credentials for staging and production. Verify
+the provider's mode via `checkkeys` and an unpaid checkout via `paymentstatus`
+using API v16. Preserve the existing production messaging login when moving it
+to live mode so prior wallet payments remain reconcilable.
+
+The release includes `0076_trash_discount_rls`, already applied in staging. It
+enables row-level security on five backend-owned tables and preserves their
+rows. Apply it through the production API migration gate before updating the
+billing worker.
+
 An enrolled dashboard promo uses a per-link secret derived from
 `BILLING_PROMO_DASHBOARD_SECRET`. Keep `BILLING_PROMO_DASHBOARD_LIVE_ENABLED`
 off. Allpay's documented dashboard webhook example lacks a stable transaction
