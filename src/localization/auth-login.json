@@ -1,5 +1,16 @@
 {
   "en": {
+    "profile": {
+      "description": "Your account and sign-in details.",
+      "username": "Username",
+      "passwordSet": "Password set",
+      "passwordUnset": "No password set",
+      "ceo": "Company CEO",
+      "manager": "Clinic manager",
+      "worker": "Clinic staff",
+      "viewer": "Clinic viewer",
+      "unknown": "Unknown role"
+    },
     "invalidPassword": "Could not sign in. Check your password.",
     "failed": "Could not sign in. Please try again.",
     "clinicVerificationTitle": "Verify clinic access",
@@ -27,6 +38,17 @@
     }
   },
   "he": {
+    "profile": {
+      "description": "פרטי החשבון וההתחברות שלך.",
+      "username": "שם משתמש",
+      "passwordSet": "הוגדרה סיסמה",
+      "passwordUnset": "לא הוגדרה סיסמה",
+      "ceo": "מנכ״ל החברה",
+      "manager": "מנהל מרפאה",
+      "worker": "עובד מרפאה",
+      "viewer": "צופה במרפאה",
+      "unknown": "תפקיד לא ידוע"
+    },
     "invalidPassword": "שגיאה בהתחברות - בדוק את הסיסמה",
     "failed": "לא ניתן להתחבר. נסה שוב.",
     "clinicVerificationTitle": "אימות גישה למרפאה",
@@ -54,6 +76,17 @@
     }
   },
   "fr": {
+    "profile": {
+      "description": "Les informations de votre compte et de votre connexion.",
+      "username": "Nom d’utilisateur",
+      "passwordSet": "Mot de passe défini",
+      "passwordUnset": "Aucun mot de passe défini",
+      "ceo": "Direction de l’entreprise",
+      "manager": "Responsable de la clinique",
+      "worker": "Personnel de la clinique",
+      "viewer": "Accès en lecture à la clinique",
+      "unknown": "Rôle inconnu"
+    },
     "invalidPassword": "Connexion impossible. Vérifiez votre mot de passe.",
     "failed": "Connexion impossible. Veuillez réessayer.",
     "clinicVerificationTitle": "Vérifier l’accès à la clinique",

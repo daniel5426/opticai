@@ -506,6 +506,44 @@ def test_manual_topup_uses_hosted_checkout_without_saved_card_and_reuses_request
     s.db.expire_all();assert s.acct.balance==100_000_000 and s.sub.status=='active'
 
 
+@pytest.mark.parametrize(('amount_minor', 'accepted'), [(999, False), (1000, True), (1275, True), (1_000_001, False), (1000.5, False)])
+def test_custom_topup_validates_amount_and_credits_verified_payment_once(state, monkeypatch, amount_minor, accepted):
+    calls = []
+    balance = state.acct.balance
+    monkeypatch.setattr(settings, 'MESSAGING_ALLPAY_CHECKOUT_MODE', 'redirect')
+    monkeypatch.setattr(settings, 'MESSAGING_ALLPAY_API_LOGIN', 'messaging-login')
+    monkeypatch.setattr(settings, 'MESSAGING_ALLPAY_API_KEY', 'messaging-key')
+
+    def provider(endpoint, payload, **kwargs):
+        calls.append(endpoint)
+        if endpoint == 'getpayment':
+            assert payload['items'][0]['price'] == amount_minor / 100
+            return {'payment_url': 'https://allpay.to/test-checkout'}
+        return {'order_id': payload['order_id'], 'status': 1, 'order_amount': amount_minor / 100,
+                'currency_display': 'ILS', 'currency_payment': 'ILS', 'currency_course': 1}
+
+    monkeypatch.setattr(money.allpay, 'request', provider)
+    response = state.http.post('/messaging/topups', json={'amount_minor': amount_minor, 'request_key': 'custom-topup'})
+    if not accepted:
+        assert response.status_code == 422
+        assert not calls
+        assert state.db.query(MessagingTopup).count() == 0
+        return
+
+    assert response.status_code == 200
+    assert response.json()['amount_minor'] == amount_minor
+    assert response.json()['checkout_mode'] == 'redirect'
+    state.db.refresh(state.acct)
+    assert state.acct.balance == balance
+    path = f"/messaging/topups/{response.json()['id']}/reconcile"
+    for _ in range(2):
+        reconciled = state.http.post(path)
+        assert reconciled.status_code == 200
+        assert reconciled.json()['status'] == 'paid'
+    state.db.refresh(state.acct)
+    assert state.acct.balance == balance + amount_minor * money.AGORA
+
+
 def test_refund_reserves_unspent_value_and_settles_from_verified_status(state,monkeypatch):
     s=state;row=MessagingTopup(id='refund-order',company_id=s.company.id,request_key='refund-order',amount_minor=10000,status='pending',test_mode=True)
     s.db.add(row);s.db.commit()
@@ -820,6 +858,35 @@ def test_trial_and_unanchored_managed_accounts_receive_no_allowance(state):
     assert s.acct.period_end > now()
 
 
+def test_active_trial_uses_owner_allowances_and_reserves_a_campaign(state):
+    s = state
+    s.sub.status = 'trialing'
+    s.sub.trial_ends_at = now() + timedelta(days=10)
+    s.acct.manual_anchor = now() - timedelta(hours=1)
+    s.db.commit()
+
+    summary = s.http.get('/messaging/summary').json()
+    assert summary['eligible_clinics'] == 0
+    assert summary['included']['email']['limit'] == 0
+    assert summary['included']['sms']['limit'] == 0
+    assert summary['period_end'] == s.sub.trial_ends_at.isoformat()
+
+    s.acct.allowance_override = s.acct.sms_allowance_override = 100
+    s.db.commit()
+    summary = s.http.get('/messaging/summary').json()
+    assert summary['included']['email']['remaining'] == 100
+    assert summary['included']['sms']['remaining'] == 100
+    run = quote_run(s)
+    assert s.db.query(CampaignDelivery).filter_by(run_id=run.id).one().allowance == 1
+    assert s.acct.held == 1
+
+    s.sub.trial_ends_at = now() - timedelta(minutes=1)
+    s.db.commit()
+    money.account(s.db, s.company.id)
+    assert s.acct.period_start is None
+    assert money.allowances(s.db, s.acct)['email']['limit'] == 0
+
+
 def test_provider_rejected_quota_remains_queued_without_spending(state):
     s = state
     run = quote_run(s)
@@ -942,6 +1009,7 @@ def test_manual_messaging_funding_does_not_enable_subscription_collection(monkey
     monkeypatch.setattr(settings,'MESSAGING_ALLPAY_API_LOGIN','')
     monkeypatch.setattr(settings,'MESSAGING_ALLPAY_API_KEY','')
     monkeypatch.setattr(settings,'MESSAGING_ALLPAY_TEST_MODE',True)
+    monkeypatch.setattr(settings,'MESSAGING_ALLPAY_CHECKOUT_MODE','hosted_fields')
     monkeypatch.setattr(settings,'ALLPAY_API_LOGIN','test-login')
     monkeypatch.setattr(settings,'ALLPAY_API_KEY','test-key')
     monkeypatch.setattr(settings,'ALLPAY_TEST_MODE',True)

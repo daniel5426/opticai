@@ -51,8 +51,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import { SidebarQuickActions } from "@/components/sidebar-quick-actions";
 import { usePrysmAgent } from "@/contexts/PrysmAgentContext";
-
-const showBetaSidebarItems = import.meta.env.DEV;
+import { campaignsEnabled } from "@/lib/feature-flags";
 
 const getNavData = (
   t: (key: string) => string,
@@ -87,7 +86,7 @@ const getNavData = (
       url: "/worker-stats",
       icon: IconChartLine,
     },
-    ...(showBetaSidebarItems &&
+    ...(campaignsEnabled &&
     isRoleAtLeast(currentUser?.role_level, ROLE_LEVELS.manager)
       ? [
           {

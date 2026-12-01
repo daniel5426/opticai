@@ -12,6 +12,7 @@ export type ProviderStatus = {credit_units:number|null;checked_at:string|null;er
 export type MessagingSummary = { balance: number; available: number; reserved: number; allowance: number; used: number; held: number;
   included: Record<'email'|'sms', Included>; eligible_clinics:number; per_clinic:Record<'email'|'sms',number>; provider_status:Record<string,ProviderStatus>;
   period_end: string | null; low_balance: number; packs: number[]; can_pay: boolean; can_manage: boolean; clinics: ClinicMessaging[];
+  min_topup_minor?: number; max_topup_minor?: number;
   email_rate:number|null; sms_rate:number|null; email_ready: boolean; sms_ready: boolean; sending_enabled: boolean; money_scale: number;
   email_sending_enabled?: boolean; sms_sending_enabled?: boolean };
 export type UsageRow = { id: string; run_id: string; campaign_id: number; clinic_id: number; channel: string; status: string; cost: number; segments: number; billing_units?: number; error?: string; created_at: string };

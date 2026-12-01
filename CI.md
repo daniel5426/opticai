@@ -843,3 +843,14 @@ API before the website account and owner pages. Enable the clinic build flag on
 web and desktop. Keep the manual Allpay redirect credentials separate from
 subscription collection. Production verification includes signed callbacks,
 per-company pricing and channel controls, and approval-only AI drafting.
+
+## Campaign wallet top-ups and managed trials
+
+Custom wallet top-ups accept ₪10 to ₪10,000 in whole agorot.
+Catalog packs remain shortcuts within the same range. An active trial
+with an explicit monthly anchor uses only its owner-configured email and
+SMS allowances. The period ends at the earlier of renewal or trial expiry.
+Paid clinic grants continue to follow the paid subscription period.
+
+Migration note: No migration is required. Existing wallet credit and
+saved allowance overrides are used in place.

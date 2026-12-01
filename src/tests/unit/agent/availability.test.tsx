@@ -9,7 +9,7 @@ const mock = vi.hoisted(() => ({
   json: vi.fn(), sdk: vi.fn(), generate: vi.fn(), getClient: vi.fn(),
   listeners: new Set<() => void>(),
   runtime: { state:'ready', bootstrap: {deployment:{agent_id:'new-agent'}} as object | null, fatalError: null as Error | null, isBootstrapping: false, retryBootstrap: async () => {} },
-  user: { id: 1, role_level: 3 }, clinic: { id: 1 },
+  user: { id: 1, role_level: 3 }, clinic: { id: 1 }, campaignsEnabled: true,
   sidebar: { isOpen: true, isClientSpacePage: true, panelMode: 'info', currentClient: { id: 1, first_name: 'Test', last_name: 'Patient' },
     activeTab: 'exams', resetPanelMode: vi.fn(), closeSidebar: vi.fn(), setPanelHost: vi.fn() },
 }));
@@ -37,6 +37,7 @@ vi.mock('@/components/nav-main', () => ({ NavMain: ({ items }: any) => <nav>{ite
 vi.mock('@/components/nav-documents', () => ({ NavDocuments: () => null }));
 vi.mock('@/components/nav-secondary', () => ({ NavSecondary: () => null }));
 vi.mock('@/components/nav-user', () => ({ NavUser: () => null }));
+vi.mock('@/lib/feature-flags', () => ({ get campaignsEnabled() { return mock.campaignsEnabled; } }));
 vi.mock('@/components/clinic-dropdown', () => ({ ClinicDropdown: ({ children }: React.PropsWithChildren) => children }));
 vi.mock('@/components/sidebar-quick-actions', () => ({ SidebarQuickActions: ({ children }: any) => children(() => null) }));
 vi.mock('@/components/ui/sidebar', () => ({
@@ -65,12 +66,26 @@ function mount() {
 }
 beforeEach(() => {
   vi.clearAllMocks(); localStorage.clear();
+  mock.campaignsEnabled = true;
   mock.runtime = { state:'ready', bootstrap: {deployment:{agent_id:'new-agent'}}, fatalError: null, isBootstrapping: false, retryBootstrap: async () => {} };
   mock.json.mockResolvedValue({ available: false });
   mock.getClient.mockResolvedValue({ data: { client_updated_date: '2026-10-25' } });
   mock.generate.mockImplementation(async () => ({ data: { locale: i18n.language, states: { ai_exam_state: 'Test insight' } } }));
 });
 afterEach(cleanup);
+
+it('shows the Campaigns sidebar link only when the release flag is enabled', async () => {
+  await i18n.changeLanguage('en');
+  const disabled = () => screen.queryByRole('link', { name: i18n.t('campaigns') });
+  mock.campaignsEnabled = false;
+  const view = mount();
+  expect(disabled()).not.toBeInTheDocument();
+  view.unmount();
+
+  mock.campaignsEnabled = true;
+  mount();
+  expect(screen.getByRole('link', { name: i18n.t('campaigns') })).toHaveAttribute('href', '/campaigns');
+});
 
 describe.each(['he', 'en', 'fr'])('temporary connection loss in %s', locale => {
   it('keeps navigation and the mounted conversation without a health request', async () => {

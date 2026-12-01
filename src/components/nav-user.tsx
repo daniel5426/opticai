@@ -33,9 +33,9 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { Badge } from "@/components/ui/badge"
-import { CustomModal } from "@/components/ui/custom-modal"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { User } from "@/lib/db/schema-interface"
-import { ROLE_LEVELS, getRoleBadgeVariant, getRoleLabel, isRoleAtLeast } from "@/lib/role-levels"
+import { ROLE_LEVELS, getRoleBadgeVariant, isRoleAtLeast } from "@/lib/role-levels"
 import { useUser } from "@/contexts/UserContext"
 import { apiClient } from "@/lib/api-client"
 import { 
@@ -60,6 +60,8 @@ export function NavUser({
   const { isMobile } = useSidebar()
   const { currentClinic, logoutUser, logoutClinic } = useUser()
   const location = useLocation()
+  const profileTrigger = React.useRef<HTMLButtonElement>(null)
+  const handingOff = React.useRef(false)
   const [showProfileModal, setShowProfileModal] = React.useState(false)
   const [currentTime, setCurrentTime] = React.useState(new Date())
   const queryClient = useQueryClient()
@@ -106,6 +108,7 @@ export function NavUser({
   }
 
   const openProfileModal = () => {
+    handingOff.current = true
     setShowProfileModal(true)
   }
 
@@ -201,7 +204,11 @@ export function NavUser({
 
   const displayName = currentUser.full_name?.trim() || currentUser.username
   const userInitials = displayName.charAt(0).toUpperCase()
-  const roleName = getRoleLabel(currentUser.role_level)
+  const roleKey = isRoleAtLeast(currentUser.role_level, ROLE_LEVELS.ceo) ? "ceo"
+    : currentUser.role_level === ROLE_LEVELS.manager ? "manager"
+    : currentUser.role_level === ROLE_LEVELS.worker ? "worker"
+    : currentUser.role_level === ROLE_LEVELS.viewer ? "viewer" : "unknown"
+  const roleName = t(`authLogin.profile.${roleKey}`)
   const isControlCenterRoute = location.pathname.startsWith("/control-center")
   const showClinicLogoutOptions =
     !isRoleAtLeast(currentUser.role_level, ROLE_LEVELS.ceo) ||
@@ -214,6 +221,7 @@ export function NavUser({
           <DropdownMenu dir={direction}>
             <DropdownMenuTrigger asChild>
               <SidebarMenuButton
+                ref={profileTrigger}
                 size="lg"
                 className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
               >
@@ -225,20 +233,24 @@ export function NavUser({
                     {userInitials}
                   </AvatarFallback>
                 </Avatar>
-                <div className="grid flex-1 text-start text-sm leading-tight" dir={direction}>
-                  <span className="truncate font-medium">{displayName}</span>
+                <div className="min-w-0 flex-1 text-start text-sm leading-tight">
+                  <span className="block truncate font-medium" dir="auto" title={displayName}>{displayName}</span>
                 </div>
-                <IconDotsVertical className="ml-auto size-4" />
+                <IconDotsVertical className="size-4 shrink-0" />
               </SidebarMenuButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent
-              className="w-(--radix-dropdown-menu-trigger-width) pb-2 min-w-56 rounded-lg mb-4"
+              className="mb-4 w-72 max-w-[calc(100vw-1rem)] rounded-lg pb-2"
               side={isMobile ? "bottom" : direction === "rtl" ? "left" : "right"}
               align="start"
               sideOffset={4}
+              onCloseAutoFocus={event => {
+                if (handingOff.current) event.preventDefault()
+                handingOff.current = false
+              }}
             >
               <DropdownMenuLabel className="p-0 font-normal">
-                <div className="flex items-center gap-2 px-1 py-1.5 text-start text-sm" dir={direction}>
+                <div className="flex items-center gap-2.5 px-2 py-2 text-start text-sm" dir={direction}>
                 <Avatar className="h-8 w-8 rounded-lg">
                         {currentUser.profile_picture ? (
                           <AvatarImage src={currentUser.profile_picture} alt={displayName} />
@@ -248,14 +260,10 @@ export function NavUser({
                         </AvatarFallback>
                       </Avatar>
 
-                  <div className="grid flex-1  text-sm">
-                    <div className="flex items-center justify-start gap-2">
-                      <span className="truncate font-medium">{displayName}</span>
-                    </div>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="font-medium [overflow-wrap:anywhere]"><bdi>{displayName}</bdi></p>
                     {currentUser.email && (
-                      <span className="text-muted-foreground truncate text-xs">
-                        {currentUser.email}
-                      </span>
+                      <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]"><bdi dir="ltr">{currentUser.email}</bdi></p>
                     )}
                   </div>
                 </div>
@@ -333,9 +341,9 @@ export function NavUser({
                 <DropdownMenuItem 
                   className="flex justify-between items-center" 
                   dir={direction}
-                  onClick={openProfileModal}
+                  onSelect={openProfileModal}
                 >
-                  <span>פרופיל אישי</span>
+                  <span>{t("personalProfile")}</span>
                   <IconUserCircle className="mr-2" />
                 </DropdownMenuItem>
                 <DropdownMenuItem className="flex justify-between items-center" dir={direction} asChild>
@@ -382,69 +390,47 @@ export function NavUser({
         </SidebarMenuItem>
       </SidebarMenu>
 
-      {/* Profile Modal */}
-      {currentUser && (
-        <CustomModal
-          isOpen={showProfileModal}
-          onClose={() => setShowProfileModal(false)}
-          title="פרטי משתמש"
-          subtitle="מידע אישי ופרטי התחברות"
-          className="max-w-xs"
-        >
-          <div className="space-y-4 pb-4" dir={direction}>
-            <div className="flex items-center gap-4 rounded-lg">
-              <Avatar className="h-16 w-16 rounded-lg">
-                {currentUser.profile_picture ? (
-                  <AvatarImage src={currentUser.profile_picture} alt={currentUser.username} />
-                ) : null}
-                <AvatarFallback className="rounded-lg text-lg font-semibold">
-                  {userInitials}
-                </AvatarFallback>
-              </Avatar>
-              <div className="flex-1 text-start">
-                 <h3 className="font-semibold text-lg">{displayName}</h3>
-                <Badge variant={getRoleBadgeVariant(currentUser.role_level)} className="mt-1">
-                  {roleName}
-                </Badge>
-              </div>
+      <Dialog open={showProfileModal} onOpenChange={setShowProfileModal}>
+        <DialogContent dir={direction} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+          onCloseAutoFocus={event => {
+            event.preventDefault()
+            profileTrigger.current?.focus()
+          }}>
+          <DialogHeader className="pe-6">
+            <DialogTitle>{t("personalProfile")}</DialogTitle>
+            <DialogDescription>{t("authLogin.profile.description")}</DialogDescription>
+          </DialogHeader>
+          <div className="flex min-w-0 items-center gap-4 rounded-xl bg-muted/60 p-4">
+            <Avatar className="size-14 shrink-0 rounded-lg">
+              {currentUser.profile_picture ? (
+                <AvatarImage src={currentUser.profile_picture} alt="" />
+              ) : null}
+              <AvatarFallback className="rounded-lg text-lg font-semibold">
+                {userInitials}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 space-y-1">
+              <p className="text-lg font-semibold [overflow-wrap:anywhere]"><bdi>{displayName}</bdi></p>
+              <Badge variant={getRoleBadgeVariant(currentUser.role_level)}>
+                {roleName}
+              </Badge>
             </div>
-            
-            <div className="space-y-3">
-              <div className="grid grid-cols-3 gap-2 text-sm">
-                <span className="text-muted-foreground">שם משתמש:</span>
-                <span className="col-span-2 font-medium">{currentUser.username}</span>
-              </div>
-              
-              {currentUser.email && (
-                <div className="grid grid-cols-3 gap-2 text-sm">
-                  <span className="text-muted-foreground">אימייל:</span>
-                  <span className="col-span-2">{currentUser.email}</span>
-                </div>
-              )}
-              
-              {currentUser.phone && (
-                <div className="grid grid-cols-3 gap-2 text-sm">
-                  <span className="text-muted-foreground">טלפון:</span>
-                  <span className="col-span-2">{currentUser.phone}</span>
-                </div>
-              )}
-              
-              <div className="grid grid-cols-3 gap-2 text-sm">
-                <span className="text-muted-foreground">תפקיד:</span>
-                <span className="col-span-2">{roleName}</span>
-              </div>
-              
-              <div className="grid grid-cols-3 gap-2 text-sm">
-                <span className="text-muted-foreground">סיסמה:</span>
-                <span className="col-span-2">
-                  {currentUser.has_password ? 'מוגן בסיסמה' : 'ללא סיסמה'}
-                </span>
-              </div>
-            </div>
-            
           </div>
-        </CustomModal>
-      )}
+          <dl className="min-w-0 divide-y text-sm">
+            {[
+              [t("authLogin.profile.username"), currentUser.username, "auto"],
+              [t("authLogin.controlCenter.email"), currentUser.email, "ltr"],
+              [t("clientContact.phone"), currentUser.phone, "ltr"],
+              [t("authLogin.password"), t(currentUser.has_password ? "authLogin.profile.passwordSet" : "authLogin.profile.passwordUnset"), "auto"],
+            ].filter(([, value]) => value).map(([label, value, valueDirection]) => (
+              <div key={label} className="grid gap-1 py-2.5 sm:grid-cols-[minmax(7rem,auto)_minmax(0,1fr)] sm:gap-4">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="min-w-0 font-medium [overflow-wrap:anywhere]"><bdi dir={valueDirection}>{value}</bdi></dd>
+              </div>
+            ))}
+          </dl>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

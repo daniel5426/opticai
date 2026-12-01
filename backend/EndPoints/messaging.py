@@ -20,7 +20,7 @@ router = APIRouter(prefix='/messaging', tags=['messaging'])
 callback_router = APIRouter(prefix='/messaging', tags=['messaging-callbacks'])
 
 class TopupRequest(BaseModel):
-    amount_minor: int = Field(gt=0)
+    amount_minor: int = Field(strict=True, gt=0)
     request_key: str = Field(min_length=8, max_length=80)
     locale: str = 'he'
 
@@ -88,7 +88,9 @@ def summary(clinic_id: int | None = None, user: User = Depends(get_current_user)
     result.update({**channel_controls(acct), 'included': money.allowances(db, acct), 'eligible_clinics': period.eligible_clinics if period else 0,
         'per_clinic': {'email': period.email_per_clinic if period else prices.email_per_clinic, 'sms': period.sms_per_clinic if period else prices.sms_per_clinic},
         'provider_status': providers_status(db), 'available': acct.balance - acct.reserved, 'currency': 'ILS', 'money_scale': money.MICRO,
-        'email_rate': prices.email_rate, 'sms_rate': prices.sms_rate, 'packs': prices.packs,
+        'email_rate': prices.email_rate, 'sms_rate': prices.sms_rate,
+        'packs': [p for p in prices.packs if money.MIN_TOPUP_MINOR <= p <= money.MAX_TOPUP_MINOR],
+        'min_topup_minor': money.MIN_TOPUP_MINOR, 'max_topup_minor': money.MAX_TOPUP_MINOR,
         'can_pay': user.role_level >= 4, 'can_manage': user.role_level >= 3,
         'email_ready': providers.email_ready(), 'sms_ready': bool(adapter and adapter.ready()),
         'sending_enabled': prices.enabled and __import__('config').settings.CAMPAIGN_SENDING_ENABLED, 'catalog_revision': prices.revision})
@@ -238,7 +240,7 @@ def admin_catalog(db: Session = Depends(get_db)):
 def update_catalog(payload: CatalogUpdate, owner: User = Depends(require_owner), db: Session = Depends(get_db)):
     row = db.query(MessagingCatalog).filter_by(id=1).with_for_update().populate_existing().one()
     if payload.revision != row.revision: money.reject('quote_stale')
-    if len(payload.packs) > 10 or not payload.packs or any(not 100 <= p <= 1_000_000 for p in payload.packs): money.reject('invalid_pack', 422)
+    if len(payload.packs) > 10 or not payload.packs or any(not money.MIN_TOPUP_MINOR <= p <= money.MAX_TOPUP_MINOR for p in payload.packs): money.reject('invalid_pack', 422)
     if any(v < 0 or v > 10_000_000 for v in payload.allowances.values()): money.reject('invalid_allowance', 422)
     before = {k: getattr(row, k) for k in ('allowances', 'email_per_clinic', 'sms_per_clinic', 'email_rate', 'sms_rate', 'packs', 'enabled', 'effective_at', 'pending_config')}
     values = payload.model_dump(exclude={'reason', 'revision', 'effective_at'}, exclude_unset=True)

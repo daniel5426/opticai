@@ -5,6 +5,7 @@ import { useAppLocale } from '@/localization/use-app-locale';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableHeader, TableHead, TableRow, TableBody, TableCell } from '@/components/ui/table';
 import { campaignApi, money, type MessagingSummary, type Topup, type UsageRow, type ClinicMessaging } from '@/lib/campaigns';
@@ -19,6 +20,8 @@ export function MessagingTab({company=false}:{company?:boolean}) {
   const [summary,setSummary]=React.useState<MessagingSummary|null>(null);
   const [usage,setUsage]=React.useState<{total:number;items:UsageRow[]}>({total:0,items:[]});
   const topupIntent=React.useRef<{amount:number;key:string}|null>(null);
+  const [customTopup, setCustomTopup] = React.useState('');
+  const customTopupId = React.useId();
   const [checkout,setCheckout]=React.useState<Topup|null>(null);
   const [payments,setPayments]=React.useState<Topup[]>([]);const [ledger,setLedger]=React.useState<LedgerRow[]>([]);
   const [error,setError]=React.useState(false);const [busy,setBusy]=React.useState(false);const [page,setPage]=React.useState(0);
@@ -40,34 +43,111 @@ export function MessagingTab({company=false}:{company?:boolean}) {
   React.useEffect(()=>{void refresh();const timer=window.setInterval(()=>void refresh(),30000);return()=>window.clearInterval(timer);},[refresh]);
   const act=async(fn:()=>Promise<void>)=>{setBusy(true);try{await fn();await refresh();}catch{toast.error(tr('error'));}finally{setBusy(false);}};
   const topup=(amount:number)=>void act(async()=>{if(topupIntent.current?.amount!==amount)topupIntent.current={amount,key:crypto.randomUUID()};const row=await campaignApi<Topup>('/messaging/topups',{amount_minor:amount,request_key:topupIntent.current.key,locale});setTab('payments');if(row.payment_url){topupIntent.current=null;setCheckout(row);}else if(['failed','expired'].includes(row.status)){topupIntent.current=null;toast.error(tr('payment_failed'));}else toast.info(tr('payment_pending'));});
+  const [shekels, agorot = ''] = customTopup.trim().split(/[.,]/);
+  const customMinor = /^\d+(?:[.,]\d{0,2})?$/.test(customTopup.trim())
+    ? Number(shekels) * 100 + Number(agorot.padEnd(2, '0'))
+    : 0;
+  const minTopup = summary?.min_topup_minor;
+  const maxTopup = summary?.max_topup_minor;
+  const customTopupValid = minTopup !== undefined && maxTopup !== undefined
+    && customMinor >= minTopup && customMinor <= maxTopup;
   const download=()=>void act(async()=>{const result=await campaignApi<{csv:string}>(`/messaging/usage-export?${query}start=${encodeURIComponent(new Date(Date.now()-range*86400000).toISOString())}`);const url=URL.createObjectURL(new Blob(['\uFEFF'+result.csv],{type:'text/csv;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='messaging-usage.csv';link.click();URL.revokeObjectURL(url);});
   return <section dir={direction} className="@container min-w-0 space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">{tr('usageTitle')}</h2><Button variant="outline" disabled={busy} onClick={()=>void refresh()}>{tr('refresh')}</Button></div>
     {error&&<p role="alert" className="text-destructive">{tr('error')}</p>}
-    <div className="grid grid-cols-2 gap-3 @[38rem]:grid-cols-4">{[[tr('available'),summary?money(summary.available,locale):'—'],[tr('reserved'),summary?money(summary.reserved,locale):'—'],...(['email','sms'] as const).map(channel=>[tr(channel==='email'?'includedEmail':'includedSms'),summary?`${summary.included[channel].used} / ${summary.included[channel].limit}`:'—']),[tr('reset'),summary?.period_end?new Date(summary.period_end).toLocaleDateString(locale):'—']].map(([label,value])=><div key={label} className="min-w-0 rounded-xl bg-card p-4 shadow-sm"><p className="truncate text-sm text-muted-foreground" title={label}>{label}</p><p className="mt-2 truncate text-xl font-semibold tabular-nums" title={value}><bdi>{value}</bdi></p></div>)}</div>
-    {summary&&<div className="space-y-1 text-sm text-muted-foreground"><p>{t('campaign.pooledClinics',{count:summary.eligible_clinics})}</p><p>{t('campaign.includedReserved',{email:summary.included.email.reserved,sms:summary.included.sms.reserved})}</p><p>{t('campaign.extraRates',{email:money(summary.email_rate??0,locale),sms:money(summary.sms_rate??0,locale)})}</p></div>}
-    <div className="space-y-2 text-sm leading-5 text-muted-foreground">
-      {(summary&&!summary.period_end||summary&&summary.available<summary.low_balance)&&<div className="space-y-1.5 rounded-lg bg-muted/50 px-3 py-2.5">
-        {summary&&!summary.period_end&&<p role="status" className="flex items-start gap-2"><Info className="mt-0.5 size-4 shrink-0" aria-hidden="true"/><span>{tr('setupPeriod')}</span></p>}
-        {summary&&summary.available<summary.low_balance&&<p role="status" className="flex items-start gap-2"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true"/><span>{tr('lowBalance')}</span></p>}
-      </div>}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        {(['email', 'sms'] as const).map(channel => summary?.[`${channel}_sending_enabled`] === false
-          ? <span key={channel}>{tr(`${channel}_paused_by_owner`)}</span>
-          : <span key={channel}>{tr(channel)}: {tr(summary?.[`${channel}_ready`] ? 'ready' : 'notReady')}</span>)}
-        {summary && !summary.sending_enabled && <span>{tr('sending_disabled')}</span>}
+    {summary && <>
+      <div className="grid gap-3 @[36rem]:grid-cols-2">
+        <section className="min-w-0 space-y-4 rounded-xl bg-card p-4 shadow-sm">
+          <h3 className="font-semibold">{tr('walletTitle')}</h3>
+          <dl className="grid grid-cols-2 gap-3">
+            {([['available', summary.available], ['reserved', summary.reserved]] as const).map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-sm text-muted-foreground">{tr(label)}</dt>
+                <dd className="mt-1 text-xl font-semibold tabular-nums"><bdi>{money(value, locale)}</bdi></dd>
+              </div>
+            ))}
+          </dl>
+          {summary.available < summary.low_balance && <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">
+            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{tr('lowBalance')}
+          </p>}
+          {summary.can_pay && <div className="space-y-3 border-t pt-4">
+            <div className="grid grid-cols-2 gap-2">
+              <h4 className="col-span-2 text-sm font-medium">{tr('topup')}</h4>
+              {summary.packs.map(p => <Button key={p} variant="outline" disabled={busy} onClick={() => topup(p)}>{money(p * 10000, locale)}</Button>)}
+            </div>
+            {minTopup !== undefined && maxTopup !== undefined && <form className="space-y-1" onSubmit={event => {
+              event.preventDefault();
+              if (!busy && customTopupValid) topup(customMinor);
+            }}>
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="space-y-1">
+                  <Label htmlFor={customTopupId}>{tr('customTopup')}</Label>
+                  <Input id={customTopupId} dir="ltr" inputMode="decimal" suffix="₪" wrapperClassName="w-32"
+                    value={customTopup} disabled={busy} onChange={event => setCustomTopup(event.target.value)}
+                    aria-describedby={`${customTopupId}-range`} aria-invalid={!!customTopup && !customTopupValid} />
+                </div>
+                <Button type="submit" disabled={busy || !customTopupValid}>{tr('topup')}</Button>
+              </div>
+              <p id={`${customTopupId}-range`} className="text-sm text-muted-foreground">
+                {t('campaign.customTopupRange', { min: money(minTopup * 10000, locale), max: money(maxTopup * 10000, locale) })}
+              </p>
+            </form>}
+          </div>}
+        </section>
+
+        <section className="min-w-0 space-y-3 rounded-xl bg-card p-4 shadow-sm">
+          <h3 className="font-semibold">{tr('monthlyAllowance')}</h3>
+          {summary.period_end ? <>
+            <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm text-muted-foreground">
+              <span>{t('campaign.pooledClinics', { count: summary.eligible_clinics })}</span>
+              <span>{tr('reset')} <bdi>{new Date(summary.period_end).toLocaleDateString(locale)}</bdi></span>
+            </div>
+            <dl className="divide-y">
+              {(['email', 'sms'] as const).map(channel => {
+                const { used, limit, reserved } = summary.included[channel];
+                return <div key={channel} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 text-sm">
+                  <dt>{tr(channel === 'email' ? 'includedEmail' : 'includedSms')}</dt>
+                  <dd className="tabular-nums"><bdi>{used} / {limit}</bdi></dd>
+                  {reserved > 0 && <dd className="w-full text-xs text-muted-foreground">{t('campaign.includedChannelReserved', { count: reserved })}</dd>}
+                </div>;
+              })}
+            </dl>
+          </> : <div className="flex items-start gap-2 text-sm text-muted-foreground">
+            <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <div className="space-y-1.5">
+              <p>{tr('setupPeriod')}</p>
+              <p>{tr('walletWithoutAllowance')}</p>
+            </div>
+          </div>}
+          <p className="border-t pt-3 text-sm text-muted-foreground">
+            {t('campaign.extraRates', { email: money(summary.email_rate ?? 0, locale), sms: money(summary.sms_rate ?? 0, locale) })}
+          </p>
+        </section>
       </div>
-    </div>
-    {summary&&<div className="space-y-1 text-sm text-muted-foreground">{Object.entries(summary.provider_status).map(([provider,value])=><div key={provider}><span>{provider==='micropay'?tr('providerCredit'):tr('emailQuota')}: </span>{provider==='micropay'?<bdi>{value.credit_units??'—'}</bdi>:<span>{Object.entries(value.usage??{}).map(([period,quota])=>`${tr(period)}: ${quota.used} / ${quota.limit??'∞'}`).join(' · ')}</span>}{value.checked_at&&<span> · {tr('checkedAt')}: {new Date(value.checked_at).toLocaleString(locale)}</span>}{(value.error||value.blocked_reason)&&<p role="status">{tr(value.error||value.blocked_reason||'error')}</p>}</div>)}</div>}
-    {summary?.can_pay&&<div className="flex flex-wrap items-center gap-2"><span className="text-sm">{tr('topup')}</span>{summary.packs.map(p=><Button key={p} variant="outline" disabled={busy} onClick={()=>topup(p)}>{money(p*10000,locale)}</Button>)}</div>}
+
+      {(summary.period_end || !summary.sending_enabled) && <div className="flex flex-wrap items-center gap-2 text-sm">
+        {summary.sending_enabled ? (['email', 'sms'] as const).map(channel => (
+          <span key={channel} className="rounded-md bg-muted px-2.5 py-1 text-muted-foreground">
+            {summary[`${channel}_sending_enabled`] === false
+              ? tr(`${channel}_paused_by_owner`)
+              : <>{tr(channel)} <span className="font-medium text-foreground">{tr(summary[`${channel}_ready`] ? 'ready' : 'notReady')}</span></>}
+          </span>
+        )) : <p role="status" className="text-muted-foreground">{tr('sending_disabled')}</p>}
+      </div>}
+    </>}
     <Tabs value={tab} onValueChange={setTab} dir={direction} className="min-w-0 gap-3">
       <div className="flex min-w-0 flex-wrap items-center gap-3">
         <TabsList className="max-w-full shrink-0 justify-start overflow-x-auto">{['usage',...(summary?.can_pay?['payments','ledger']:[]),'settings',...(summary?.can_manage?['consent']:[])].map(k=><TabsTrigger className="shrink-0 whitespace-nowrap break-normal" key={k} value={k}>{tr(k)}</TabsTrigger>)}</TabsList>
-        {tab==='usage'&&<div className="ms-auto flex shrink-0 items-center gap-2"><select aria-label={tr('usage')} className="h-9 rounded-md border border-input bg-field px-3 text-sm" value={range} onChange={e=>{setPage(0);setRange(Number(e.target.value));}}>{[7,30,90,365].map(n=><option key={n} value={n}>{n} {tr('days')}</option>)}</select><Button variant="outline" disabled={busy} onClick={download}>{tr('export')}</Button></div>}
+        {tab==='usage'&&<div className="ms-auto flex shrink-0 items-center gap-2"><Select dir={direction} clearable={false} value={String(range)} onValueChange={value => { setPage(0); setRange(Number(value)); }}>
+          <SelectTrigger aria-label={tr('usagePeriod')}><SelectValue /></SelectTrigger>
+          <SelectContent dir={direction}>
+            {[7, 30, 90, 365].map(days => <SelectItem key={days} value={String(days)}>{days} {tr('days')}</SelectItem>)}
+          </SelectContent>
+        </Select><Button variant="outline" disabled={busy} onClick={download}>{tr('export')}</Button></div>}
       </div>
       <TabsContent value="usage" className="min-w-0 space-y-3">
         <Table><TableHeader><TableRow>{['created_at','clinic','channel','status','cost'].map(k=><TableHead key={k}>{tr(k)}</TableHead>)}</TableRow></TableHeader><TableBody>{usage.items.map(row=><TableRow key={row.id}><TableCell>{new Date(row.created_at).toLocaleString(locale)}</TableCell><TableCell>{summary?.clinics.find(c=>c.id===row.clinic_id)?.name||row.clinic_id}</TableCell><TableCell>{tr(row.channel)}</TableCell><TableCell>{tr(row.status)}</TableCell><TableCell>{money(row.cost,locale)}</TableCell></TableRow>)}{!usage.items.length&&<TableRow><TableCell colSpan={5}>{tr('noRuns')}</TableCell></TableRow>}</TableBody></Table>
-        <div className="flex justify-between"><Button variant="ghost" disabled={!page} onClick={()=>setPage(p=>p-1)}>‹</Button><span className="text-sm tabular-nums">{page+1} / {Math.max(1,Math.ceil(usage.total/25))}</span><Button variant="ghost" disabled={(page+1)*25>=usage.total} onClick={()=>setPage(p=>p+1)}>›</Button></div>
+        {usage.total > 25 && <div className="flex justify-between"><Button variant="ghost" disabled={!page} onClick={()=>setPage(p=>p-1)}>‹</Button><span className="text-sm tabular-nums">{page+1} / {Math.max(1,Math.ceil(usage.total/25))}</span><Button variant="ghost" disabled={(page+1)*25>=usage.total} onClick={()=>setPage(p=>p+1)}>›</Button></div>}
       </TabsContent>
       <TabsContent value="payments"><Table><TableHeader><TableRow>{['created_at','cost','status','actions'].map(k=><TableHead key={k}>{tr(k)}</TableHead>)}</TableRow></TableHeader><TableBody>{payments.map(p=><TableRow key={p.id}><TableCell>{new Date(p.created_at).toLocaleString(locale)}</TableCell><TableCell>{money(p.amount_minor*10000,locale)}</TableCell><TableCell>{tr(p.status)}</TableCell><TableCell><div className="flex gap-2">{p.status==='pending'&&p.payment_url&&<Button variant="outline" onClick={()=>setCheckout(p)}>{tr('continuePayment')}</Button>}{p.receipt_url&&<a href={p.receipt_url} target="_blank" rel="noreferrer">{tr('receipt')}</a>}<Button variant="ghost" disabled={busy} onClick={()=>void act(async()=>{await campaignApi(`/messaging/topups/${p.id}/reconcile`,{});})}>{tr('reconcile')}</Button></div></TableCell></TableRow>)}</TableBody></Table></TabsContent>
       <TabsContent value="ledger"><Table><TableHeader><TableRow>{['created_at','status','cost'].map(k=><TableHead key={k}>{tr(k)}</TableHead>)}</TableRow></TableHeader><TableBody>{ledger.map(r=><TableRow key={r.id}><TableCell>{new Date(r.created_at).toLocaleString(locale)}</TableCell><TableCell>{tr(r.kind)}</TableCell><TableCell>{money(r.amount,locale)}</TableCell></TableRow>)}</TableBody></Table></TabsContent>
@@ -80,6 +160,28 @@ export function MessagingTab({company=false}:{company?:boolean}) {
         {summary?.clinics.map(c=><ClinicSettings key={c.id} value={c} canManage={summary.can_manage} canBudget={summary.can_pay} save={value=>act(async()=>{await campaignApi(`/messaging/clinics/${c.id}`,value,'PUT');})}/>)}
       </TabsContent>
     </Tabs>
+    {summary && Object.keys(summary.provider_status).length > 0 && (
+      <details className="rounded-xl bg-card px-4 py-3 text-sm shadow-sm">
+        <summary className="cursor-pointer font-medium">{tr('deliveryProviders')}</summary>
+        <div className="mt-3 divide-y">
+          {Object.entries(summary.provider_status).map(([provider, value]) => (
+            <section key={provider} className="space-y-1.5 py-2.5">
+              <h3 className="font-medium">{tr(provider === 'micropay' ? 'providerCredit' : 'emailQuota')}</h3>
+              {provider === 'micropay' ? <bdi>{value.credit_units ?? '—'}</bdi> : (
+                <dl className="flex flex-wrap gap-x-4 gap-y-1">
+                  {Object.entries(value.usage ?? {}).map(([period, quota]) => <div key={period} className="flex gap-2">
+                    <dt className="text-muted-foreground">{tr(period)}</dt>
+                    <dd><bdi>{quota.used} / {quota.limit ?? '∞'}</bdi></dd>
+                  </div>)}
+                </dl>
+              )}
+              {value.checked_at && <p className="text-xs text-muted-foreground">{tr('checkedAt')} <bdi>{new Date(value.checked_at).toLocaleString(locale)}</bdi></p>}
+              {(value.error || value.blocked_reason) && <p role="status" className="text-muted-foreground">{tr(value.error || value.blocked_reason || 'error')}</p>}
+            </section>
+          ))}
+        </div>
+      </details>
+    )}
     {checkout&&<MessagingTopupDialog key={checkout.id} payment={checkout} onClose={()=>setCheckout(null)} onPaid={()=>{setCheckout(null);void refresh();}}/>}
   </section>;
 }

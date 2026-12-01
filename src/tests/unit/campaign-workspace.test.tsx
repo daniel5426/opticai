@@ -20,9 +20,9 @@ beforeEach(()=>{mocks.search={};localStorage.removeItem('campaigns.view');mocks.
  if(path.endsWith('/preview'))return {quote:'quote',total_cost:10000,included:0,emails:1,sms:3,segments:9,billing_units:7,errors:['sending_disabled'],excluded:{opted_out:2},sample:[]};
  if(path==='/campaigns/1')return {...draft,...body as object,revision:2};
  if(path==='/campaigns/')return {...draft,...body as object,revision:2};
- if(path.startsWith('/messaging/summary'))return {balance:100000000,available:90000000,reserved:10000000,allowance:100,used:2,held:1,period_end:'2026-12-01',low_balance:20000000,packs:[10000],can_pay:mocks.role>=4,can_manage:mocks.role>=3,clinics:[],email_ready:false,sms_ready:false,sending_enabled:false};
+ if(path.startsWith('/messaging/summary'))return {balance:100000000,available:90000000,reserved:10000000,allowance:100,used:2,held:1,period_end:'2026-12-01',low_balance:20000000,packs:[10000],min_topup_minor:1000,max_topup_minor:1000000,can_pay:mocks.role>=4,can_manage:mocks.role>=3,clinics:[],email_ready:false,sms_ready:false,sending_enabled:false};
  if(path.startsWith('/messaging/usage?'))return {total:0,items:[]};
- if(path==='/messaging/topups')return [];
+ if(path==='/messaging/topups')return body ? {id:'custom',status:'pending',amount_minor:(body as {amount_minor:number}).amount_minor,payment_url:'https://allpay.to/test-redirect',test_mode:true,checkout_mode:'redirect'} : [];
  if(path==='/messaging/ledger')return {items:[]};
  throw new Error('Unexpected '+path);
  });});
@@ -241,8 +241,22 @@ describe.each(['he','en','fr'])('campaign workspace in %s',locale=>{
   await i18n.changeLanguage(locale);render(<MessagingTab/>);
   expect(await screen.findByText('12 / 2000')).toBeInTheDocument();
   expect(screen.getByText('20 / 400')).toBeInTheDocument();
-  expect(screen.getByText(i18n.t('campaign.includedReserved',{email:3,sms:4}))).toBeInTheDocument();
+  expect(screen.getByText(i18n.t('campaign.includedChannelReserved',{count:3}))).toBeInTheDocument();
+  expect(screen.getByText(i18n.t('campaign.includedChannelReserved',{count:4}))).toBeInTheDocument();
   expect(screen.getByRole('tab',{name:i18n.t('campaign.consent')})).toBeInTheDocument();
+ });
+ it('explains the missing allowance period while keeping the funded wallet visible',async()=>{
+  const request=mocks.request.getMockImplementation()!;
+  mocks.request.mockImplementation(async(path:string,...args:unknown[])=>{
+   const response=await request(path,...args);
+   return path.startsWith('/messaging/summary')?{...response,period_end:null,eligible_clinics:0,sending_enabled:true,email_ready:true,sms_ready:true}:response;
+  });
+  await i18n.changeLanguage(locale);render(<MessagingTab/>);
+  expect(await screen.findByText(i18n.t('campaign.setupPeriod'))).toBeInTheDocument();
+  expect(screen.getByText(i18n.t('campaign.walletWithoutAllowance'))).toBeInTheDocument();
+  expect(screen.getByText(i18n.t('campaign.available'))).toBeInTheDocument();
+  expect(screen.queryByText(i18n.t('campaign.reset'))).not.toBeInTheDocument();
+  expect(screen.queryByText(i18n.t('campaign.ready'))).not.toBeInTheDocument();
  });
  it('uses hosted card fields and waits for verified settlement before completing a top-up',async()=>{
   const pay=vi.fn();const paid=vi.fn();const closed=vi.fn();
@@ -260,6 +274,22 @@ describe.each(['he','en','fr'])('campaign workspace in %s',locale=>{
   expect(mocks.request).toHaveBeenCalledWith('/messaging/topups/topup/reconcile',{},undefined);
   delete window.AllpayPayment;
  });
+ it('accepts a custom top-up from ₪10 and opens the existing checkout', async () => {
+  await i18n.changeLanguage(locale);
+  render(<MessagingTab />);
+  const amount = await screen.findByRole('textbox', { name: i18n.t('campaign.customTopup') });
+  const submit = screen.getByRole('button', { name: i18n.t('campaign.topup') });
+  expect(amount.closest('section[dir]')).toHaveAttribute('dir', locale === 'he' ? 'rtl' : 'ltr');
+  fireEvent.change(amount, { target: { value: '9.99' } });
+  expect(submit).toBeDisabled();
+  fireEvent.change(amount, { target: { value: '10' } });
+  expect(submit).toBeEnabled();
+  fireEvent.change(amount, { target: { value: locale === 'fr' ? '12,75' : '12.75' } });
+  fireEvent.click(submit);
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByRole('link', { name: i18n.t('campaign.continuePayment') })).toHaveAttribute('href', 'https://allpay.to/test-redirect');
+  expect(mocks.request).toHaveBeenCalledWith('/messaging/topups', expect.objectContaining({ amount_minor: 1275, locale }), undefined);
+ });
  it('opens redirect checkout without loading hosted fields and verifies settlement',async()=>{
   const paid=vi.fn();await i18n.changeLanguage(locale);
   mocks.request.mockResolvedValue({status:'pending'});
@@ -276,5 +306,6 @@ describe.each(['he','en','fr'])('campaign workspace in %s',locale=>{
   await waitFor(()=>expect(mocks.request).toHaveBeenCalledWith(expect.stringContaining('/messaging/usage?'),undefined,undefined));
   expect(screen.queryByRole('tab',{name:i18n.t('campaign.payments')})).not.toBeInTheDocument();
   expect(screen.queryByRole('tab',{name:i18n.t('campaign.ledger')})).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox',{name:i18n.t('campaign.customTopup')})).not.toBeInTheDocument();
  });
 });

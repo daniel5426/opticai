@@ -14,6 +14,8 @@ from config import settings
 
 MICRO = 1_000_000
 AGORA = 10_000
+MIN_TOPUP_MINOR = 1_000
+MAX_TOPUP_MINOR = 1_000_000
 
 def reject(code, status=409):
     raise HTTPException(status, detail={'code': code})
@@ -50,29 +52,36 @@ def cycle(db, row):
     """Only a paid term or explicitly anchored managed account grants monthly units."""
     sub = db.query(Subscription).filter_by(company_id=row.company_id).first()
     current = now()
-    paid = sub and sub.status in ('active', 'past_due', 'cancelled', 'legacy_active')
     if sub and sub.access_override in ('suspended', 'read_only'):
-        paid = False
-    if sub and not paid:
         return None
-    start = aware(sub.current_period_starts_at) if sub else None
-    paid_end = aware(sub.current_period_ends_at) if sub else None
-    if not start or not paid_end:
+    trial = sub is not None and sub.status == 'trialing'
+    if trial:
+        start = aware(row.manual_anchor)
+        term_end = aware(sub.trial_ends_at)
+        if not start or not term_end or not start <= current < term_end:
+            return None
+    elif sub and sub.status not in ('active', 'past_due', 'cancelled', 'legacy_active'):
+        return None
+    else:
+        start = aware(sub.current_period_starts_at) if sub else None
+        term_end = aware(sub.current_period_ends_at) if sub else None
+    if not start or not term_end:
         start = aware(row.manual_anchor)
         if not start:
             return None
-        paid_end = None
-    elif not start <= current < paid_end:
+        term_end = None
+    elif not start <= current < term_end:
         return None
     anchor = start
     end = month_after(start, anchor)
     while end <= current:
         start, end = end, month_after(end, anchor)
-    if paid_end:
-        end = min(end, paid_end)
+    if term_end:
+        end = min(end, term_end)
     if not start <= current < end:
         return None
-    count = db.query(func.count(Clinic.id)).filter_by(company_id=row.company_id, is_active=True).scalar() or 0
+    # Trial periods honor manually entered overrides, with no paid-clinic grant.
+    count = 0 if trial else db.query(func.count(Clinic.id)).filter_by(company_id=row.company_id, is_active=True).scalar() or 0
     if sub and sub.clinic_limit is not None:
         count = min(count, sub.clinic_limit)
     return start, end, int(count)
@@ -206,13 +215,13 @@ def topup(db, user, amount_minor, request_key, locale):
     if user.role_level < 4: reject('ceo_required', 403)
     from services.campaign_filters import normalize
     if not normalize('email', user.email): reject('billing_email_required', 422)
-    prices = catalog(db)
-    if amount_minor not in prices.packs: reject('invalid_pack', 422)
-    acct = account(db, user.company_id)
+    account(db, user.company_id)
     previous = db.query(MessagingTopup).filter_by(company_id=user.company_id, request_key=request_key).first()
     if previous:
         if previous.amount_minor != amount_minor: reject('request_conflict')
         return previous
+    if not MIN_TOPUP_MINOR <= amount_minor <= MAX_TOPUP_MINOR:
+        reject('invalid_topup_amount', 422)
     if settings.MESSAGING_ALLPAY_CHECKOUT_MODE not in ('redirect', 'hosted_fields'): reject('billing_not_configured')
     login, _ = allpay.credentials(messaging=True)
     row = MessagingTopup(id=uid(), company_id=user.company_id, request_key=request_key,
