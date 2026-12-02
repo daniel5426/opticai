@@ -42,15 +42,17 @@ def signature(data: dict, key: str) -> str:
 
 
 def credentials(*, messaging=False, integration_login=None):
-    if not messaging:
-        login, key = settings.ALLPAY_API_LOGIN, settings.ALLPAY_API_KEY
-    elif integration_login:
-        if integration_login == settings.MESSAGING_ALLPAY_API_LOGIN:
+    if integration_login:
+        if integration_login == settings.MESSAGING_ALLPAY_API_LOGIN and (
+            messaging or integration_login != settings.ALLPAY_API_LOGIN
+        ):
             login, key = integration_login, settings.MESSAGING_ALLPAY_API_KEY
         elif integration_login == settings.ALLPAY_API_LOGIN:
             login, key = integration_login, settings.ALLPAY_API_KEY
         else:
             raise AllpayError('payment_configuration_changed')
+    elif not messaging:
+        login, key = settings.ALLPAY_API_LOGIN, settings.ALLPAY_API_KEY
     else:
         if settings.MESSAGING_ALLPAY_CHECKOUT_MODE == 'redirect' and not settings.MESSAGING_ALLPAY_API_LOGIN:
             raise AllpayError('billing_not_configured')
@@ -66,8 +68,8 @@ def credentials(*, messaging=False, integration_login=None):
 def verify(payload: dict, *, messaging=False, integration_login=None) -> bool:
     supplied = payload.get('sign')
     try:
-        if messaging and integration_login:
-            key = credentials(messaging=True, integration_login=integration_login)[1]
+        if integration_login:
+            key = credentials(messaging=messaging, integration_login=integration_login)[1]
         elif messaging:
             key = settings.MESSAGING_ALLPAY_API_KEY or settings.ALLPAY_API_KEY
         else:

@@ -27,6 +27,7 @@ class BillingPromo(Base):
     schedule = Column(String(16), nullable=False)
     charge_count = Column(Integer)
     dashboard_ref = Column(String(100), unique=True)
+    provider_login = Column(String(100))
     test_mode = Column(Boolean, nullable=False)
     status = Column(String(24), nullable=False)
     checkout_url = Column(Text)

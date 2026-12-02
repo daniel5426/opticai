@@ -905,6 +905,12 @@ the provider's mode via `checkkeys` and an unpaid checkout via `paymentstatus`
 using API v16. Preserve the existing production messaging login when moving it
 to live mode so prior wallet payments remain reconcilable.
 
+Apply `0078_promo_provider_login` before enabling `BILLING_PROMO_ENABLED` on the
+production API. New promo links use the configured Allpay redirect integration
+at checkout and keep its login for webhook verification and reconciliation.
+The redirect checkout collects the payer name and receipt email. Existing API
+promos keep using their original subscription integration.
+
 The release includes `0076_trash_discount_rls`, already applied in staging. It
 enables row-level security on five backend-owned tables and preserves their
 rows. Apply it through the production API migration gate before updating the

@@ -34,6 +34,10 @@ def callback_url(promo):
     )
 
 
+def provider_options(promo):
+    return {"test_mode": promo.test_mode, "integration_login": promo.provider_login}
+
+
 def public(promo):
     result = {key: getattr(promo, key) for key in (
         "id", "source", "description", "amount_minor", "schedule", "charge_count",
@@ -62,12 +66,21 @@ def create(db, company_id, values, actor_id):
             return existing
         row = existing
     else:
+        provider_login = None
         if values["source"] == "dashboard":
             if not dashboard_available(settings.ALLPAY_TEST_MODE):
                 reject("dashboard_promo_not_configured", 503)
             if db.query(BillingPromo).filter_by(dashboard_ref=values["dashboard_ref"]).first():
                 reject("dashboard_link_already_enrolled")
+        else:
+            # Standalone links need Allpay to collect the payer's name and email.
+            provider_login = settings.MESSAGING_ALLPAY_API_LOGIN
+            if (settings.MESSAGING_ALLPAY_CHECKOUT_MODE != "redirect" or not provider_login
+                    or not settings.MESSAGING_ALLPAY_API_KEY or provider_login == settings.ALLPAY_API_LOGIN
+                    or settings.MESSAGING_ALLPAY_TEST_MODE != settings.ALLPAY_TEST_MODE):
+                reject("payment_unavailable", 503)
         row = BillingPromo(id=uid(), company_id=company_id, test_mode=settings.ALLPAY_TEST_MODE,
+                           provider_login=provider_login,
                            status="awaiting_webhook" if values["source"] == "dashboard" else "creating", **values)
         db.add(row)
         from services.saas_billing import audit
@@ -94,7 +107,7 @@ def create(db, company_id, values, actor_id):
             **({"end_n": row.charge_count} if row.charge_count else {}),
         })
     try:
-        result = allpay.request("getpayment", payload, test_mode=row.test_mode, api_version="api16")
+        result = allpay.request("getpayment", payload, api_version="api16", **provider_options(row))
         if str(result.get("test_mode")) != str(int(row.test_mode)):
             raise allpay.AllpayError("payment_environment_mismatch", uncertain=True)
         url = result.get("payment_url")
@@ -125,7 +138,7 @@ def receive(db, promo_id, payload):
         signature = payload.get("sign")
         valid = key and isinstance(signature, str) and hmac.compare_digest(allpay.signature(payload, key), signature)
     else:
-        valid = allpay.verify(payload) and str(payload.get("order_id")) == promo.id
+        valid = allpay.verify(payload, integration_login=promo.provider_login) and str(payload.get("order_id")) == promo.id
     if not valid:
         reject("invalid_signature", 400)
     if promo.test_mode != settings.ALLPAY_TEST_MODE or (
@@ -142,7 +155,7 @@ def receive(db, promo_id, payload):
     params = {"date_from": str(anchor - timedelta(days=1)), "date_to": str(min(today, anchor + timedelta(days=1)))}
     params["order_id"] = promo.id
     try:
-        rows = [row for row in receipts.provider_transactions(params, test_mode=promo.test_mode)
+        rows = [row for row in receipts.provider_transactions(params, test_mode=promo.test_mode, provider_login=promo.provider_login)
                 if row.get("order_id") == promo.id]
     except allpay.AllpayError as exc:
         raise HTTPException(503, detail={"code": "reconciliation_pending"}) from exc
@@ -200,6 +213,7 @@ def record_transaction(db, promo, transaction):
         db, company_id=promo.company_id, source="promo", source_id=promo.id,
         order_id=str(transaction.get("order_id") or promo.id), test_mode=promo.test_mode,
         payload=transaction, amount_minor=abs(amount), description=promo.description,
+        provider_login=promo.provider_login,
         event_key=event_key, original=original, track=True,
         name=original.payer_name if original else None, email=original.payer_email if original else None,
     )
@@ -220,10 +234,10 @@ def reconcile(db, company_id, promo_id):
     today = now().astimezone(receipts.ISRAEL).date()
     params = {"order_id": promo.id, "date_from": str(today - timedelta(days=29)), "date_to": str(today)}
     try:
-        rows = [row for row in receipts.provider_transactions(params, test_mode=promo.test_mode)
+        rows = [row for row in receipts.provider_transactions(params, test_mode=promo.test_mode, provider_login=promo.provider_login)
                 if row.get("order_id") == promo.id]
         endpoint = "paymentstatus" if promo.schedule == "once" else "subscriptionstatus"
-        provider = allpay.request(endpoint, {"order_id": promo.id}, test_mode=promo.test_mode, api_version="api16")
+        provider = allpay.request(endpoint, {"order_id": promo.id}, api_version="api16", **provider_options(promo))
     except allpay.AllpayError as exc:
         raise HTTPException(503, detail={"code": "reconciliation_pending"}) from exc
     if provider.get("order_id") != promo.id:

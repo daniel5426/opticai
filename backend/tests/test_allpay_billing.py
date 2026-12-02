@@ -539,6 +539,8 @@ def receipt_mode(monkeypatch):
         "BILLING_SUMIT_ACTIVATED_AT": (billing.now() - timedelta(days=1)).isoformat(),
         "BILLING_SUMIT_API_KEY": "fake-sumit-key", "BILLING_SUMIT_TEST_RECIPIENTS": "payer@example.com",
         "BILLING_PROMO_ENABLED": True, "BILLING_PROMO_DASHBOARD_SECRET": "x" * 40,
+        "MESSAGING_ALLPAY_API_LOGIN": "test-redirect", "MESSAGING_ALLPAY_API_KEY": "redirect-key",
+        "MESSAGING_ALLPAY_TEST_MODE": True, "MESSAGING_ALLPAY_CHECKOUT_MODE": "redirect",
     }.items():
         monkeypatch.setattr(settings, key, value)
 
@@ -610,8 +612,10 @@ def test_owner_promo_checkout_terms_and_verified_payment_do_not_grant_access(sta
     document_count = 0
 
     def provider(endpoint, payload, **kwargs):
+        assert kwargs["integration_login"] == settings.MESSAGING_ALLPAY_API_LOGIN
         calls.append((endpoint, payload))
         if endpoint == "getpayment":
+            assert not {"client_name", "client_email"}.intersection(payload)
             return {"payment_url": "https://allpay.to/test-promo", "test_mode": 1}
         return {"transactions": [{
             "transaction_id": index + 100, "type": "payment", "order_id": payload["order_id"],
@@ -640,9 +644,12 @@ def test_owner_promo_checkout_terms_and_verified_payment_do_not_grant_access(sta
     path = f"/subscriptions/webhooks/allpay/promos/{promo_id}"
     assert state.client.post(path, json=callback).status_code == 400
     callback["sign"] = allpay.signature(callback, settings.ALLPAY_API_KEY)
+    assert state.client.post(path, json=callback).status_code == 400
+    callback["sign"] = allpay.signature(callback, settings.MESSAGING_ALLPAY_API_KEY)
     for _ in range(2):
         assert state.client.post(path, json=callback).status_code == 200
     assert state.db.query(BillingReceipt).count() == document_count
+    assert all(job.payer_email == "payer@example.com" for job in state.db.query(BillingReceipt).all())
     assert state.sub.current_period_ends_at == before
     assert state.sub.automatic_billing is True
     data = state.client.get(root + "/receipt-settings").json()
