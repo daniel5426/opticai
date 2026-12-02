@@ -887,6 +887,12 @@ uncertain creation searches SUMIT using its external reference. If the search
 does not prove an outcome, confirm it in SUMIT before issuing a manual document.
 An accepted send is queued by SUMIT. Verify inbox delivery during qualification.
 
+Apply `0077_sumit_payment_details` before starting the API and receipt worker.
+New jobs retain the verified payment method and the minimum card details SUMIT
+needs for a final receipt. Existing receipts and wallet balances are preserved.
+For an explicitly rejected document, confirm the payment and external reference
+before retrying the same receipt job.
+
 Production uses the merchant's exempt SUMIT account for חשבון/קבלה. Set the
 same live activation timestamp on the API and billing worker. Store the sealed
 SUMIT credential on the worker and reference the API's dedicated messaging

@@ -13,6 +13,7 @@ from services import allpay
 
 ISRAEL = ZoneInfo("Asia/Jerusalem")
 LEASE = timedelta(minutes=2)
+DIGITAL_METHODS = {"bit": "bit", "applepay": "Apple Pay", "googlepay": "Google Pay"}
 
 
 def aware(value):
@@ -44,6 +45,30 @@ def active(test_mode, paid_at):
         return False
 
 
+def payment_details(payload):
+    method = payload.get("method")
+    if method == "card":
+        card = {}
+        last_four = str(payload.get("card_mask") or "")[-4:]
+        if len(last_four) == 4 and last_four.isascii() and last_four.isdecimal():
+            card["Last4Digits"] = last_four
+        brand = payload.get("card_brand")
+        if isinstance(brand, str) and brand.strip():
+            card["CardBrand"] = brand.strip()[:32]
+        installments = payload.get("inst")
+        if isinstance(installments, str) and installments.isascii() and installments.isdecimal():
+            try:
+                installments = int(installments)
+            except ValueError:
+                installments = None
+        if type(installments) is int and installments > 0:
+            card["Payments"] = installments
+        return {"Details_CreditCard": card}
+    if isinstance(method, str) and method in DIGITAL_METHODS:
+        return {"Details_Digital": {"Type": DIGITAL_METHODS[method], "Description": "Allpay"}}
+    return None
+
+
 def enqueue(db, *, company_id, source, source_id, order_id, test_mode, payload,
             amount_minor, description, fallback_date=None, name=None, email=None,
             provider_login=None, event_key=None, original=None, track=False):
@@ -59,10 +84,12 @@ def enqueue(db, *, company_id, source, source_id, order_id, test_mode, payload,
         return existing
     name = str(name or payload.get("client_name") or "").strip()[:320]
     email = str(email or payload.get("client_email") or "").strip()[:320]
+    payment = payment_details(payload) or (original.payment_details if original else None)
     row = BillingReceipt(
         id=uid(), company_id=company_id, source=source, source_id=source_id, order_id=order_id,
         event_key=key, amount_minor=amount_minor, description=description[:200],
         payer_name=name or None, payer_email=email or None, provider_login=provider_login, test_mode=test_mode,
+        payment_details=payment,
         original_id=original.id if original else None, paid_at=settled_at,
         state=("pending" if name else "needs_review") if issue_receipt else "not_issued",
         error_code="missing_payer" if issue_receipt and not name else None,
@@ -135,6 +162,7 @@ def document_type(job):
 
 def issue(job, original):
     amount = job.amount_minor / 100
+    payment = job.payment_details or {"Details_Other": {"Type": "Allpay", "Description": "Allpay"}}
     payer_key = hashlib.sha256(f"{job.company_id}:{(job.payer_email or '').casefold()}".encode()).hexdigest()
     data = {
         "Details": {
@@ -144,7 +172,7 @@ def issue(job, original):
                          "ExternalIdentifier": "prysm-" + payer_key, "SearchMode": 2},
         },
         "Items": [{"Item": {"Name": job.description}, "Quantity": 1, "UnitPrice": amount}],
-        "Payments": [{"Amount": amount, "Details_General": {}}],
+        "Payments": [{"Amount": amount, **payment}],
         "VATIncluded": True,
     }
     if original:

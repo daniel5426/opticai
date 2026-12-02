@@ -1187,10 +1187,12 @@ def test_new_redirect_checkout_requires_separate_messaging_credentials(monkeypat
 
 def test_receipts_distinguish_paid_wallet_topups_from_free_adjustments(state, monkeypatch):
     from billing_receipt_models import BillingReceipt
+    from services import billing_receipts as receipts
 
     for key, value in {
         "BILLING_SUMIT_ENABLED": True, "BILLING_SUMIT_TEST_MODE": True,
         "BILLING_SUMIT_ACTIVATED_AT": (now() - timedelta(days=1)).isoformat(), "OWNER_USER_IDS": str(state.user.id),
+        "BILLING_SUMIT_API_KEY": "mock", "BILLING_SUMIT_TEST_RECIPIENTS": state.user.email,
     }.items():
         monkeypatch.setattr(settings, key, value)
 
@@ -1198,7 +1200,8 @@ def test_receipts_distinguish_paid_wallet_topups_from_free_adjustments(state, mo
         if endpoint == "getpayment":
             return {"payment_url": "https://allpay.to/test-receipt"}
         return {"order_id": body["order_id"], "status": 1, "order_amount": 10, "currency_display": "ILS",
-                "currency_payment": "ILS"}
+                "currency_payment": "ILS", "method": "card", "card_mask": "465901******7049",
+                "card_brand": "Visa", "inst": 1}
 
     monkeypatch.setattr(money.allpay, "request", provider)
     granted = state.http.post(f"/admin/messaging/companies/{state.company.id}/adjustments", json={
@@ -1213,6 +1216,21 @@ def test_receipts_distinguish_paid_wallet_topups_from_free_adjustments(state, mo
         assert state.http.post(f"/messaging/topups/{checkout.json()['id']}/reconcile").status_code == 200
     job = state.db.query(BillingReceipt).one()
     assert (job.source, job.amount_minor, job.payer_email) == ("topup", 1000, state.user.email)
+    calls = []
+
+    def sumit(path, payload):
+        calls.append((path, payload))
+        return {"DocumentID": 123, "DocumentDownloadURL": "https://app.sumit.co.il/receipt/123"}
+
+    monkeypatch.setattr(receipts, "sumit", sumit)
+    assert receipts.process_one(state.db)
+    assert receipts.process_one(state.db)
+    assert [path for path, _ in calls] == ["create", "send"]
+    assert calls[0][1]["Payments"] == [
+        {"Amount": 10, "Details_CreditCard": {"Last4Digits": "7049", "CardBrand": "Visa", "Payments": 1}},
+    ]
+    assert calls[1][1]["EmailAddress"] == state.user.email
+    assert job.state == "emailed"
 
 
 def test_postgres_receipt_worker_claims_one_job_across_workers(state, monkeypatch):

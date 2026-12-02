@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 
 from database import Base
 
@@ -48,6 +48,7 @@ class BillingReceipt(Base):
     amount_minor = Column(Integer, nullable=False)
     payer_name = Column(String(320))
     payer_email = Column(String(320))
+    payment_details = Column(JSON)
     description = Column(String(200), nullable=False)
     provider_login = Column(String(100))
     test_mode = Column(Boolean, nullable=False)
