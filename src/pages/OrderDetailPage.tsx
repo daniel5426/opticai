@@ -141,6 +141,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
+import { withOptitechOrderGlassesType } from "@/lib/optitech-order-glasses-type";
 import { useUnsavedChanges } from "@/hooks/shared/useUnsavedChanges";
 import { useKeyboardSave } from "@/hooks/shared/useKeyboardSave";
 import { UI_CONFIG } from "@/config/ui-config";
@@ -692,7 +693,11 @@ export function LegacyOrderDetailPage({
           setOrder((orderData as Order) || null);
 
           if (orderData) {
-            const fp = (orderData as any).order_data?.["final-prescription"];
+            // OptiTech orders keep their glasses type as the lens role; show it in the prescription's type field.
+            const fp = withOptitechOrderGlassesType(
+              (orderData as any).order_data?.["final-prescription"],
+              (orderData as any).order_data,
+            );
             if (fp) {
               setFinalPrescription(fp as FinalPrescriptionExam);
               setFinalPrescriptionFormData({
@@ -2177,9 +2182,10 @@ export function LegacyOrderDetailPage({
           // workspace has taken its saved baseline, and the saved order reads as unsaved changes.
           setOrder(saved as Order);
           setFormData({ ...(saved as Order) });
-          if (data['final-prescription']) {
-            setFinalPrescription(data['final-prescription']);
-            setFinalPrescriptionFormData({ ...data['final-prescription'] });
+          const savedPrescription = withOptitechOrderGlassesType(data['final-prescription'], data);
+          if (savedPrescription) {
+            setFinalPrescription(savedPrescription);
+            setFinalPrescriptionFormData({ ...savedPrescription });
           }
           if (data.lens_frame_tabs?.[0]) setLensFrameTab(hydrateLensFrameTab(data.lens_frame_tabs[0], saved.id));
           if (data.details) setOrderDetailsFormData(normalizeOrderDetails(data.details, saved.id));

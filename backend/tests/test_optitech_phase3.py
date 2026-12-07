@@ -823,3 +823,24 @@ def test_lens_roles_map_to_the_order_glasses_type():
     assert phase3.glasses_type_from_lens_role("משרדיות") == "משרדיות"
     assert phase3.glasses_type_from_lens_role("[ללא]") == "רחוק"
     assert phase3.glasses_type_from_lens_role(None) == "רחוק"
+
+
+def test_lens_role_fills_the_order_prescription_glasses_type():
+    from types import SimpleNamespace
+
+    assert phase3.order_glasses_type_from_lens_role("קריאה") == "read"
+    assert phase3.order_glasses_type_from_lens_role("מחשב") == "int"
+    assert phase3.order_glasses_type_from_lens_role("מייסייט") is None  # no matching type: left empty
+    assert phase3.order_glasses_type_from_lens_role(None) is None
+
+    catalog = {**_minimal_lookup_catalog(), "tblCrdGlassRole": {0: None, 8: "מולטיפוקל"}}
+    seed = records.attach_lens_specification(records.normalize_order_row({**_WORK, "GlassId": "52278"}), *_lens_indexes(_LENS_ROW))
+    exam_prescription = {"r_sph": 1.25, "l_sph": 1.0}
+    order_data, _ = phase3.build_regular_order_data(
+        seed, catalog=catalog, clinic_name="Clinic", unresolved_dependencies=[],
+        matched_exam=SimpleNamespace(final_prescription=exam_prescription),
+    )
+    assert order_data["final-prescription"] == {"r_sph": 1.25, "l_sph": 1.0, "add_type": "mul"}
+    assert exam_prescription == {"r_sph": 1.25, "l_sph": 1.0}  # the exam's own prescription is not changed
+    assert order_data["lens_frame_tabs"][0]["type"] == "מולטיפוקל"
+    assert order_data["legacy_source"]["resolved_lookups"]["glass_role"] == "מולטיפוקל"

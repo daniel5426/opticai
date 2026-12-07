@@ -1064,6 +1064,23 @@ def glasses_type_from_lens_role(role: Optional[str]) -> str:
     return LENS_ROLE_GLASSES_TYPES.get(text, text)
 
 
+# OptiTech lens roles that match one of the order prescription's glasses types (its add_type).
+# Other roles have no matching type: they stay on the lens/frame tab and in legacy_source.
+LENS_ROLE_ORDER_GLASSES_TYPES = {
+    "מרחק": "far",
+    "קריאה": "read",
+    "מחשב": "int",
+    "מולטיפוקל": "mul",
+    "ביפוקל": "bif",
+    "משרדיות": "office",
+    "מיסלאו": "my_slow",
+}
+
+
+def order_glasses_type_from_lens_role(role: Optional[str]) -> Optional[str]:
+    return LENS_ROLE_ORDER_GLASSES_TYPES.get((role or "").strip())
+
+
 def build_regular_order_data(
     seed: NormalizedOrderSeed,
     *,
@@ -1224,7 +1241,11 @@ def build_regular_order_data(
     )
     order_data: Dict[str, Any] = {}
     if matched_exam and matched_exam.final_prescription:
-        order_data["final-prescription"] = matched_exam.final_prescription
+        prescription = dict(matched_exam.final_prescription)
+        order_type = order_glasses_type_from_lens_role(lens_role)
+        if order_type and not prescription.get("add_type"):
+            prescription["add_type"] = order_type
+        order_data["final-prescription"] = prescription
     if lens:
         order_data["lens"] = lens
     if frame:
