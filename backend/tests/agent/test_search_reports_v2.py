@@ -421,3 +421,20 @@ def test_financial_filters_reuse_the_selected_ledger_alias(clinic, dataset):
     assert columns == ['id', 'outstanding', 'currency']
     assert len(rows) == 1
     assert rows[0].outstanding == 400
+
+
+def test_agent_finds_and_names_orders_by_their_number(clinic):
+    from models import Order
+    from agent.records import list_records
+    from services.clinic_catalog import catalog
+    db, auth, patients, _ = clinic
+    imported = Order(client_id=patients[0].id, clinic_id=auth.clinic_id, order_date=date(2026, 9, 1),
+                     order_data={'legacy_source': {'source_system': 'optitech', 'legacy_order_id': 45752}})
+    db.add(imported); db.commit()
+    assert 'order_number' in catalog(db, auth)['orders']['fields']
+    result = search.search(db, auth, {'text': '45752', 'datasets': ['orders']})
+    assert [item['values']['id'] for item in result['items']] == [imported.id]
+    assert result['items'][0]['values']['order_number'] == '45752'
+    listed = list_records(db, auth, 'orders', client_id=patients[0].id)
+    numbers = {row['id']: row['order_number'] for row in listed['records']}
+    assert numbers[imported.id] == '45752'

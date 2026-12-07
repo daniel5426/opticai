@@ -54,3 +54,36 @@ def test_client_preview_is_paginated_and_clinic_scoped(monkeypatch):
 
         monkeypatch.setattr(search_endpoint, "get_record_clinic_ids", lambda *_args: [])
         assert search_endpoint.unified_search(q="Dana", clinic_id=clinic.id, limit=1, offset=0, db=db, current_user=User()) == {"items": [], "total": 0}
+
+
+def test_an_order_number_finds_its_order(monkeypatch):
+    from sqlalchemy import insert
+    from models import ContactLensOrder, Order
+
+    engine = create_engine("sqlite://")
+
+    @event.listens_for(engine, "connect")
+    def connect(connection, _record):
+        connection.create_function("concat", -1, lambda *values: "".join(str(value) for value in values if value is not None))
+
+    Base.metadata.create_all(engine)
+    with sessionmaker(bind=engine)() as db:
+        company = Company(name="Test", owner_full_name="Test")
+        db.add(company)
+        db.flush()
+        clinic = Clinic(company_id=company.id, name="Allowed", unique_id="allowed")
+        db.add(clinic)
+        db.flush()
+        client = Client(company_id=company.id, clinic_id=clinic.id, first_name="Dana")
+        db.add(client)
+        db.commit()
+        common = dict(company_id=company.id, clinic_id=clinic.id, client_id=client.id, order_date=date(2025, 1, 2))
+        db.execute(insert(Order).values(id=5, order_data={"legacy_source": {"legacy_order_id": 45752}}, **common))
+        db.execute(insert(ContactLensOrder).values(id=6, order_data={"details": {"order_number": "45753"}}, **common))
+        db.commit()
+        monkeypatch.setattr(search_endpoint, "get_record_clinic_ids", lambda *_args: [clinic.id])
+        search = lambda q: [(item["type"], item["id"], item["client_id"]) for item in search_endpoint.unified_search(
+            q=q, clinic_id=clinic.id, limit=10, offset=0, db=db, current_user=User())["items"]]
+        assert search("45752") == [("order", 5, client.id)]
+        assert search("45753") == [("contact-order", 6, client.id)]
+        assert [row[0] for row in search("Dana")] == ["client"]  # text searches find no orders

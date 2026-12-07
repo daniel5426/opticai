@@ -12,7 +12,7 @@ import re
 import zlib
 from typing import Any, Optional
 
-from sqlalchemy import event, func, text
+from sqlalchemy import String, and_, cast, event, false, func, or_, text
 from sqlalchemy.orm import Session
 
 _NUMBER = re.compile(r"^\d+$")
@@ -111,3 +111,26 @@ def assign_order_numbers(db: Session, _context=None, _instances=None) -> None:
 def install_order_numbers() -> None:
     if not event.contains(Session, "before_flush", assign_order_numbers):
         event.listen(Session, "before_flush", assign_order_numbers)
+
+
+def order_number_matches(model, query: str):
+    """SQL: the order goes by this number (a search for digits only); false for any other search."""
+    number = (query or "").strip()
+    if not _NUMBER.match(number):
+        return false()
+    own = cast(model.order_data["details"]["order_number"].as_string(), String)
+    legacy = cast(model.order_data["legacy_source"]["legacy_order_id"].as_string(), String)
+    return or_(
+        own == number,
+        and_(own.is_(None), legacy == number),
+        and_(own.is_(None), legacy.is_(None), model.id == int(number)),
+    )
+
+
+def order_number_expression(model):
+    """SQL for the number an order goes by (text): its clinic number, its old system's, else its id."""
+    return func.coalesce(
+        cast(model.order_data["details"]["order_number"].as_string(), String),
+        cast(model.order_data["legacy_source"]["legacy_order_id"].as_string(), String),
+        cast(model.id, String),
+    )

@@ -9,6 +9,7 @@ from security.scope import record_filter, get_record_clinic_ids, get_scoped_orde
 from services.order_group_service import get_group, group_dict, group_dicts, save_group, group_for_order, ensure_standalone_group, check_revision, group_write, row_dict, order_groups_available
 from schemas import BillingPaymentCreate, OrderGroupSave, OrderGroupBillingPatch
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions, parse_column_filters
+from services.order_numbers import order_number_matches
 from utils.table_search import build_all_terms_search_condition, search_blob, spaced_concat
 
 router = APIRouter(prefix="/order-groups", tags=["order-groups"])
@@ -74,7 +75,9 @@ def order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filte
         # ("first last") finds the client like a single name does.
         matched_clients = db.query(Client.id).filter(build_all_terms_search_condition(
             q, text_expressions=[search_blob(Client.first_name, Client.last_name, Client.national_id, Client.phone_mobile)]))
-        matched_entries = db.query(OrderGroupEntry.group_id).outerjoin(Order, OrderGroupEntry.order_id == Order.id).outerjoin(ContactLensOrder, OrderGroupEntry.contact_lens_id == ContactLensOrder.id).filter(or_(Order.client_id.in_(matched_clients), ContactLensOrder.client_id.in_(matched_clients), Order.type.ilike(f"%{q}%"), ContactLensOrder.type.ilike(f"%{q}%")))
+        matched_entries = db.query(OrderGroupEntry.group_id).outerjoin(Order, OrderGroupEntry.order_id == Order.id).outerjoin(ContactLensOrder, OrderGroupEntry.contact_lens_id == ContactLensOrder.id).filter(or_(Order.client_id.in_(matched_clients), ContactLensOrder.client_id.in_(matched_clients), Order.type.ilike(f"%{q}%"), ContactLensOrder.type.ilike(f"%{q}%"),
+            # An order number finds its order, including an imported order's number from the old system.
+            order_number_matches(Order, q), order_number_matches(ContactLensOrder, q)))
         query = query.filter(or_(OrderGroup.payer_client_id.in_(matched_clients), OrderGroup.id.in_(matched_entries)))
     if named_clients is not None:
         named_entries = db.query(OrderGroupEntry.group_id).outerjoin(Order, OrderGroupEntry.order_id == Order.id).outerjoin(ContactLensOrder, OrderGroupEntry.contact_lens_id == ContactLensOrder.id).filter(or_(Order.client_id.in_(named_clients), ContactLensOrder.client_id.in_(named_clients)))
@@ -104,7 +107,7 @@ def order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filte
         if client_id:
             legacy = legacy.where(model.client_id == client_id)
         if q:
-            legacy = legacy.where(or_(model.client_id.in_(matched_clients), model.type.ilike(f"%{q}%")))
+            legacy = legacy.where(or_(model.client_id.in_(matched_clients), model.type.ilike(f"%{q}%"), order_number_matches(model, q)))
         if statuses is not None:
             legacy = legacy.where((model.order_data["details"]["order_status"].as_string() if order_kind == "regular" else model.order_status).in_(statuses))
         # A standalone order's client is both its participant and its payer.
