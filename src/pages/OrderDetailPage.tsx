@@ -142,6 +142,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
 import { withOptitechOrderGlassesType } from "@/lib/optitech-order-glasses-type";
+import { optitechExamOrderFill } from "@/lib/optitech-exam-order-fill";
 import { useUnsavedChanges } from "@/hooks/shared/useUnsavedChanges";
 import { useKeyboardSave } from "@/hooks/shared/useKeyboardSave";
 import { UI_CONFIG } from "@/config/ui-config";
@@ -854,15 +855,21 @@ export function LegacyOrderDetailPage({
                 }));
               }
 
+              // An imported OptiTech exam keeps some of what an order takes in its own blocks.
+              const optitechFill = optitechExamOrderFill(pageData, selectedGlassesType);
               if (isContactMode) {
                 const clExam = findExamComponentData(pageData, "contact-lens-exam");
                 if (clExam) setContactLensExamData({ ...clExam });
 
-                const kerato = findExamComponentData(pageData, "keratometer-contact-lens");
+                const kerato = findExamComponentData(pageData, "keratometer-contact-lens") ?? optitechFill.keratometer;
                 if (kerato) setKeratoCLData({ ...kerato });
 
                 const schirmer = findExamComponentData(pageData, "schirmer-test");
-                if (schirmer) setSchirmerData({ ...schirmer });
+                if (schirmer || optitechFill.schirmer) setSchirmerData({ ...(optitechFill.schirmer || {}), ...(schirmer || {}) });
+
+                if (optitechFill.contactDetails) {
+                  setContactLensDetailsData((prev: any) => ({ ...prev, ...optitechFill.contactDetails }));
+                }
 
                 const diam = findExamComponentData(pageData, "contact-lens-diameters");
                 if (diam) setDiametersData({ ...diam });
@@ -870,18 +877,30 @@ export function LegacyOrderDetailPage({
                 const fp = findExamComponentData(pageData, "final-prescription");
                 const additionSources =
                   extractAdditionAddSourcesFromExamPageData(pageData);
-                const selectedAdditionSource = selectedGlassesType && isAdditionAddType(selectedGlassesType)
-                  ? additionSources[selectedGlassesType]
+                // The type chosen when opening the order, else the one the OptiTech exam's glasses stand for.
+                const glassesType = selectedGlassesType ?? optitechFill.glassesType;
+                const selectedAdditionSource = glassesType && isAdditionAddType(glassesType)
+                  ? additionSources[glassesType]
                   : undefined;
 
-                if (fp || selectedGlassesType) {
+                if (optitechFill.lens) {
+                  setLensFrameTab((prev) => ({ ...prev, lens: { ...prev.lens, ...optitechFill.lens } }));
+                }
+                if (optitechFill.lensNotes) {
+                  setOrderDetailsFormData((prev) => ({
+                    ...prev,
+                    lens_order_notes: prev.lens_order_notes || optitechFill.lensNotes,
+                  }));
+                }
+
+                if (fp || glassesType) {
                   const nextFinalPrescription = {
                     ...(fp || {}),
                     ...(Object.keys(additionSources).length > 0
                       ? { addition_add_sources: additionSources }
                       : {}),
-                    ...(selectedGlassesType
-                      ? { add_type: selectedGlassesType }
+                    ...(glassesType
+                      ? { add_type: glassesType }
                       : {}),
                     ...(selectedAdditionSource?.r_ad !== undefined
                       ? { r_ad: selectedAdditionSource.r_ad }
@@ -892,10 +911,10 @@ export function LegacyOrderDetailPage({
                   } as FinalPrescriptionExam;
 
                   // Near and intermediate glasses: SPH is the far SPH plus the chosen addition.
-                  const sphPatch = isSphAddType(selectedGlassesType)
+                  const sphPatch = isSphAddType(glassesType)
                     ? sphWithAddition(
                         nextFinalPrescription as Record<string, unknown>,
-                        selectedGlassesType,
+                        glassesType,
                         // Without one in the Addition card, the prescription's own ADD, as when the type is changed on the order.
                         selectedAdditionSource ?? prescriptionAddSource(nextFinalPrescription as Record<string, unknown>),
                         Boolean(selectedAdditionSource),
