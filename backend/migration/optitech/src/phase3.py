@@ -299,12 +299,13 @@ def resolve_lookup_value(
     return value
 
 
-def build_notes_text(parts: Sequence[Tuple[str, Optional[str]]]) -> Optional[str]:
+def build_notes_text(parts: Sequence[Tuple[Optional[str], Optional[str]]]) -> Optional[str]:
     present = [(label, text) for label, value in parts if (text := normalize_note_value(value))]
     # A single note is shown as written in OptiTech; labels only tell several apart.
+    # A part with no label (the exam's own comment) is always shown as written.
     if len(present) == 1:
         return present[0][1]
-    return "\n".join(f"{label}: {text}" for label, text in present) if present else None
+    return "\n".join(f"{label}: {text}" if label else text for label, text in present) if present else None
 
 
 def normalize_note_value(value: Optional[str]) -> Optional[str]:
@@ -562,8 +563,8 @@ def build_glasses_exam_data(
         layout_instance_id=layout_instance_id,
         note=build_notes_text(
             (
-                ("Comments", seed.comments),
-                ("Objective Comment", seed.objective_comment),
+                (None, seed.comments),
+                ("הערה לבדיקה אובייקטיבית", seed.objective_comment),
             )
         ),
     )
@@ -905,7 +906,7 @@ def build_contact_lens_exam_data(
         layout_instance_id=layout_instance_id,
         note=build_notes_text(
             (
-                ("Comments", seed.comments),
+                (None, seed.comments),
             )
         ),
     )

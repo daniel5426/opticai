@@ -79,6 +79,7 @@ import { applyOptitechContactCheckView } from "@/lib/optitech-contact-check";
 import { applyOptitechVisionCheckView } from "@/lib/optitech-vision-check";
 import { IMPORTED_COPY_FLAG, seedLayoutFromImportedData } from "@/lib/imported-exam-seed";
 import { optitechInheritedDominantEye } from "@/lib/optitech-dominant-eye";
+import { withOptitechNotesUnlabeled } from "@/lib/optitech-exam-notes";
 import { useCoverTestTabs } from "@/hooks/exam/useCoverTestTabs";
 import { useOldRefractionTabs } from "@/hooks/exam/useOldRefractionTabs";
 import { useExamClipboard } from "@/hooks/exam/useExamClipboard";
@@ -1332,7 +1333,7 @@ export default function ExamDetailPage({
                       instanceData.instance?.layout_data || "[]",
                     ).rows;
                     const normalized = ensureLayoutDataForRows(
-                      instanceData.exam_data,
+                      withOptitechNotesUnlabeled(examData, instanceData.exam_data),
                       sourceLayoutRows,
                       instanceData.instance.id,
                     );

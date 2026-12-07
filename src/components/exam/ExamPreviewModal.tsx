@@ -4,6 +4,7 @@ import { arrangeOpticPlusExam } from "@/lib/opticplus-exam-layout";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { CustomModal } from "@/components/ui/custom-modal";
 import { getExamPageData } from "@/lib/db/exams-db";
+import { withOptitechNotesUnlabeled } from "@/lib/optitech-exam-notes";
 import {
   ExamCardRenderer,
   CardItem,
@@ -188,7 +189,7 @@ export function ExamPreviewModal({
 
         const dataByInstance: Record<number, Record<string, any>> = {};
         instances.forEach((inst: any) => {
-          const rawExamData = inst.exam_data || {};
+          const rawExamData = withOptitechNotesUnlabeled(pageData.exam, inst.exam_data || {});
           const layoutData =
             inst.instance.layout_data || inst.layout?.layout_data || "";
           const rows = parseLayoutData(layoutData).rows;

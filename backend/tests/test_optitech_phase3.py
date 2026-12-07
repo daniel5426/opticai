@@ -844,3 +844,10 @@ def test_lens_role_fills_the_order_prescription_glasses_type():
     assert exam_prescription == {"r_sph": 1.25, "l_sph": 1.0}  # the exam's own prescription is not changed
     assert order_data["lens_frame_tabs"][0]["type"] == "מולטיפוקל"
     assert order_data["legacy_source"]["resolved_lookups"]["glass_role"] == "מולטיפוקל"
+
+
+def test_exam_comment_is_never_labelled():
+    # The exam's own comment is written as is, also beside a labelled note.
+    assert phase3.build_notes_text(((None, "הערה"),)) == "הערה"
+    assert phase3.build_notes_text(((None, "הערה"), ("הערה לבדיקה אובייקטיבית", "אוטו"))) == "הערה\nהערה לבדיקה אובייקטיבית: אוטו"
+    assert phase3.build_notes_text(((None, None),)) is None
