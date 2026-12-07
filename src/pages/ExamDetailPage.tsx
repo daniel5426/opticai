@@ -58,6 +58,7 @@ import {
   isNonEmptyComponent,
   parseLayoutData,
   packCardsIntoGridItems,
+  packCardsInOrder,
   serializeGridLayoutData,
   type GridLayoutItem,
   legacyRowsToGridItems,
@@ -74,8 +75,7 @@ import {
 
 // Import new hooks
 import { useLayoutTabs } from "@/hooks/exam/useLayoutTabs";
-import { applyOptitechGlassesCheckView } from "@/lib/optitech-glasses-check";
-import { applyOptitechContactCheckView } from "@/lib/optitech-contact-check";
+import { adaptOptitechExamData, orderOptitechNativeCards } from "@/lib/optitech-native-view";
 import { applyOptitechVisionCheckView } from "@/lib/optitech-vision-check";
 import { IMPORTED_COPY_FLAG, seedLayoutFromImportedData } from "@/lib/imported-exam-seed";
 import { useCoverTestTabs } from "@/hooks/exam/useCoverTestTabs";
@@ -180,12 +180,10 @@ const buildFullDataLayoutDataFromExamData = (
     cardDefs.push({ id: cardId, type, ...(title ? { title } : {}) });
   });
 
-  const viewCards = applyOptitechVisionCheckView(
-    applyOptitechContactCheckView(applyOptitechGlassesCheckView(cardDefs, examData), examData),
-    examData,
-  );
+  const nativeCards = orderOptitechNativeCards(cardDefs, examData);
+  const viewCards = applyOptitechVisionCheckView(nativeCards, examData);
   return viewCards.length
-    ? serializeGridLayoutData(packCardsIntoGridItems(viewCards))
+    ? serializeGridLayoutData(nativeCards === cardDefs ? packCardsIntoGridItems(viewCards) : packCardsInOrder(viewCards))
     : "[]";
 };
 
@@ -1229,6 +1227,9 @@ export default function ExamDetailPage({
             const noLayoutInstances = (instances || []).filter(
               (e: any) => e?.instance?.layout_id == null && !hasOpticPlusLayout(e),
             );
+            // OptiTech exams show their values in the system's own cards.
+            const importedExamData = (data: Record<string, any>) =>
+              optitechExamKind(examData) ? adaptOptitechExamData(data) : data;
             const hasData = (entry: any) =>
               Boolean(entry?.exam_data) &&
               Object.entries(entry.exam_data).some(([key, value]) => isNonEmptyComponent(key, value));
@@ -1324,7 +1325,7 @@ export default function ExamDetailPage({
                       instanceData.instance?.layout_data || "[]",
                     ).rows;
                     const normalized = ensureLayoutDataForRows(
-                      instanceData.exam_data,
+                      importedExamData(instanceData.exam_data),
                       sourceLayoutRows,
                       instanceData.instance.id,
                     );
@@ -1394,7 +1395,7 @@ export default function ExamDetailPage({
                   sideInsetPx: sourceParsedLayout.sideInsetPx,
                 });
                 const normalized = ensureLayoutDataForRows(
-                  source.exam_data,
+                  importedExamData(source.exam_data),
                   sourceParsedLayout.rows,
                   sourceInstanceId,
                 );

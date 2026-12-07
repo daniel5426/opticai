@@ -13,12 +13,12 @@ import {
   isNonEmptyComponent,
   isPersistableLayoutTab,
   packCardsIntoGridItems,
+  packCardsInOrder,
   serializeGridLayoutData,
   VIRTUAL_FULL_DATA_TAB_ID,
   isVirtualFullDataTabId,
 } from "@/pages/exam-detail/utils";
-import { applyOptitechGlassesCheckView } from "@/lib/optitech-glasses-check";
-import { applyOptitechContactCheckView } from "@/lib/optitech-contact-check";
+import { orderOptitechNativeCards } from "@/lib/optitech-native-view";
 import { applyOptitechVisionCheckView } from "@/lib/optitech-vision-check";
 import { IMPORTED_COPY_FLAG } from "@/lib/imported-exam-seed";
 
@@ -257,13 +257,10 @@ export function useLayoutTabs({
     });
 
     if (cardDefs.length === 0) return null;
+    const nativeCards = orderOptitechNativeCards(cardDefs, aggregated);
+    const viewCards = applyOptitechVisionCheckView(nativeCards, aggregated);
     return serializeGridLayoutData(
-      packCardsIntoGridItems(
-        applyOptitechVisionCheckView(
-          applyOptitechContactCheckView(applyOptitechGlassesCheckView(cardDefs, aggregated), aggregated),
-          aggregated,
-        ),
-      ),
+      nativeCards === cardDefs ? packCardsIntoGridItems(viewCards) : packCardsInOrder(viewCards),
     );
   }, [aggregateAllData, getContributingInstanceIds]);
 

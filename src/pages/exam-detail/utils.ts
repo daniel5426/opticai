@@ -502,6 +502,29 @@ export const packCardsIntoGridItems = (
   });
 };
 
+/** Packs cards into rows in the given order (left to right, up to three per row), for views whose order carries meaning. */
+export const packCardsInOrder = (
+  cards: { id: string; type: CardItem["type"]; title?: string }[],
+  columns = EXAM_LAYOUT_GRID_COLUMNS,
+) => {
+  const items: GridLayoutItem[] = [];
+  let x = 0;
+  let y = 0;
+  let inRow = 0;
+  cards.forEach((card) => {
+    const w = computeCardMinGridCols(card.type, columns);
+    if (inRow > 0 && (x + w > columns || inRow >= 3)) {
+      x = 0;
+      y += 1;
+      inRow = 0;
+    }
+    items.push({ ...card, w, x, y, showEyeLabels: inRow === 0 } as GridLayoutItem);
+    x += w;
+    inRow += 1;
+  });
+  return items;
+};
+
 export const createGridLayoutData = (
   items: GridLayoutItem[],
   columns = EXAM_LAYOUT_GRID_COLUMNS,
