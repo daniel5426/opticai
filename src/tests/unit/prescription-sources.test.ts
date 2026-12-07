@@ -100,3 +100,22 @@ test("exams with no lens rows are unnamed and unchanged", async () => {
   expect(row.typeName).toBe("");
   expect(row.prescription).toEqual({ r_sph: -2, r_cyl: -0.5, r_ax: 90, l_sph: 0 });
 });
+
+test("an OptiTech exam's glasses type picks its own ADD from the Addition card", async () => {
+  const { defaultAdditionFor } = await import("@/components/exam/PrescriptionSourceModal");
+  const { orderCardFill, withAddition } = await import("@/lib/prescription-sources");
+  // Measured for reading (1.75) and multifocal (2.00); the glasses prescribed are multifocal.
+  Object.assign(db.pages[9].instances[0].exam_data, {
+    "final-prescription-c": { r_sph: -5.25, l_sph: -4.25, r_ad: 1.75, l_ad: 1.75 },
+    addition: { r_read: 1.75, l_read: 1.75, r_mul: 2, l_mul: 2 },
+    "optitech-prescription-a1": lensRow("מולטיפוקל"),
+  });
+  const [row] = await loadExamPrescriptions(5, "glasses");
+  const type = defaultAdditionFor(row.prescription, row.additions);
+  expect(type).toBe("mul");
+  expect(orderCardFill(withAddition(prescriptionAsOrder(row.prescription, "glasses"), type!, row.additions), "glasses"))
+    .toMatchObject({ add_type: "mul", r_ad: "2", l_ad: "2", r_sph: "-5.25" });
+  // No type, or one the Addition card has no ADD for: nothing is preselected.
+  expect(defaultAdditionFor({ r_sph: 1 }, row.additions)).toBeUndefined();
+  expect(defaultAdditionFor({ add_type: "bif" }, row.additions)).toBeUndefined();
+});

@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import {
   ADDITION_ADD_TYPE_LABELS,
   getAdditionAddTypeOptions,
+  normalizeAdditionAddType,
   type AdditionAddSourceMap,
   type AdditionAddType,
 } from "@/lib/addition-add-sources";
@@ -53,6 +54,8 @@ interface Row {
   source: Order;
   /** An exam's Addition card, offered as the glasses type to take ADD from. */
   additions?: AdditionAddSourceMap;
+  /** The addition chosen until the user picks one: the one for the glasses type the exam prescribed. */
+  defaultAddition?: AdditionAddType;
 }
 
 const formatPower = (value: unknown) => {
@@ -61,6 +64,12 @@ const formatPower = (value: unknown) => {
   if (Number.isNaN(number)) return String(value);
   return `${number > 0 ? "+" : number < 0 ? "−" : ""}${Math.abs(number).toFixed(2)}`;
 };
+/** The addition of the glasses type an exam's prescription is for, when its Addition card has one. */
+export const defaultAdditionFor = (prescription: Record<string, any>, additions: AdditionAddSourceMap): AdditionAddType | undefined => {
+  const type = normalizeAdditionAddType(prescription.add_type);
+  return type && getAdditionAddTypeOptions(additions).includes(type) ? type : undefined;
+};
+
 // A row's title with the glasses type it is for, e.g. "OptiTech Glasses Exam · רחוק".
 const withTypeName = (title: string, typeName: string) => (typeName ? `${title} · ${typeName}` : title);
 const plain = (value: unknown) => (value === undefined || value === null ? "" : String(value));
@@ -156,10 +165,13 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
       summary: prescriptionSummary(prescription),
       source: prescriptionAsOrder(prescription, kind),
       additions: kind === "glasses" ? additions : undefined,
+      defaultAddition: kind === "glasses" ? defaultAdditionFor(prescription, additions) : undefined,
     })) ?? null;
   }, [source, orders, exams, kind, t, examTabLabel]);
+  // A pick (or clearing it) wins; until then, the exam's own glasses type takes its addition.
+  const chosenFor = (row: Row) => (row.key in chosenAddition ? chosenAddition[row.key] : row.defaultAddition);
   const fillFrom = (row: Row) => {
-    const type = chosenAddition[row.key];
+    const type = chosenFor(row);
     return type && row.additions ? withAddition(row.source, type, row.additions) : row.source;
   };
   const shown = rows?.filter((row) => !dateFilter.trim() || formatIsoDate(row.date).includes(dateFilter.trim()));
@@ -256,7 +268,7 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {getAdditionAddTypeOptions(row.additions).map((type) => {
                           const addition = row.additions![type]!;
-                          const checked = chosenAddition[row.key] === type;
+                          const checked = chosenFor(row) === type;
                           return (
                             <label
                               key={type}
