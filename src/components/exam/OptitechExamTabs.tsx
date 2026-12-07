@@ -55,15 +55,8 @@ export function OptitechExamTabs({ clientId, exam }: Props) {
       {/* Shown in the layout-tabs row, with the same folder tabs that join the exam card. */}
       <nav aria-label={t("optitech.examTabs.label")} className="flex items-end gap-0.5">
         {OPTITECH_EXAM_KINDS.map(({ key }) => {
-          const count = groups[key].length;
           const isActive = key === activeKind;
-          const content = (
-            <>
-              {t(`optitech.examTabs.${key}`)}
-              {/* Counts appear once loaded, so a tab never flashes "(0)". */}
-              {isSuccess && <span className={cn("tabular-nums", isActive ? "text-primary" : "text-muted-foreground")}>({count})</span>}
-            </>
-          );
+          const content = t(`optitech.examTabs.${key}`);
           const className = cn(
             "inline-flex items-center gap-1.5 rounded-t-lg px-[18px] pt-2 pb-[9px] text-[15px] whitespace-nowrap transition-colors",
             isActive
