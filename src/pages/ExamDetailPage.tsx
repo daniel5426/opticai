@@ -78,6 +78,7 @@ import { applyOptitechGlassesCheckView } from "@/lib/optitech-glasses-check";
 import { applyOptitechContactCheckView } from "@/lib/optitech-contact-check";
 import { applyOptitechVisionCheckView } from "@/lib/optitech-vision-check";
 import { IMPORTED_COPY_FLAG, seedLayoutFromImportedData } from "@/lib/imported-exam-seed";
+import { optitechInheritedDominantEye } from "@/lib/optitech-dominant-eye";
 import { useCoverTestTabs } from "@/hooks/exam/useCoverTestTabs";
 import { useOldRefractionTabs } from "@/hooks/exam/useOldRefractionTabs";
 import { useExamClipboard } from "@/hooks/exam/useExamClipboard";
@@ -312,18 +313,25 @@ export default function ExamDetailPage({
         }
       : {},
   );
-  const { data: defaultDominantEye } = useQuery({
+  // An imported OptiTech exam that recorded no dominant eye shows the client's (see optitechInheritedDominantEye).
+  const needsInheritedDominantEye = !isNewMode && Boolean(optitechExamKind(formDraft)) && formDraft.dominant_eye == null;
+  const { data: clientExamsForDominantEye } = useQuery({
     queryKey: ["exam-dominant-eye-history", clientId, currentClinic?.id],
     queryFn: () => getExamsByClientId(Number(clientId)),
-    enabled: isNewMode && Boolean(clientId),
-    select: (exams) => exams.find((exam) => exam.dominant_eye)?.dominant_eye,
+    enabled: (isNewMode || needsInheritedDominantEye) && Boolean(clientId),
   });
-  const formData = useMemo(
-    () => isNewMode && formDraft.dominant_eye === undefined && defaultDominantEye
-      ? { ...formDraft, dominant_eye: defaultDominantEye }
-      : formDraft,
-    [isNewMode, formDraft, defaultDominantEye],
-  );
+  const defaultDominantEye = clientExamsForDominantEye?.find((exam) => exam.dominant_eye)?.dominant_eye;
+  const formData = useMemo(() => {
+    if (isNewMode) {
+      return formDraft.dominant_eye === undefined && defaultDominantEye
+        ? { ...formDraft, dominant_eye: defaultDominantEye }
+        : formDraft;
+    }
+    const inherited = needsInheritedDominantEye
+      ? optitechInheritedDominantEye(formDraft, clientExamsForDominantEye)
+      : undefined;
+    return inherited ? { ...formDraft, dominant_eye: inherited } : formDraft;
+  }, [isNewMode, formDraft, defaultDominantEye, needsInheritedDominantEye, clientExamsForDominantEye]);
 
   const initialCardRows: CardRow[] = [
     {
