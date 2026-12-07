@@ -1217,10 +1217,22 @@ export default function ExamDetailPage({
         if (!prefetched) setLoading(true);
         setClipboardContentType(getClipboardContentType());
         if (examId && !isNewMode) {
-          const pageData = prefetched ?? (await getExamPageData(Number(examId)));
+          const loadedPageData = prefetched ?? (await getExamPageData(Number(examId)));
           if (cancelled) return;
+          if (loadedPageData) {
+            queryClient.setQueryData(pageDataKey, loadedPageData);
+          }
+          // Every view of the exam (layout tabs, imported data, OptiTech cards) reads the notes without the import's label.
+          const pageData = loadedPageData && optitechExamKind((loadedPageData as any).exam)
+            ? {
+                ...loadedPageData,
+                instances: ((loadedPageData as any).instances || []).map((entry: any) => ({
+                  ...entry,
+                  exam_data: withOptitechNotesUnlabeled((loadedPageData as any).exam, entry?.exam_data),
+                })),
+              }
+            : loadedPageData;
           if (pageData) {
-            queryClient.setQueryData(pageDataKey, pageData);
             const {
               exam: examData,
               instances,
@@ -1333,7 +1345,7 @@ export default function ExamDetailPage({
                       instanceData.instance?.layout_data || "[]",
                     ).rows;
                     const normalized = ensureLayoutDataForRows(
-                      withOptitechNotesUnlabeled(examData, instanceData.exam_data),
+                      instanceData.exam_data,
                       sourceLayoutRows,
                       instanceData.instance.id,
                     );
