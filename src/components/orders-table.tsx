@@ -495,7 +495,7 @@ export function OrdersTable({
     return onSortChange ? filteredData : sortRows(filteredData, activeSort, sortColumns)
   }, [activeSort, filteredData, onSortChange, sortColumns])
 
-  const tableColumnCount = clientId === 0 ? 7 : 6
+  const tableColumnCount = clientId === 0 ? 8 : 7
 
   const handleStatusChange = async (order: Order, nextStatus: string) => {
     if (!order.id) return
@@ -898,6 +898,8 @@ export function OrdersTable({
         >
           <TableHeader className="bg-card sticky top-0">
             <TableRow>
+              {/* The number the order prints with (its id), for imported orders too. */}
+              <TableHead className="w-[90px] text-right">מס' הזמנה</TableHead>
               <SortableTableHead
                 sortKey="order_date"
                 sort={activeSort}
@@ -992,6 +994,7 @@ export function OrdersTable({
                       }
                     }}
                   >
+                    <TableCell className="tabular-nums">{order.id ?? ""}</TableCell>
                     <TableCell>
                       {order.order_date ? new Date(order.order_date).toLocaleDateString("he-IL") : ""}
                     </TableCell>
