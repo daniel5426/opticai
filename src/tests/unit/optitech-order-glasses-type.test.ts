@@ -55,3 +55,18 @@ describe("withOptitechOrderGlassesType", () => {
     expect(withOptitechOrderGlassesType(undefined, {})).toBeUndefined()
   })
 })
+
+describe("OptiTech exam glasses roles", () => {
+  it("reads the roles of the exam's lens rows, skipping empty ones", async () => {
+    const { optitechExamGlassesRoles, glassesTypeName } = await import("@/lib/optitech-order-glasses-type")
+    const data = {
+      "final-prescription": { r_sph: 1 },
+      a: { source_section: "lens-specification", RoleId: "מולטיפוקל" },
+      b: { source_section: "lens-specification", RoleId: "[ללא]" },
+      c: { source_section: "lens-specification", RoleId: "מולטיפוקל" },
+      d: { source_section: "retinoscopy-record", RoleId: "קריאה" },
+    }
+    expect(optitechExamGlassesRoles(data)).toEqual(["מולטיפוקל"])
+    expect(glassesTypeName(["מרחק", "מחשב", "אופטימי"])).toBe("רחוק · ביניים · אופטימי")
+  })
+})

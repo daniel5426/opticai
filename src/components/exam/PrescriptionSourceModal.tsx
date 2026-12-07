@@ -12,6 +12,7 @@ import { contactOrderLenses } from "@/lib/old-contact-lenses-source";
 import {
   loadExamPrescriptions,
   loadOrders,
+  orderGlassesTypeName,
   orderPrescription,
   prescriptionAsOrder,
   prescriptionSummary,
@@ -59,6 +60,8 @@ const formatPower = (value: unknown) => {
   if (Number.isNaN(number)) return String(value);
   return `${number > 0 ? "+" : number < 0 ? "−" : ""}${Math.abs(number).toFixed(2)}`;
 };
+// A row's title with the glasses type it is for, e.g. "OptiTech Glasses Exam · רחוק".
+const withTypeName = (title: string, typeName: string) => (typeName ? `${title} · ${typeName}` : title);
 const plain = (value: unknown) => (value === undefined || value === null ? "" : String(value));
 
 // The columns the card fills, as its own headings name them.
@@ -140,15 +143,15 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
       return orders?.map((order, index) => ({
         key: `order-${order.id ?? index}`,
         date: order.order_date || "",
-        title: order.type || t("prescriptionSourceOrder"),
+        title: withTypeName(order.type || t("prescriptionSourceOrder"), kind === "glasses" ? orderGlassesTypeName(order) : ""),
         summary: prescriptionSummary(orderPrescription(order, kind)),
         source: order,
       })) ?? null;
     }
-    return exams?.map(({ exam, prescription, additions }) => ({
+    return exams?.map(({ exam, prescription, additions, typeName }) => ({
       key: `exam-${exam.id}`,
       date: exam.exam_date || "",
-      title: exam.test_name || examTabLabel,
+      title: withTypeName(exam.test_name || examTabLabel, typeName),
       summary: prescriptionSummary(prescription),
       source: prescriptionAsOrder(prescription, kind),
       additions: kind === "glasses" ? additions : undefined,

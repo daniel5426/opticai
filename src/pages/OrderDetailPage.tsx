@@ -989,8 +989,9 @@ export function LegacyOrderDetailPage({
                 if (od["contact-lens-diameters"])
                   setDiametersData({ ...od["contact-lens-diameters"] });
               } else {
-                if (od["final-prescription"])
-                  setFinalPrescriptionFormData({ ...od["final-prescription"] });
+                const sourcePrescription = withOptitechOrderGlassesType(od["final-prescription"], od);
+                if (sourcePrescription)
+                  setFinalPrescriptionFormData({ ...sourcePrescription });
                 if (!prescriptionOnly && od.details) {
                   setOrderDetailsFormData((prev) =>
                     normalizeOrderDetails(

@@ -1,4 +1,4 @@
-import type { OrderGlassesType } from "@/lib/addition-add-sources";
+import { ORDER_GLASSES_TYPE_LABELS, type OrderGlassesType } from "@/lib/addition-add-sources";
 
 /**
  * OptiTech lens roles (tblCrdGlassRole) that match one of the order's glasses types.
@@ -36,4 +36,28 @@ export function withOptitechOrderGlassesType<T extends Bucket>(
   const type = optitechOrderGlassesType(orderData);
   if (!type || prescription?.add_type) return prescription;
   return { ...(prescription || {}), add_type: type } as unknown as T;
+}
+
+/** The order glasses type an OptiTech lens role stands for, if any. */
+export const optitechRoleGlassesType = (role: unknown): OrderGlassesType | undefined =>
+  OPTITECH_ROLE_ORDER_GLASSES_TYPES[String(role ?? "").trim()];
+
+/** The lens roles of the glasses an imported OptiTech exam prescribed (its lens-specification rows), in order. */
+export function optitechExamGlassesRoles(examData: Bucket | null | undefined): string[] {
+  const roles: string[] = [];
+  for (const block of Object.values(examData || {})) {
+    if (!block || typeof block !== "object" || block.source_section !== "lens-specification") continue;
+    const role = String(block.RoleId ?? "").trim();
+    if (role && role !== "[ללא]" && !roles.includes(role)) roles.push(role);
+  }
+  return roles;
+}
+
+/** "רחוק", or "רחוק · מייסייט" for several glasses: each role by its glasses type name, or as written. */
+export function glassesTypeName(roles: string[]): string {
+  const names = roles.map((role) => {
+    const type = optitechRoleGlassesType(role);
+    return type ? ORDER_GLASSES_TYPE_LABELS[type] : role;
+  });
+  return [...new Set(names)].join(" · ");
 }

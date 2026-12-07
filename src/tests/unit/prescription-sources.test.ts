@@ -57,3 +57,46 @@ test("an exam's additions come with its prescription, and a chosen glasses type 
   const bifocal = withAddition(prescriptionAsOrder({ r_sph: -2 }, "glasses"), "bif", { bif: { r_ad: 2 } });
   expect(orderCardFill(bifocal, "glasses")).toMatchObject({ add_type: "bif", r_ad: "2", r_sph: "-2" });
 });
+
+const optitechOrder = (role: string, prescription: Record<string, unknown> = { r_sph: -1.5 }) => ({
+  id: 7, order_date: "2026-02-01",
+  order_data: {
+    "final-prescription": prescription,
+    legacy_source: { source_system: "optitech", resolved_lookups: { glass_role: role } },
+  },
+}) as any;
+
+test("an OptiTech order carries its glasses type, named, into what it fills", async () => {
+  const { orderCardFill, orderGlassesTypeName, orderPrescription } = await import("@/lib/prescription-sources");
+  const { oldRefractionFill } = await import("@/lib/old-refraction-source");
+  const order = optitechOrder("קריאה");
+  expect(orderGlassesTypeName(order)).toBe("קרוב");
+  expect(orderPrescription(order, "glasses")).toEqual({ r_sph: -1.5, add_type: "read" });
+  expect(orderCardFill(order, "glasses")).toMatchObject({ r_sph: "-1.5", add_type: "read" });
+  expect(oldRefractionFill(order)).toMatchObject({ r_sph: "-1.5", r_glasses_type: "קרוב", l_glasses_type: "קרוב" });
+  // A type chosen on the order wins; a role with no matching type names nothing.
+  expect(orderGlassesTypeName(optitechOrder("קריאה", { r_sph: 1, add_type: "office" }))).toBe("משרדיות");
+  expect(orderGlassesTypeName(optitechOrder("מייסייט"))).toBe("");
+  expect(orderGlassesTypeName({ order_data: { "final-prescription": { add_type: "mul" } } } as any)).toBe("מולטיפוקל");
+});
+
+const lensRow = (RoleId: string) => ({ source_section: "lens-specification", source_table: "tblCrdGlassChecksGlasses", RoleId });
+
+test("an OptiTech exam is named by the glasses it prescribed, and one type fills with it", async () => {
+  db.pages[9].instances[0].exam_data["optitech-prescription-a1"] = lensRow("מרחק");
+  let [row] = await loadExamPrescriptions(5, "glasses");
+  expect(row.typeName).toBe("רחוק");
+  expect(row.prescription).toMatchObject({ r_sph: -2, add_type: "far" });
+
+  // Two glasses of different types: both are named, and no single type is guessed.
+  db.pages[9].instances[0].exam_data["optitech-prescription-a2"] = lensRow("מייסייט");
+  [row] = await loadExamPrescriptions(5, "glasses");
+  expect(row.typeName).toBe("רחוק · מייסייט");
+  expect(row.prescription.add_type).toBeUndefined();
+});
+
+test("exams with no lens rows are unnamed and unchanged", async () => {
+  const [row] = await loadExamPrescriptions(5, "glasses");
+  expect(row.typeName).toBe("");
+  expect(row.prescription).toEqual({ r_sph: -2, r_cyl: -0.5, r_ax: 90, l_sph: 0 });
+});
