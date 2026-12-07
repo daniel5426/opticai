@@ -53,11 +53,11 @@ export function optitechExamGlassesRoles(examData: Bucket | null | undefined): s
   return roles;
 }
 
-/** "רחוק", or "רחוק · מייסייט" for several glasses: each role by its glasses type name, or as written. */
+/** "רחוק", or "רחוק / מייסייט" for several glasses: each role by its glasses type name, or as written. */
 export function glassesTypeName(roles: string[]): string {
   const names = roles.map((role) => {
     const type = optitechRoleGlassesType(role);
     return type ? ORDER_GLASSES_TYPE_LABELS[type] : role;
   });
-  return [...new Set(names)].join(" · ");
+  return [...new Set(names)].join(" / ");
 }

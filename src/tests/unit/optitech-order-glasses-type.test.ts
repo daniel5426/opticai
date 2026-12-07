@@ -67,6 +67,6 @@ describe("OptiTech exam glasses roles", () => {
       d: { source_section: "retinoscopy-record", RoleId: "קריאה" },
     }
     expect(optitechExamGlassesRoles(data)).toEqual(["מולטיפוקל"])
-    expect(glassesTypeName(["מרחק", "מחשב", "אופטימי"])).toBe("רחוק · ביניים · אופטימי")
+    expect(glassesTypeName(["מרחק", "מחשב", "אופטימי"])).toBe("רחוק / ביניים / אופטימי")
   })
 })

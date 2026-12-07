@@ -91,7 +91,7 @@ test("an OptiTech exam is named by the glasses it prescribed, and one type fills
   // Two glasses of different types: both are named, and no single type is guessed.
   db.pages[9].instances[0].exam_data["optitech-prescription-a2"] = lensRow("מייסייט");
   [row] = await loadExamPrescriptions(5, "glasses");
-  expect(row.typeName).toBe("רחוק · מייסייט");
+  expect(row.typeName).toBe("רחוק / מייסייט");
   expect(row.prescription.add_type).toBeUndefined();
 });
 
@@ -118,4 +118,13 @@ test("an OptiTech exam's glasses type picks its own ADD from the Addition card",
   // No type, or one the Addition card has no ADD for: nothing is preselected.
   expect(defaultAdditionFor({ r_sph: 1 }, row.additions)).toBeUndefined();
   expect(defaultAdditionFor({ add_type: "bif" }, row.additions)).toBeUndefined();
+});
+
+test("an exam row is named by its glasses type, then the types its Addition card has an ADD for", async () => {
+  const { examTypesName } = await import("@/components/exam/PrescriptionSourceModal");
+  const additions = { read: { r_ad: 1.75 }, mul: { r_ad: 2 } };
+  expect(examTypesName("מולטיפוקל", additions)).toBe("מולטיפוקל / קרוב");
+  expect(examTypesName("", additions)).toBe("קרוב / מולטיפוקל");
+  expect(examTypesName("רחוק", {})).toBe("רחוק");
+  expect(examTypesName("", {})).toBe("");
 });

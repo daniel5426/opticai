@@ -70,6 +70,10 @@ export const defaultAdditionFor = (prescription: Record<string, any>, additions:
   return type && getAdditionAddTypeOptions(additions).includes(type) ? type : undefined;
 };
 
+/** The glasses an exam is for: the type it prescribed, then each type its Addition card has an ADD for ("מולטיפוקל / קרוב"). */
+export const examTypesName = (typeName: string, additions: AdditionAddSourceMap): string =>
+  [...new Set([...typeName.split(" / "), ...getAdditionAddTypeOptions(additions).map((type) => ADDITION_ADD_TYPE_LABELS[type])].filter(Boolean))].join(" / ");
+
 // A row's title with the glasses type it is for, e.g. "OptiTech Glasses Exam · רחוק".
 const withTypeName = (title: string, typeName: string) => (typeName ? `${title} · ${typeName}` : title);
 const plain = (value: unknown) => (value === undefined || value === null ? "" : String(value));
@@ -161,7 +165,7 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
     return exams?.map(({ exam, prescription, additions, typeName }) => ({
       key: `exam-${exam.id}`,
       date: exam.exam_date || "",
-      title: withTypeName(importedExamName(t, exam.test_name) || examTabLabel, typeName),
+      title: withTypeName(importedExamName(t, exam.test_name) || examTabLabel, kind === "glasses" ? examTypesName(typeName, additions) : typeName),
       summary: prescriptionSummary(prescription),
       source: prescriptionAsOrder(prescription, kind),
       additions: kind === "glasses" ? additions : undefined,
