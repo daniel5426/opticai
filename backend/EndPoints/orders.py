@@ -2,6 +2,7 @@ import re
 
 from security.scope import record_filter
 from services import legacy_order_compatibility as legacy_orders
+from services.order_numbers import order_number_column
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 from typing import List, Optional, Dict, Any
@@ -300,6 +301,7 @@ def get_orders_paginated(
         regular_rows = (
             select(
                 Order.id.label("id"),
+                order_number_column(Order).label("order_number"),
                 Order.client_id.label("client_id"),
                 Order.clinic_id.label("clinic_id"),
                 Order.order_date.label("order_date"),
@@ -326,6 +328,7 @@ def get_orders_paginated(
         contact_rows = (
             select(
                 ContactLensOrder.id.label("id"),
+                order_number_column(ContactLensOrder).label("order_number"),
                 ContactLensOrder.client_id.label("client_id"),
                 ContactLensOrder.clinic_id.label("clinic_id"),
                 ContactLensOrder.order_date.label("order_date"),
@@ -369,6 +372,7 @@ def get_orders_paginated(
     )
     orders_select = select(
         Order.id.label('id'),
+        order_number_column(Order).label('order_number'),
         Order.client_id.label('client_id'),
         Order.clinic_id.label('clinic_id'),
         Order.order_date.label('order_date'),
@@ -396,6 +400,7 @@ def get_orders_paginated(
     )
     cl_select = select(
         ContactLensOrder.id.label('id'),
+        order_number_column(ContactLensOrder).label('order_number'),
         ContactLensOrder.client_id.label('client_id'),
         ContactLensOrder.clinic_id.label('clinic_id'),
         ContactLensOrder.order_date.label('order_date'),
