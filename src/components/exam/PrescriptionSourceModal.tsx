@@ -9,6 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import type { Order } from "@/lib/db/schema-interface";
 import { formatIsoDate } from "@/lib/iso-date";
 import { contactOrderLenses } from "@/lib/old-contact-lenses-source";
+import { importedExamName, importedOrderName } from "@/lib/opticplus-cards";
 import {
   loadExamPrescriptions,
   loadOrders,
@@ -143,7 +144,7 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
       return orders?.map((order, index) => ({
         key: `order-${order.id ?? index}`,
         date: order.order_date || "",
-        title: withTypeName(order.type || t("prescriptionSourceOrder"), kind === "glasses" ? orderGlassesTypeName(order) : ""),
+        title: withTypeName(importedOrderName(t, order.type) || t("prescriptionSourceOrder"), kind === "glasses" ? orderGlassesTypeName(order) : ""),
         summary: prescriptionSummary(orderPrescription(order, kind)),
         source: order,
       })) ?? null;
@@ -151,7 +152,7 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
     return exams?.map(({ exam, prescription, additions, typeName }) => ({
       key: `exam-${exam.id}`,
       date: exam.exam_date || "",
-      title: withTypeName(exam.test_name || examTabLabel, typeName),
+      title: withTypeName(importedExamName(t, exam.test_name) || examTabLabel, typeName),
       summary: prescriptionSummary(prescription),
       source: prescriptionAsOrder(prescription, kind),
       additions: kind === "glasses" ? additions : undefined,
