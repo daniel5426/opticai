@@ -326,3 +326,25 @@ def test_exam_without_glasses_check_gets_no_box():
     row = {'PerId': '1', 'SphR': '-1.25', 'PBaseR': '0', 'PAddBaseR': '0', 'PAddBaseL': '0'}
     data = phase3.build_glasses_exam_data(records.normalize_glasses_exam_row(row), layout_instance_id=1)
     assert not any(key.endswith('glasses-check') for key in data)
+
+
+def test_previous_prescription_pieces_carry_their_row():
+    """Each previous-prescription row's leftover card names its PrevId, slot and old-refraction tab."""
+    seed = records.normalize_glasses_exam_row({'PerId': '1', 'PSphR': '-4.75'})
+    rows = [  # Two OptiTech previous rows: the first without a prescription, the second with one.
+        {'PerId': '1', 'PrevId': '40', 'Comments1': 'first', 'RetTypeId2': '0'},
+        {'PerId': '1', 'PrevId': '41', 'SphR1': '-1.00', 'Comments1': 'second', 'RetTypeId2': '0'},
+    ]
+    previous = [tab for row in rows for tab in records.normalize_previous_refraction_row(row)]
+    seed = replace(seed, extra_context={'previous_refractions': previous})
+    data = phase3.build_glasses_exam_data(seed, layout_instance_id=1)
+    tags = {key.rsplit('-', 1)[1]: block['source_provenance'] for key, block in data.items()
+            if key.startswith('optitech-prescription-optitech-prescription-previous-')}
+    assert tags == {
+        '1': {'PrevId': 40, 'slot': 1},
+        '2': {'PrevId': 40, 'slot': 2},
+        # The glasses-check box takes tab 1, so the second row's prescription is tab 2.
+        '3': {'PrevId': 41, 'slot': 1, 'old_refraction_tab': 'optitech-2'},
+        '4': {'PrevId': 41, 'slot': 2},
+    }
+    assert data['old-refraction-old-refraction-1-optitech-2']['r_sph'] == -1.0

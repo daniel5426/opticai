@@ -54,6 +54,22 @@ describe('OptiTech previous prescriptions', () => {
     expect(rows.map((row) => row.retinoscopy)).toEqual([{}, {}]);
   });
 
+  test('newer imports place every piece by its row tag', () => {
+    const tag = (PrevId: number, slot: number, old_refraction_tab?: string) => ({ source_provenance: { PrevId, slot, ...(old_refraction_tab ? { old_refraction_tab } : {}) } });
+    const data = {
+      'old-refraction-old-refraction-1-optitech-1': { r_sph: -4.75 },
+      'old-refraction-old-refraction-1-optitech-2': { r_sph: -1 },
+      [`${P}previous-1`]: { Comments1: 'first', ...tag(40, 1) }, [`${P}previous-2`]: tag(40, 2),
+      [`${P}previous-3`]: { Comments1: 'second', ...tag(41, 1, 'optitech-2') }, [`${P}previous-4`]: tag(41, 2),
+      [`${P}retinoscopy-1`]: { RefSphR2: '-1.00', source_provenance: { PrevId: '41', slot: 2 } },
+    };
+    // Two rows, one tab and one retinoscopy set: unsure without tags, exact with them.
+    expect(optitechPreviousPrescriptions(data)).toEqual([
+      { slots: [`${P}previous-1`, `${P}previous-2`], retinoscopy: {} },
+      { rx: 'old-refraction-old-refraction-1-optitech-2', slots: [`${P}previous-3`, `${P}previous-4`], retinoscopy: { 2: `${P}retinoscopy-1` } },
+    ]);
+  });
+
   test('the glasses view drops the cards the section shows', () => {
     const cards = applyOptitechGlassesCheckView([
       { id: 'old-refraction-1', type: 'old-refraction' },

@@ -38,6 +38,8 @@ const asBlock = (value: unknown): Block => (value && typeof value === "object" ?
 
 export function optitechPreviousPrescriptions(data: Record<string, unknown>): OptitechPreviousPrescription[] {
   const keys = Object.keys(data)
+  const tagged = taggedRows(data, keys)
+  if (tagged) return tagged
 
   // A slot-1 block opens a row; the slot-2 block after it belongs to the same row.
   const rows: OptitechPreviousPrescription[] = []
@@ -69,6 +71,31 @@ export function optitechPreviousPrescriptions(data: Record<string, unknown>): Op
   if (tabs.length - offset === rows.length) rows.forEach((row, index) => (row.rx = tabs[offset + index]))
 
   return rows
+}
+
+/**
+ * Newer imports name each slot block's row (PrevId) and old-refraction tab, so every piece is
+ * placed for sure. Older imports carry no tag; the caller then infers the rows.
+ */
+function taggedRows(data: Record<string, unknown>, keys: string[]): OptitechPreviousPrescription[] | null {
+  const slots = byNumber(PREVIOUS, keys).map((key) => ({ key, tag: asBlock(asBlock(data[key]).source_provenance) }))
+  if (!slots.length || slots.some(({ tag }) => !filled(tag.PrevId))) return null
+  const rows = new Map<string, OptitechPreviousPrescription>()
+  for (const { key, tag } of slots) {
+    const prevId = String(tag.PrevId)
+    const row = rows.get(prevId) ?? { slots: [], retinoscopy: {} }
+    rows.set(prevId, row)
+    row.slots.push(key)
+    const tab = `old-refraction-old-refraction-1-${tag.old_refraction_tab}`
+    if (filled(tag.old_refraction_tab) && tab in data) row.rx = tab
+  }
+  for (const key of byNumber(RETINOSCOPY, keys)) {
+    const provenance = asBlock(asBlock(data[key]).source_provenance)
+    const row = rows.get(String(provenance.PrevId ?? ""))
+    const slot = Number(provenance.slot)
+    if (row && (slot === 1 || slot === 2) && !row.retinoscopy[slot]) row.retinoscopy[slot] = key
+  }
+  return [...rows.values()]
 }
 
 /** Whether the glasses-check box's refraction is the first old-refraction tab. */

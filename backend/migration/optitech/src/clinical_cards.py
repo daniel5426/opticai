@@ -154,7 +154,16 @@ def add_supplemental_cards(data: dict, seed, instance_id: int, *, contact=False)
         block.update({f"unresolved_{k}": str(v) for k, v in unresolved.items()})
     # Previous-row fields not represented by the standard refraction tabs stay
     # associated with their original row/slot, including comments and PD.
+    from .phase3 import _meaningful_refraction  # phase3 imports this module
+
+    # The old-refraction tabs list the glasses-check box first (when it has a refraction), then each
+    # previous row that has one; record which tab is whose so the exam card can rejoin the row.
+    tab_number = 1 if _meaningful_refraction(getattr(seed, "final_prescription", None) or {}) else 0
     for i, previous in enumerate(seed.extra_context.get("previous_refractions", []), 1):
+        provenance = {"PrevId": previous.get("legacy_prev_id"), "slot": previous.get("legacy_slot")}
+        if _meaningful_refraction(previous):
+            tab_number += 1
+            provenance["old_refraction_tab"] = f"optitech-{tab_number}"
         fields = {}
         previous_targets = {"Sph": "sph", "Cyl": "cyl", "Ax": "ax", "Pris": "pris", "Base": "base", "VA": "va", "Add": "ad"}
         for key, value in previous.get("source_fields", {}).items():
@@ -162,7 +171,15 @@ def add_supplemental_cards(data: dict, seed, instance_id: int, *, contact=False)
             target = ((match[2].lower() + "_") if match[2] else "comb_") + previous_targets[match[1]] if match else None
             if target is None or not present(previous.get(target)):
                 fields[key] = value
-        data.update(card("optitech-prescription", fields, instance_id, suffix=f"previous-{i}"))
+        # Kept even without leftover fields: it carries the row's place for the exam card.
+        added = card("optitech-prescription", fields, instance_id, suffix=f"previous-{i}") or {
+            f"optitech-prescription-optitech-prescription-previous-{i}": {
+                "layout_instance_id": instance_id, "card_instance_id": f"optitech-prescription-previous-{i}",
+            },
+        }
+        for block in added.values():
+            block["source_provenance"] = provenance
+        data.update(added)
     for i, previous_row in enumerate(seed.extra_context.get("previous_raw_rows", []), 1):
         fields = {k: v for k, v in previous_row.items() if k not in IDENTITY and not re.search(r"\d+$", k) and not k.startswith("Ref")}
         data.update(card("optitech-prescription", fields, instance_id, suffix=f"previous-row-{i}"))
