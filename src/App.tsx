@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import "./localization/i18n";
 import { updateAppLanguage } from "./helpers/language_helpers";
 import { router } from "@/routes/router";
+import { keepModifiedLinkClicksInApp } from "@/lib/in-app-link-clicks";
 import { RouterProvider } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { authService } from "@/lib/auth/AuthService";
@@ -76,6 +77,11 @@ const Loading = ({ label }: { label: string }) => (
 
 export default function App() {
   const { i18n, t } = useTranslation();
+
+  useEffect(() => {
+    if (!window.electronAPI?.platform) return;
+    return keepModifiedLinkClicksInApp();
+  }, []);
 
   useEffect(() => {
     updateAppLanguage(i18n);

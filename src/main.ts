@@ -381,6 +381,16 @@ function createWindow() {
     },
   });
   registerListeners(mainWindow);
+  // Shift/Ctrl/middle-click on an in-app link (or a modifier key stuck in a
+  // remote-desktop session) asks Chromium for a new window. In the packaged app
+  // that loads file:///<route>, an empty "Prysm" window. Never open app windows:
+  // send real web links to the user's browser and drop everything else.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isExternalWebUrl(url)) {
+      void shell.openExternal(url).catch(() => console.warn('Unable to open an external link'));
+    }
+    return { action: 'deny' };
+  });
   installFieldContextMenu(mainWindow);
   addUserLogoutOnWindowClose(mainWindow);
 
@@ -407,6 +417,18 @@ function createWindow() {
 
   
   return mainWindow;
+}
+
+/** An http(s) link outside the app itself (the dev renderer counts as the app). */
+function isExternalWebUrl(rawUrl: string) {
+  try {
+    const url = new URL(rawUrl);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+    if (!inDevelopment) return true;
+    return url.origin !== new URL(process.env.PRYSM_RENDERER_URL || 'http://localhost:5126').origin;
+  } catch {
+    return false;
+  }
 }
 
 function sanitizePdfFileName(fileName: string) {
