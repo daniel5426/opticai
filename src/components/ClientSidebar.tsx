@@ -15,6 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from 'react-i18next'
 import { useClientDominantEye } from '@/hooks/client/useClientDominantEye'
 import { getActiveLocale, getDirection, normalizeLocale } from '@/localization/locale'
+import { getClientGenderLabel } from '@/lib/client-details-editor'
 import { clientFullName } from "@/lib/client-name";
 
 const CLIENT_SIDEBAR_WIDTH_KEY = 'client-sidebar-width'
@@ -566,7 +567,7 @@ export function ClientSidebar() {
                   ) : (
                     <p className="break-words text-sm [overflow-wrap:anywhere]">
                       <span className="text-muted-foreground">מגדר: </span>
-                      {currentClient?.gender || 'לא צוין'}
+                      {getClientGenderLabel(currentClient?.gender, locale) || 'לא צוין'}
                     </p>
                   )}
                 </div>

@@ -26,6 +26,7 @@ import { useAppLocale } from "@/localization/use-app-locale";
 import { useTranslation } from "react-i18next";
 import { formatIsoDate } from "@/lib/iso-date";
 import { clientFullName } from "@/lib/client-name";
+import { getClientGenderLabel } from "@/lib/client-details-editor";
 
 interface SiteHeaderProps {
   title: string;
@@ -138,7 +139,7 @@ function calculateAge(dateOfBirth: string | undefined): number | null {
 }
 
 function ClientTooltip({ client }: { client: Client }) {
-  const { direction } = useAppLocale();
+  const { direction, locale } = useAppLocale();
   const { t } = useTranslation();
   const age = calculateAge(client.date_of_birth);
 
@@ -146,7 +147,7 @@ function ClientTooltip({ client }: { client: Client }) {
     <div className="space-y-3 p-1" dir={direction}>
       <div className="flex items-center gap-2 text-sm">
         <User className="text-muted-foreground h-4 w-4" />
-        <span className="font-medium">{client.gender || "לא צוין"}</span>
+        <span className="font-medium">{getClientGenderLabel(client.gender, locale) || "לא צוין"}</span>
       </div>
 
       {age && (
