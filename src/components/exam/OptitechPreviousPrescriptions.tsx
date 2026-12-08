@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { formatOptitechNumber, isBareAcuityToken } from "@/lib/optitech-glasses-check";
 import { optitechPreviousPrescriptions, type OptitechPreviousPrescription } from "@/lib/optitech-previous-prescriptions";
 import { cn } from "@/utils/tailwind";
+import { FastTextarea } from "./shared/OptimizedInputs";
 
 type Block = Record<string, unknown>;
 type Kind = "number" | "acuity" | "base" | "text";
@@ -38,16 +39,21 @@ const RETINOSCOPY_MEASURES = [["Sph", "Sph."], ["Cyl", "Cyl."], ["Ax", "Ax."]] a
 
 interface Props {
   data: Record<string, unknown>;
+  isEditing?: boolean;
+  /** Writes a field of one of the exam's data blocks, by its key. */
+  onBlockChange?: (key: string, field: string, value: string) => void;
 }
 
 /** OptiTech's previous-prescriptions window, one row at a time as OptiTech pages through them. */
-export function OptitechPreviousPrescriptions({ data }: Props) {
+export function OptitechPreviousPrescriptions({ data, isEditing = false, onBlockChange }: Props) {
   const { t, i18n } = useTranslation();
   const rows = React.useMemo(() => optitechPreviousPrescriptions(data), [data]);
   const [index, setIndex] = React.useState(0);
   if (!rows.length) return null;
   const current = Math.min(index, rows.length - 1);
   const row = rowData(data, rows[current]);
+  // The comment's block: the slot that holds it, else the row's first.
+  const commentKey = rows[current].slots.find((key) => text((data[key] as Block | undefined)?.Comments1) !== "") ?? rows[current].slots[0];
   const [Back, Forward] = i18n.dir() === "rtl" ? [ChevronRight, ChevronLeft] : [ChevronLeft, ChevronRight];
 
   const cell = (kind: Kind, value: string, decimals?: number, signed = false, sphere = false) => {
@@ -145,7 +151,8 @@ export function OptitechPreviousPrescriptions({ data }: Props) {
         {retinoscopyBox(2)}
       </div>
 
-      <fieldset className="border-border space-y-2 rounded-md border px-3 pt-0.5 pb-3">
+      <div className="flex flex-wrap gap-3">
+      <fieldset className="border-border min-w-0 flex-[3_1_36rem] space-y-2 rounded-md border px-3 pt-0.5 pb-3">
         <legend className="text-primary px-1 text-xs font-semibold">{t("optitech.previousPrescriptions.prescription")}</legend>
         <div dir="ltr" className="border-border overflow-hidden rounded-md border">
           <table className="w-full table-fixed border-collapse text-xs">
@@ -197,8 +204,18 @@ export function OptitechPreviousPrescriptions({ data }: Props) {
         </div>
       </fieldset>
 
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2">
-        {detail(t("optitech.previousPrescriptions.note"), row.slot("Comments1"), true)}
+      <fieldset className="border-border flex min-w-0 flex-[1_1_14rem] flex-col rounded-md border px-3 pt-0.5 pb-3">
+        <legend className="text-primary px-1 text-xs font-semibold">{t("optitech.previousPrescriptions.comments")}</legend>
+        <FastTextarea
+          value={row.slot("Comments1")}
+          onChange={(next) => onBlockChange?.(commentKey, "Comments1", next)}
+          disabled={!isEditing || !onBlockChange}
+          label={t("optitech.previousPrescriptions.comments")}
+          aria-label={t("optitech.previousPrescriptions.comments")}
+          dir={i18n.dir()}
+          className={cn("min-h-16 flex-1 resize-none text-start text-xs disabled:cursor-default disabled:opacity-100", isEditing ? "bg-white dark:bg-background" : "bg-accent/50")}
+        />
+      </fieldset>
       </div>
     </fieldset>
   );

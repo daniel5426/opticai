@@ -52,3 +52,34 @@ export function optitechPreviousPrescriptions(data: Record<string, unknown>): Op
   }
   return [...rows.values()]
 }
+
+/** A previous-prescription slot block whose row is tagged, so the glasses card's section shows all of it. */
+export function isOptitechPreviousSlot(block: unknown) {
+  const data = asBlock(block)
+  return /^optitech-prescription-previous-\d+$/.test(String(data.card_instance_id ?? "")) && filled(asBlock(data.source_provenance).PrevId)
+}
+
+const OLD_REFRACTION_TAB = /^old-refraction-old-refraction-1-optitech-(\d+)$/
+const GLASSES_TEST = "optitech-prescription-optitech-prescription-glasses-check"
+// The glasses-check box's values that made the importer give it the first old-refraction tab.
+const GLASSES_TEST_REFRACTION = /^P(Sph|Cyl|Ax|Pris|VA|Read|J)[RL]?$|^PBase[RL]$/
+
+/** Whether the glasses-check box's refraction is the first old-refraction tab. */
+function glassesTestTab(data: Record<string, unknown>) {
+  return Object.entries(asBlock(data[GLASSES_TEST])).some(
+    ([field, value]) => GLASSES_TEST_REFRACTION.test(field) && filled(value) && !(field.startsWith("PBase") && String(value).trim() === "0"),
+  )
+}
+
+/**
+ * True when every OptiTech old-refraction tab is shown elsewhere on the glasses card: the first by
+ * the glasses-check box, the rest by their tagged previous-prescription rows. Old Refraction can then
+ * step aside. Untagged imports never qualify while they have previous rows.
+ */
+export function optitechOldRefractionCovered(data: Record<string, unknown>, rows = optitechPreviousPrescriptions(data)) {
+  const tabs = byNumber(OLD_REFRACTION_TAB, Object.keys(data))
+  if (!tabs.length) return false
+  const shown = new Set(rows.map((row) => row.rx).filter(Boolean))
+  if (glassesTestTab(data) && !shown.has(tabs[0])) shown.add(tabs[0])
+  return tabs.every((tab) => shown.has(tab))
+}

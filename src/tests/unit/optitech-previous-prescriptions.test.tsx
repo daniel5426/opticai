@@ -77,10 +77,40 @@ describe('OptiTech previous prescriptions', () => {
       { id: 'optitech-prescription-previous-1', type: 'optitech-prescription' },
       { id: 'optitech-prescription-retinoscopy-1', type: 'optitech-prescription' },
     ], oneRow);
-    expect(cards.map((card) => card.id)).toEqual([
-      'optitech-glasses-check-1', 'old-refraction-1',
-      'optitech-prescription-previous-1', 'optitech-prescription-retinoscopy-1',
-    ]);
+    // The tagged row shows whole in the card's section, its comment editable there.
+    // Old Refraction's only tab is the row's prescription, which the section shows too.
+    expect(cards.map((card) => card.id)).toEqual(['optitech-glasses-check-1', 'optitech-prescription-retinoscopy-1']);
+  });
+
+  test('old refraction stays while one of its tabs shows nowhere else', () => {
+    const view = (data: Record<string, unknown>) => applyOptitechGlassesCheckView([{ id: 'old-refraction-1', type: 'old-refraction' }], data).map((card) => card.id);
+    const tab2 = { 'old-refraction-old-refraction-1-optitech-2': { r_sph: -3 } };
+    // The glasses-check box shows the first tab, the tagged row the second.
+    const withBox = {
+      ...oneRow, ...tab2, [`${P}glasses-check`]: { PSphR: '-4.75' },
+      [`${P}previous-1`]: { ...oneRow[`${P}previous-1`], ...tag(37, 1, 'optitech-2') },
+    };
+    expect(view(withBox)).toEqual(['optitech-glasses-check-1']);
+    // A second tab no row or box shows.
+    expect(view({ ...oneRow, ...tab2 })).toEqual(['optitech-glasses-check-1', 'old-refraction-1']);
+    // An untagged import: which tab is whose is unknown.
+    const untagged = { ...oneRow, [`${P}previous-1`]: { Comments1: 'x' }, [`${P}previous-2`]: { RetTypeId2: '0' } };
+    expect(view(untagged)).toEqual(['optitech-glasses-check-1', 'old-refraction-1']);
+  });
+
+  test.each(['he', 'en', 'fr'] as const)('the row\'s comment sits beside its prescription, editable (%s)', async (language) => {
+    await i18n.changeLanguage(language);
+    const writes: string[][] = [];
+    const { rerender } = render(<OptitechPreviousPrescriptions data={oneRow} />);
+    const comment = screen.getByLabelText(translations[language].previousPrescriptions.comments) as HTMLTextAreaElement;
+    expect(comment.value).toBe('עשתה 2 זוגות');
+    expect(comment.disabled).toBe(true);
+    expect(comment.getAttribute('dir')).toBe(language === 'he' ? 'rtl' : 'ltr');
+    rerender(<OptitechPreviousPrescriptions data={oneRow} isEditing onBlockChange={(...args) => writes.push(args)} />);
+    const editable = screen.getByLabelText(translations[language].previousPrescriptions.comments);
+    fireEvent.change(editable, { target: { value: 'חדש' } });
+    fireEvent.blur(editable);
+    expect(writes.at(-1)).toEqual([`${P}previous-1`, 'Comments1', 'חדש']);
   });
 
   test.each(['he', 'en', 'fr'] as const)('shows the row as OptiTech\'s window (%s)', async (language) => {
@@ -102,19 +132,18 @@ describe('OptiTech previous prescriptions', () => {
     expect(screen.getByLabelText('Sph R 2').textContent).toBe('+0.25');
     expect(screen.getByText('רטינו רגיל')).toBeTruthy();
     expect(screen.getByText('שני')).toBeTruthy();
-    expect(screen.getByText('עשתה 2 זוגות')).toBeTruthy();
   });
 
   test('pages through several rows', async () => {
     await i18n.changeLanguage('en');
     const data = {
-      [`${P}previous-1`]: { Comments1: 'first', ...tag(40, 1) }, [`${P}previous-2`]: tag(40, 2),
-      [`${P}previous-3`]: { Comments1: 'second', ...tag(41, 1) }, [`${P}previous-4`]: tag(41, 2),
+      [`${P}previous-1`]: { PHR1: '9', ...tag(40, 1) }, [`${P}previous-2`]: tag(40, 2),
+      [`${P}previous-3`]: { PHR1: '12', ...tag(41, 1) }, [`${P}previous-4`]: tag(41, 2),
     };
     render(<OptitechPreviousPrescriptions data={data} />);
-    expect(screen.getByText('first')).toBeTruthy();
+    expect(screen.getByLabelText('PH R').textContent).toBe('6/9');
     fireEvent.click(screen.getByLabelText('Next prescription'));
-    expect(screen.getByText('second')).toBeTruthy();
+    expect(screen.getByLabelText('PH R').textContent).toBe('6/12');
     expect(screen.getByText('Prescription 2 of 2')).toBeTruthy();
   });
 });
