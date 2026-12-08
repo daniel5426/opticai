@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Card, CardContent } from '@/components/ui/card';
 import { FastInput } from './shared/OptimizedInputs';
 import { OptitechCardData, OptitechCardType, optitechFieldNames, formatOptitechValue } from '@/lib/optitech-cards';
+import { isOptitechPreviousSlot, optitechPreviousCommentFields } from '@/lib/optitech-previous-prescriptions';
 import { OPTITECH_GLASSES_TEST_FIELDS, OPTITECH_GLASSES_TEST_SECTION, OptitechGlassesTestBox } from './OptitechGlassesTestBox';
 
 interface Props {
@@ -120,11 +121,15 @@ export function OptitechMigrationCard({ type, data, onChange, isEditing, readBin
   // Each box's record: this one, or set 2's own record when it has one.
   const boxes: Array<[1 | 2, FieldAccess, 1 | 2]> = [[1, own, slot], [2, paired ?? own, paired ? 2 : slot]];
   const gridFields = retinoscopy ? new Set(boxes.filter(([, access]) => access === own).flatMap(([box, , recordSlot]) => retinoscopyGridFields(box, recordSlot))) : null;
-  const fields = optitechFieldNames(data).filter(field => !gridFields?.has(field) && (!glassesTest || !OPTITECH_GLASSES_TEST_FIELDS.has(field)));
+  // A previous prescription shown in the glasses card's section keeps only its comments here.
+  const previousComments = isOptitechPreviousSlot(data);
+  const fields = previousComments
+    ? optitechPreviousCommentFields(data)
+    : optitechFieldNames(data).filter(field => !gridFields?.has(field) && (!glassesTest || !OPTITECH_GLASSES_TEST_FIELDS.has(field)));
   return (
     <Card className="examcard w-fit min-w-72 max-w-full py-3" dir={i18n.dir()}>
       <CardContent className="px-4">
-        <h3 className="mb-1 text-center font-medium text-muted-foreground">{t(glassesTest ? "optitech.glassesTest.title" : `optitech.cards.${type}`)}</h3>
+        <h3 className="mb-1 text-center font-medium text-muted-foreground">{t(glassesTest ? "optitech.glassesTest.title" : previousComments ? "optitech.previousPrescriptions.comments" : `optitech.cards.${type}`)}</h3>
         {glassesTest
           ? <div className={fields.length ? "mb-3" : ""}><OptitechGlassesTestBox data={data} onChange={onChange} isEditing={isEditing} /></div>
           : retinoscopy

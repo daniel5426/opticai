@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import i18n from '@/localization/i18n';
 import translations from '@/localization/optitech.json';
 import { OptitechPreviousPrescriptions } from '@/components/exam/OptitechPreviousPrescriptions';
+import { OptitechMigrationCard } from '@/components/exam/OptitechMigrationCard';
 import { optitechPreviousPrescriptions } from '@/lib/optitech-previous-prescriptions';
 import { applyOptitechGlassesCheckView } from '@/lib/optitech-glasses-check';
 
@@ -83,6 +84,23 @@ describe('OptiTech previous prescriptions', () => {
     ]);
   });
 
+  test('a shown previous prescription keeps a card only for its comments', () => {
+    const data = { ...oneRow, [`${P}previous-3`]: { card_instance_id: 'optitech-prescription-previous-3', PHR1: '9', ...tag(38, 1) } };
+    const cards = applyOptitechGlassesCheckView([
+      { id: 'optitech-prescription-previous-1', type: 'optitech-prescription' },
+      { id: 'optitech-prescription-previous-3', type: 'optitech-prescription' },
+    ], data);
+    expect(cards.map((card) => card.id)).toEqual(['optitech-glasses-check-1', 'optitech-prescription-previous-1']);
+  });
+
+  test.each(['he', 'en', 'fr'] as const)('the comments card shows only the comment under its title (%s)', async (language) => {
+    await i18n.changeLanguage(language);
+    const block = oneRow[`${P}previous-1`];
+    render(<OptitechMigrationCard type="optitech-prescription" data={block} onChange={() => {}} isEditing={false} readBinding={() => undefined} writeBinding={() => {}} />);
+    expect(screen.getByText(translations[language].previousPrescriptions.comments)).toBeTruthy();
+    expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value)).toEqual(['עשתה 2 זוגות']);
+  });
+
   test.each(['he', 'en', 'fr'] as const)('shows the row as OptiTech\'s window (%s)', async (language) => {
     await i18n.changeLanguage(language);
     render(<OptitechPreviousPrescriptions data={oneRow} />);
@@ -102,19 +120,20 @@ describe('OptiTech previous prescriptions', () => {
     expect(screen.getByLabelText('Sph R 2').textContent).toBe('+0.25');
     expect(screen.getByText('רטינו רגיל')).toBeTruthy();
     expect(screen.getByText('שני')).toBeTruthy();
-    expect(screen.getByText('עשתה 2 זוגות')).toBeTruthy();
+    // The row's comment has its own card.
+    expect(screen.queryByText('עשתה 2 זוגות')).toBeNull();
   });
 
   test('pages through several rows', async () => {
     await i18n.changeLanguage('en');
     const data = {
-      [`${P}previous-1`]: { Comments1: 'first', ...tag(40, 1) }, [`${P}previous-2`]: tag(40, 2),
-      [`${P}previous-3`]: { Comments1: 'second', ...tag(41, 1) }, [`${P}previous-4`]: tag(41, 2),
+      [`${P}previous-1`]: { PHR1: '9', ...tag(40, 1) }, [`${P}previous-2`]: tag(40, 2),
+      [`${P}previous-3`]: { PHR1: '12', ...tag(41, 1) }, [`${P}previous-4`]: tag(41, 2),
     };
     render(<OptitechPreviousPrescriptions data={data} />);
-    expect(screen.getByText('first')).toBeTruthy();
+    expect(screen.getByLabelText('PH R').textContent).toBe('6/9');
     fireEvent.click(screen.getByLabelText('Next prescription'));
-    expect(screen.getByText('second')).toBeTruthy();
+    expect(screen.getByLabelText('PH R').textContent).toBe('6/12');
     expect(screen.getByText('Prescription 2 of 2')).toBeTruthy();
   });
 });

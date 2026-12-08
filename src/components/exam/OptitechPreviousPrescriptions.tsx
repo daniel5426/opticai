@@ -197,9 +197,6 @@ export function OptitechPreviousPrescriptions({ data }: Props) {
         </div>
       </fieldset>
 
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2">
-        {detail(t("optitech.previousPrescriptions.note"), row.slot("Comments1"), true)}
-      </div>
     </fieldset>
   );
 }
