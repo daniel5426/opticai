@@ -78,7 +78,24 @@ describe('OptiTech previous prescriptions', () => {
       { id: 'optitech-prescription-retinoscopy-1', type: 'optitech-prescription' },
     ], oneRow);
     // The tagged row shows whole in the card's section, its comment editable there.
-    expect(cards.map((card) => card.id)).toEqual(['optitech-glasses-check-1', 'old-refraction-1', 'optitech-prescription-retinoscopy-1']);
+    // Old Refraction's only tab is the row's prescription, which the section shows too.
+    expect(cards.map((card) => card.id)).toEqual(['optitech-glasses-check-1', 'optitech-prescription-retinoscopy-1']);
+  });
+
+  test('old refraction stays while one of its tabs shows nowhere else', () => {
+    const view = (data: Record<string, unknown>) => applyOptitechGlassesCheckView([{ id: 'old-refraction-1', type: 'old-refraction' }], data).map((card) => card.id);
+    const tab2 = { 'old-refraction-old-refraction-1-optitech-2': { r_sph: -3 } };
+    // The glasses-check box shows the first tab, the tagged row the second.
+    const withBox = {
+      ...oneRow, ...tab2, [`${P}glasses-check`]: { PSphR: '-4.75' },
+      [`${P}previous-1`]: { ...oneRow[`${P}previous-1`], ...tag(37, 1, 'optitech-2') },
+    };
+    expect(view(withBox)).toEqual(['optitech-glasses-check-1']);
+    // A second tab no row or box shows.
+    expect(view({ ...oneRow, ...tab2 })).toEqual(['optitech-glasses-check-1', 'old-refraction-1']);
+    // An untagged import: which tab is whose is unknown.
+    const untagged = { ...oneRow, [`${P}previous-1`]: { Comments1: 'x' }, [`${P}previous-2`]: { RetTypeId2: '0' } };
+    expect(view(untagged)).toEqual(['optitech-glasses-check-1', 'old-refraction-1']);
   });
 
   test.each(['he', 'en', 'fr'] as const)('the row\'s comment sits beside its prescription, editable (%s)', async (language) => {
