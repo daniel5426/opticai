@@ -193,6 +193,12 @@ Normal entry to the main agent page starts a new conversation. Expanding a visib
 
 Migration note: Not needed; existing server conversations and local storage are preserved. This changes frontend selection defaults without a schema or API change.
 
+## Release v1.0.111
+
+Ships PR #138 (order header tab stays on orders when leaving is cancelled) and PR #139 (OptiTech glasses type, dominant eye, prescription pulls, and order numbers). Apply additive Alembic `0079_order_number_indexes` before the new API: it builds two partial expression indexes with `CREATE INDEX CONCURRENTLY`, so reads and writes are not blocked. New orders in clinics with numbered (imported) orders take the clinic's next number under a per-clinic advisory lock; without 0079 that lookup scans the clinic's orders. Production's pre-deploy Alembic command applies it before the API starts.
+
+Migration note: `0079_order_number_indexes` is required and additive. Existing order data is unchanged; OptiTech glasses type and dominant eye are filled at read time only.
+
 ## Release v1.0.100
 
 Order creation can start empty or import only the latest order/exam prescription. Imported item sections use the order sheet layout, and prescription source hints are localized. Both Windows x64 and Mac Apple Silicon build concurrently and publish independently; tag as soon as exact-SHA promotion succeeds instead of waiting for both installers. Candidate jobs cache the reviewed npm dependency inputs, and Mac candidates pass the previously verified packaged launch/native SQLite check before upload.
