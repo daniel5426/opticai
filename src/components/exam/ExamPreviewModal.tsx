@@ -4,6 +4,7 @@ import { arrangeOpticPlusExam } from "@/lib/opticplus-exam-layout";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { CustomModal } from "@/components/ui/custom-modal";
 import { getExamPageData } from "@/lib/db/exams-db";
+import { normalizeDominantEye, useClientDominantEye } from "@/hooks/client/useClientDominantEye";
 import { withOptitechNotesUnlabeled } from "@/lib/optitech-exam-notes";
 import {
   ExamCardRenderer,
@@ -310,6 +311,10 @@ export function ExamPreviewModal({
     [layoutTabs, activeInstanceId, onNext, onPrev, hasNext, hasPrev],
   );
 
+  // An exam that recorded no dominant eye shows the client's, as the client sidebar does.
+  const { data: clientDominantEye } = useClientDominantEye(examData?.client_id);
+  const dominantEye = normalizeDominantEye(examData?.dominant_eye) ?? clientDominantEye;
+
   return (
     <CustomModal
       isOpen={isOpen}
@@ -317,7 +322,7 @@ export function ExamPreviewModal({
       title={importedExamName(t, examData?.test_name) || t("examDetails")}
       subtitle={
         examData
-          ? `${examData.exam_date ? new Date(examData.exam_date).toLocaleDateString(i18n.language) : ""}${examData.dominant_eye ? ` · ${t("dominantEye")}: ${t(["R", "right", "ימין"].includes(examData.dominant_eye) ? "right" : "left")}` : ""}`
+          ? `${examData.exam_date ? new Date(examData.exam_date).toLocaleDateString(i18n.language) : ""}${dominantEye ? ` · ${t("dominantEye")}: ${t(dominantEye === "R" ? "right" : "left")}` : ""}`
           : undefined
       }
       width="!w-[95vw] max-w-[95vw]"

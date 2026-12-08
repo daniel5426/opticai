@@ -78,7 +78,8 @@ import { applyOptitechGlassesCheckView } from "@/lib/optitech-glasses-check";
 import { applyOptitechContactCheckView } from "@/lib/optitech-contact-check";
 import { applyOptitechVisionCheckView } from "@/lib/optitech-vision-check";
 import { IMPORTED_COPY_FLAG, seedLayoutFromImportedData } from "@/lib/imported-exam-seed";
-import { optitechInheritedDominantEye } from "@/lib/optitech-dominant-eye";
+import { inheritedDominantEye } from "@/lib/inherited-dominant-eye";
+import { normalizeDominantEye } from "@/hooks/client/useClientDominantEye";
 import { withOptitechNotesUnlabeled } from "@/lib/optitech-exam-notes";
 import { useCoverTestTabs } from "@/hooks/exam/useCoverTestTabs";
 import { useOldRefractionTabs } from "@/hooks/exam/useOldRefractionTabs";
@@ -314,8 +315,8 @@ export default function ExamDetailPage({
         }
       : {},
   );
-  // An imported OptiTech exam that recorded no dominant eye shows the client's (see optitechInheritedDominantEye).
-  const needsInheritedDominantEye = !isNewMode && Boolean(optitechExamKind(formDraft)) && formDraft.dominant_eye == null;
+  // An exam that recorded no dominant eye shows the client's (see inheritedDominantEye).
+  const needsInheritedDominantEye = !isNewMode && Boolean(formDraft.id) && !normalizeDominantEye(formDraft.dominant_eye);
   const { data: clientExamsForDominantEye } = useQuery({
     queryKey: ["exam-dominant-eye-history", clientId, currentClinic?.id],
     queryFn: () => getExamsByClientId(Number(clientId)),
@@ -329,7 +330,7 @@ export default function ExamDetailPage({
         : formDraft;
     }
     const inherited = needsInheritedDominantEye
-      ? optitechInheritedDominantEye(formDraft, clientExamsForDominantEye)
+      ? inheritedDominantEye(formDraft, clientExamsForDominantEye)
       : undefined;
     return inherited ? { ...formDraft, dominant_eye: inherited } : formDraft;
   }, [isNewMode, formDraft, defaultDominantEye, needsInheritedDominantEye, clientExamsForDominantEye]);
