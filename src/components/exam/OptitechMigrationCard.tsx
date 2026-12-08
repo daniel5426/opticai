@@ -21,7 +21,7 @@ export function OptitechMigrationCard({ type, data, onChange, isEditing, readBin
   return (
     <Card className="examcard w-full py-3" dir={i18n.dir()}>
       <CardContent className="px-4">
-        <h3 className="mb-1 text-center font-medium text-muted-foreground">{t(`optitech.cards.${type}`)}</h3>
+        <h3 className="mb-1 text-center font-medium text-muted-foreground">{t(glassesTest ? "optitech.glassesTest.title" : `optitech.cards.${type}`)}</h3>
         {glassesTest
           ? <div className={fields.length ? "mb-3" : ""}><OptitechGlassesTestBox data={data} onChange={onChange} isEditing={isEditing} /></div>
           : typeof data.source_section === 'string' && <p className="mb-3 text-center text-xs text-muted-foreground">{t(`optitech.sections.${data.source_section}`)}</p>}

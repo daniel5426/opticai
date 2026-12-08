@@ -75,6 +75,7 @@ export function OptitechGlassesTestBox({ data, onChange, isEditing }: Props) {
           disabled={!isEditing}
           options={[...BASE_VALUES_SIMPLE]}
           allowImportedValue
+          placeholder={t("optitech.glassesTest.noBase")}
           size="xs"
           aria-label={label}
           triggerClassName="h-8 w-full rounded-none border-0 bg-transparent text-xs shadow-none"
@@ -86,6 +87,8 @@ export function OptitechGlassesTestBox({ data, onChange, isEditing }: Props) {
         type="text"
         dir="ltr"
         aria-label={label}
+        // OptiTech shows "6/" in an empty acuity cell.
+        placeholder={column.kind === "acuity" ? "6/" : undefined}
         value={display(column, value)}
         onChange={(next) => onChange(field, stored(column, value, next))}
         disabled={!isEditing}
@@ -147,10 +150,9 @@ export function OptitechGlassesTestBox({ data, onChange, isEditing }: Props) {
   };
 
   return (
-    <fieldset className="border-border mx-auto w-fit max-w-full space-y-2 overflow-x-auto rounded-md border px-3 pt-0.5 pb-3">
-      <legend className="text-primary px-1 text-xs font-semibold">{t("optitech.glassesTest.title")}</legend>
+    <div className="mx-auto w-fit max-w-full space-y-2 overflow-x-auto">
       {table(RX_COLUMNS, "w-[33rem]")}
       {table(NEAR_COLUMNS, "w-[38rem]")}
-    </fieldset>
+    </div>
   );
 }

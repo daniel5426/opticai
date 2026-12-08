@@ -33,7 +33,12 @@ describe('OptiTech glasses-check box', () => {
   test.each(['he', 'en', 'fr'] as const)('shows both grids with the imported values (%s)', async (language) => {
     await i18n.changeLanguage(language);
     renderCard();
-    expect(screen.getByText(translations[language].glassesTest.title)).toBeTruthy();
+    // The card is named after the box, as on the OptiTech screen.
+    expect(screen.getByRole('heading', { name: translations[language].glassesTest.title })).toBeTruthy();
+    expect(screen.queryByText(translations[language].cards['optitech-prescription'])).toBeNull();
+    // Empty cells read as OptiTech's: "6/" for an acuity, "[none]" for a base.
+    expect((screen.getByLabelText('PH L') as HTMLInputElement).placeholder).toBe('6/');
+    expect(screen.getAllByText(translations[language].glassesTest.noBase).length).toBeGreaterThan(0);
     for (const header of ['FV', 'Sph.', 'Cyl.', 'Ax.', 'VA', 'PH', 'Read', 'Int.', 'Bif.', 'Mul.', 'High', 'J', 'Pd-D', 'Pd-N']) {
       expect(screen.getByRole('columnheader', { name: header })).toBeTruthy();
     }
