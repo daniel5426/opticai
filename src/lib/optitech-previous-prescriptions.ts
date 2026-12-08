@@ -65,13 +65,29 @@ export function optitechPreviousPrescriptions(data: Record<string, unknown>): Op
   // The tabs list the glasses-check box first (when it had a refraction), then each row that had a
   // prescription. Only when every row has one is it certain which tab is whose.
   const tabs = byNumber(OLD_REFRACTION_TAB, keys)
-  const glassesTest = Object.entries(asBlock(data[GLASSES_TEST])).some(
-    ([field, value]) => GLASSES_TEST_REFRACTION.test(field) && filled(value) && !(field.startsWith("PBase") && String(value).trim() === "0"),
-  )
-  const offset = glassesTest ? 1 : 0
+  const offset = glassesTestTab(data) ? 1 : 0
   if (tabs.length - offset === rows.length) rows.forEach((row, index) => (row.rx = tabs[offset + index]))
 
   return rows
+}
+
+/** Whether the glasses-check box's refraction is the first old-refraction tab. */
+function glassesTestTab(data: Record<string, unknown>) {
+  return Object.entries(asBlock(data[GLASSES_TEST])).some(
+    ([field, value]) => GLASSES_TEST_REFRACTION.test(field) && filled(value) && !(field.startsWith("PBase") && String(value).trim() === "0"),
+  )
+}
+
+/**
+ * True when every OptiTech old-refraction tab is shown elsewhere on the glasses card: the first
+ * by the glasses-check box, the rest by their previous-prescription rows. The card can then step aside.
+ */
+export function optitechOldRefractionCovered(data: Record<string, unknown>, rows = optitechPreviousPrescriptions(data)) {
+  const tabs = byNumber(OLD_REFRACTION_TAB, Object.keys(data))
+  if (!tabs.length) return false
+  const shown = new Set(rows.map((row) => row.rx).filter(Boolean))
+  if (glassesTestTab(data)) shown.add(tabs[0])
+  return tabs.every((tab) => shown.has(tab))
 }
 
 /** Layout card ids ("type:id") the previous-prescriptions section shows, so their own cards step aside. */

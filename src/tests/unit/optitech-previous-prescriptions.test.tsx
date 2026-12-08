@@ -61,7 +61,18 @@ describe('OptiTech previous prescriptions', () => {
       { id: 'optitech-prescription-previous-2', type: 'optitech-prescription' },
       { id: 'optitech-prescription-retinoscopy-1', type: 'optitech-prescription' },
     ], oneRow);
-    expect(cards.map((card) => card.id)).toEqual(['optitech-glasses-check-1', 'old-refraction-1']);
+    // Its only tab is the row's prescription, which the section shows.
+    expect(cards.map((card) => card.id)).toEqual(['optitech-glasses-check-1']);
+  });
+
+  test('old refraction stays while one of its tabs shows nowhere else', () => {
+    const covered = (data: Record<string, unknown>) => applyOptitechGlassesCheckView([{ id: 'old-refraction-1', type: 'old-refraction' }], data).map((card) => card.id);
+    // The glasses-check box shows the first tab, the row the second.
+    const withBox = { ...oneRow, [`${P}glasses-check`]: { PSphR: '-4.75' }, 'old-refraction-old-refraction-1-optitech-2': { r_sph: -3 } };
+    expect(covered(withBox)).toEqual(['optitech-glasses-check-1']);
+    // Two tabs, one row and no glasses-check box: which tab is the row's is unsure.
+    const unsure = { ...oneRow, 'old-refraction-old-refraction-1-optitech-2': { r_sph: -3 } };
+    expect(covered(unsure)).toEqual(['optitech-glasses-check-1', 'old-refraction-1']);
   });
 
   test.each(['he', 'en', 'fr'] as const)('shows the row as OptiTech\'s window (%s)', async (language) => {
