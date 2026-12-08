@@ -100,8 +100,8 @@ describe('OptiTech glasses all-data view', () => {
 
   test('replaces the generic imported cards with one OptiTech card', () => {
     expect(applyOptitechGlassesCheckView(cards, imported)).toEqual([
-      // The previous-prescription row's card moves into the card's previous-prescriptions section.
       { id: 'optitech-glasses-check-1', type: OPTITECH_GLASSES_CHECK_TYPE },
+      { id: 'optitech-prescription-previous-2', type: 'optitech-prescription' },
     ]);
   });
 

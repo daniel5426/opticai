@@ -11,11 +11,14 @@ afterEach(() => cleanup());
 
 const P = 'optitech-prescription-optitech-prescription-';
 // One OptiTech previous-prescription row as the importer stores it (staging clinic 62).
+const tag = (PrevId: number, slot: number, old_refraction_tab?: string) => ({
+  source_provenance: { PrevId, slot, ...(old_refraction_tab ? { old_refraction_tab } : {}) },
+});
 const oneRow = {
   'final-prescription': { r_sph: -1 }, 'optitech-prescription': {},
   'old-refraction-old-refraction-1-optitech-1': { r_sph: -1.0, l_sph: 0, r_cyl: -0.5, l_cyl: -0.5, r_ax: 108, l_ax: 58, r_va: '9.5', l_va: '7.5', r_base: 'UP' },
-  [`${P}previous-1`]: { card_instance_id: 'optitech-prescription-previous-1', RetTypeId1: '0', RetDistId1: '0', BaseR1: '0', BaseL1: '0', ExtBaseR1: '0', ExtBaseL1: '0', Comments1: 'עשתה 2 זוגות', PDDistA1: '62.0', PHR1: '6' },
-  [`${P}previous-2`]: { card_instance_id: 'optitech-prescription-previous-2', RetTypeId2: '0', RetDistId2: '0' },
+  [`${P}previous-1`]: { card_instance_id: 'optitech-prescription-previous-1', RetTypeId1: '0', RetDistId1: '0', BaseR1: '0', BaseL1: '0', ExtBaseR1: '0', ExtBaseL1: '0', Comments1: 'עשתה 2 זוגות', PDDistA1: '62.0', PHR1: '6', ...tag(37, 1, 'optitech-1') },
+  [`${P}previous-2`]: { card_instance_id: 'optitech-prescription-previous-2', RetTypeId2: '0', RetDistId2: '0', ...tag(37, 2) },
   [`${P}retinoscopy-1`]: {
     RefSphR: '-2.25', RefSphL: '-1.75', RefCylR: '-1.25', RefCylL: '-0.50', RefAxR: '180', RefAxL: '32', RetinoscopyMethod: 'רטינו רגיל',
     source_section: 'retinoscopy-record', source_provenance: { RetTypeId: 1, RetDistId: 0, slot: 1, PrevId: '37' },
@@ -35,27 +38,25 @@ describe('OptiTech previous prescriptions', () => {
     }]);
   });
 
-  test('the glasses-check box\'s tab comes first and is not a previous prescription', () => {
-    const data = { ...oneRow, [`${P}glasses-check`]: { PSphR: '-4.75' }, 'old-refraction-old-refraction-1-optitech-2': { r_sph: -3 } };
-    const rx = { ...data, 'old-refraction-old-refraction-1-optitech-1': { r_sph: -4.75 } };
-    expect(optitechPreviousPrescriptions(rx)[0].rx).toBe('old-refraction-old-refraction-1-optitech-2');
-  });
-
-  test('pieces whose row is unsure stay unassigned', () => {
+  test('leaves untagged legacy prescriptions in their original cards', () => {
     const data = {
       ...oneRow,
-      [`${P}previous-3`]: { BaseR1: '0', RetTypeId1: '0' },
-      [`${P}previous-4`]: { RetTypeId2: '0' },
+      [`${P}previous-1`]: { Comments1: 'previous row with no refraction' },
+      [`${P}previous-2`]: { RetTypeId2: '0' },
     };
-    const rows = optitechPreviousPrescriptions(data);
-    expect(rows).toHaveLength(2);
-    // One tab and one retinoscopy PrevId for two rows: neither can be placed for sure.
-    expect(rows.map((row) => row.rx)).toEqual([undefined, undefined]);
-    expect(rows.map((row) => row.retinoscopy)).toEqual([{}, {}]);
+    expect(optitechPreviousPrescriptions(data)).toEqual([]);
+  });
+
+  test('uses the first slot refraction when the same row has a second prescription', () => {
+    const data = {
+      ...oneRow,
+      [`${P}previous-2`]: tag(37, 2, 'optitech-2'),
+      'old-refraction-old-refraction-1-optitech-2': { r_sph: -3 },
+    };
+    expect(optitechPreviousPrescriptions(data)[0].rx).toBe('old-refraction-old-refraction-1-optitech-1');
   });
 
   test('newer imports place every piece by its row tag', () => {
-    const tag = (PrevId: number, slot: number, old_refraction_tab?: string) => ({ source_provenance: { PrevId, slot, ...(old_refraction_tab ? { old_refraction_tab } : {}) } });
     const data = {
       'old-refraction-old-refraction-1-optitech-1': { r_sph: -4.75 },
       'old-refraction-old-refraction-1-optitech-2': { r_sph: -1 },
@@ -70,25 +71,16 @@ describe('OptiTech previous prescriptions', () => {
     ]);
   });
 
-  test('the glasses view drops the cards the section shows', () => {
+  test('keeps the source cards available for editing and additional fields', () => {
     const cards = applyOptitechGlassesCheckView([
       { id: 'old-refraction-1', type: 'old-refraction' },
       { id: 'optitech-prescription-previous-1', type: 'optitech-prescription' },
-      { id: 'optitech-prescription-previous-2', type: 'optitech-prescription' },
       { id: 'optitech-prescription-retinoscopy-1', type: 'optitech-prescription' },
     ], oneRow);
-    // Its only tab is the row's prescription, which the section shows.
-    expect(cards.map((card) => card.id)).toEqual(['optitech-glasses-check-1']);
-  });
-
-  test('old refraction stays while one of its tabs shows nowhere else', () => {
-    const covered = (data: Record<string, unknown>) => applyOptitechGlassesCheckView([{ id: 'old-refraction-1', type: 'old-refraction' }], data).map((card) => card.id);
-    // The glasses-check box shows the first tab, the row the second.
-    const withBox = { ...oneRow, [`${P}glasses-check`]: { PSphR: '-4.75' }, 'old-refraction-old-refraction-1-optitech-2': { r_sph: -3 } };
-    expect(covered(withBox)).toEqual(['optitech-glasses-check-1']);
-    // Two tabs, one row and no glasses-check box: which tab is the row's is unsure.
-    const unsure = { ...oneRow, 'old-refraction-old-refraction-1-optitech-2': { r_sph: -3 } };
-    expect(covered(unsure)).toEqual(['optitech-glasses-check-1', 'old-refraction-1']);
+    expect(cards.map((card) => card.id)).toEqual([
+      'optitech-glasses-check-1', 'old-refraction-1',
+      'optitech-prescription-previous-1', 'optitech-prescription-retinoscopy-1',
+    ]);
   });
 
   test.each(['he', 'en', 'fr'] as const)('shows the row as OptiTech\'s window (%s)', async (language) => {
@@ -116,8 +108,8 @@ describe('OptiTech previous prescriptions', () => {
   test('pages through several rows', async () => {
     await i18n.changeLanguage('en');
     const data = {
-      [`${P}previous-1`]: { Comments1: 'first' }, [`${P}previous-2`]: { RetTypeId2: '0' },
-      [`${P}previous-3`]: { Comments1: 'second' }, [`${P}previous-4`]: { RetTypeId2: '0' },
+      [`${P}previous-1`]: { Comments1: 'first', ...tag(40, 1) }, [`${P}previous-2`]: tag(40, 2),
+      [`${P}previous-3`]: { Comments1: 'second', ...tag(41, 1) }, [`${P}previous-4`]: tag(41, 2),
     };
     render(<OptitechPreviousPrescriptions data={data} />);
     expect(screen.getByText('first')).toBeTruthy();
