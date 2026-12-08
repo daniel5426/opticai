@@ -19,7 +19,9 @@ def test_glasses_missing_values_remain_visible_and_canonical_values_are_bound():
     assert extra['AddPrisR'] == '9'
     assert extra['AddBaseR'] == 'IN'
     assert extra['FutureClinicalField'] == 'original'
-    assert extra['PHighR'] == '6'
+    # PHighR belongs to OptiTech's glasses-check box, which gets its own record.
+    assert 'PHighR' not in extra
+    assert data['optitech-prescription-optitech-prescription-glasses-check']['PHighR'] == '6'
     assert extra['bindings']['HighR'] == {'component': 'final-prescription', 'field': 'r_high'}
     assert 'HighR' not in extra
     assert data['optitech-examination']['NPCR'] == '323'
@@ -294,3 +296,33 @@ def test_iop_time_keeps_only_the_clock_time():
         seed = resolve_seed_bases(records.normalize_glasses_exam_row({'PerId': '1', 'SphR': '-1', 'IOPTime': raw}), {})
         data = phase3.build_glasses_exam_data(seed, layout_instance_id=1)
         assert data['optitech-examination']['IOPTime'] == '23:33'
+
+
+def test_glasses_check_box_becomes_its_own_record():
+    """OptiTech's "בדיקת משקפיים" (P-prefixed columns) is kept as one record, shown as that box."""
+    row = {'PerId': '22103', 'CheckDate': '08/10/26 00:00:00', 'SphR': '-0.50', 'PDDistA': '58.0',
+           'PFVR': '6', 'PFVL': '12-', 'PSphR': 'Plano ', 'PSphL': '-0.25', 'PCylR': '-2.75', 'PAxR': '105',
+           'PBaseR': '3', 'PBaseL': '0', 'PVAR': '4G', 'PVA': '4G', 'PPHR': '9', 'PIntR': '1.00',
+           'PAddBaseR': '0', 'PPDDistA': '59.0', 'PJR': '1'}
+    seed = resolve_seed_bases(records.normalize_glasses_exam_row(row), {'tblBases': {3: 'UP'}})
+    data = phase3.build_glasses_exam_data(seed, layout_instance_id=7)
+    box = data['optitech-prescription-optitech-prescription-glasses-check']
+    assert box['source_section'] == 'glasses-check'
+    assert box['card_instance_id'] == 'optitech-prescription-glasses-check'
+    assert {k: box[k] for k in ('PFVR', 'PFVL', 'PSphR', 'PCylR', 'PAxR', 'PVAR', 'PVA', 'PPHR', 'PIntR', 'PPDDistA', 'PJR')} == {
+        'PFVR': '6', 'PFVL': '12-', 'PSphR': 'Plano', 'PCylR': '-2.75', 'PAxR': '105', 'PVAR': '4G', 'PVA': '4G',
+        'PPHR': '9', 'PIntR': '1.00', 'PPDDistA': '59.0', 'PJR': '1'}
+    # Bases show their label; the "no base" code is not a value.
+    assert box['PBaseR'] == 'UP' and 'PBaseL' not in box and 'PAddBaseR' not in box
+    # Its fields are not listed again among the leftover prescription fields.
+    assert not any(key.startswith(('PFV', 'PPH', 'PInt', 'PPD', 'PAddBase')) for key in data.get('optitech-prescription', {}))
+    # The main prescription is untouched, and the record gets a card in the exam layout.
+    assert data['final-prescription']['r_sph'] == -0.5
+    layout = json.loads(build_instance_layout_data(CARD_TYPES, data))
+    assert any(item['id'] == 'optitech-prescription-glasses-check' for item in layout['items'])
+
+
+def test_exam_without_glasses_check_gets_no_box():
+    row = {'PerId': '1', 'SphR': '-1.25', 'PBaseR': '0', 'PAddBaseR': '0', 'PAddBaseL': '0'}
+    data = phase3.build_glasses_exam_data(records.normalize_glasses_exam_row(row), layout_instance_id=1)
+    assert not any(key.endswith('glasses-check') for key in data)
