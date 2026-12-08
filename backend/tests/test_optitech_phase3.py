@@ -507,9 +507,11 @@ def test_upsert_glasses_exams_rerun_updates_and_keeps_dual_trace():
     layout = json.loads(instances[0].layout_data)
     assert layout["version"] == 2
     assert layout["grid"]["columns"] == 24
-    assert [item["type"] for item in layout["items"]] == [
-        "old-refraction",
-        "notes",
+    # PSphR is OptiTech's glasses-check box, which gets its own card.
+    assert [(item["type"], item["id"]) for item in layout["items"]] == [
+        ("old-refraction", "old-refraction-1"),
+        ("notes", "notes-1"),
+        ("optitech-prescription", "optitech-prescription-glasses-check"),
     ]
     assert exam_links["tblCrdGlassChecks:PerId=123|CheckDate=11/26/00 00:00:00"].target_id == exams[0].id
     assert instance_links["tblCrdGlassChecks:PerId=123|CheckDate=11/26/00 00:00:00"].target_id == instances[0].id

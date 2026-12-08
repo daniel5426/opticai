@@ -39,6 +39,16 @@ GLASSES_VISIBLE = set("SphR SphL CylR CylL AxR AxL PrisR PrisL BaseR BaseL ReadR
 CONTACT_VISIBLE = set("PupDiam CornDiam BUT BUTL ShirR ShirL DiamR DiamL BC1R BC1L OZR OZL SphR SphL CylR CylL AxR AxL AddR AddL VAR VAL VA MaterR MaterL TintR TintL ClensTypeIdR ClensTypeIdL ClensManufIdR ClensManufIdL ClensBrandIdR ClensBrandIdL ClensSolCleanId ClensSolDisinfectId ClensSolRinseId Comments".split())
 
 
+# OptiTech's "בדיקת משקפיים" box (the patient's current glasses, checked), kept apart from the
+# glasses prescription: P-prefixed columns of tblCrdGlassChecks, R/L plus three combined values.
+GLASSES_TEST_FIELDS = tuple(
+    f"P{name}{eye}"
+    for name in ("FV", "Sph", "Cyl", "Ax", "Pris", "Base", "VA", "PH", "Read", "Int", "Bif", "Mul", "High", "J",
+                 "AddPris", "AddBase", "PDDist", "PDRead")
+    for eye in ("R", "L")
+) + ("PVA", "PPDDistA", "PPDReadA")
+
+
 def present(value: Any) -> bool:
     return value is not None and str(value).strip().lower() not in {"", "null", "none", "nan"}
 
@@ -121,6 +131,12 @@ def add_supplemental_cards(data: dict, seed, instance_id: int, *, contact=False)
             exam_fields["IOPTime"] = f"{int(clock[1]):02d}:{clock[2]}"
     if seed.recheck_date is not None:
         exam_fields["ReCheckDate"] = seed.recheck_date.isoformat()
+    if not contact:
+        data.update(glasses_test_card(row, seed.extra_context.get("source_bases", {}), instance_id))
+        if any(key.endswith("-glasses-check") for key in data):
+            # Shown in the glasses-check box, not again in the leftover prescription fields.
+            for key in GLASSES_TEST_FIELDS:
+                remaining.pop(key, None)
     exam_bindings = {k: v for k, v in bindings.items() if k.startswith("IOP")}
     prescription_bindings = {k: v for k, v in bindings.items() if k not in exam_bindings}
     data.update(card("optitech-examination", exam_fields, instance_id, bindings=exam_bindings))
@@ -138,7 +154,16 @@ def add_supplemental_cards(data: dict, seed, instance_id: int, *, contact=False)
         block.update({f"unresolved_{k}": str(v) for k, v in unresolved.items()})
     # Previous-row fields not represented by the standard refraction tabs stay
     # associated with their original row/slot, including comments and PD.
+    from .phase3 import _meaningful_refraction  # phase3 imports this module
+
+    # The old-refraction tabs list the glasses-check box first (when it has a refraction), then each
+    # previous row that has one; record which tab is whose so the exam card can rejoin the row.
+    tab_number = 1 if _meaningful_refraction(getattr(seed, "final_prescription", None) or {}) else 0
     for i, previous in enumerate(seed.extra_context.get("previous_refractions", []), 1):
+        provenance = {"PrevId": previous.get("legacy_prev_id"), "slot": previous.get("legacy_slot")}
+        if _meaningful_refraction(previous):
+            tab_number += 1
+            provenance["old_refraction_tab"] = f"optitech-{tab_number}"
         fields = {}
         previous_targets = {"Sph": "sph", "Cyl": "cyl", "Ax": "ax", "Pris": "pris", "Base": "base", "VA": "va", "Add": "ad"}
         for key, value in previous.get("source_fields", {}).items():
@@ -146,7 +171,15 @@ def add_supplemental_cards(data: dict, seed, instance_id: int, *, contact=False)
             target = ((match[2].lower() + "_") if match[2] else "comb_") + previous_targets[match[1]] if match else None
             if target is None or not present(previous.get(target)):
                 fields[key] = value
-        data.update(card("optitech-prescription", fields, instance_id, suffix=f"previous-{i}"))
+        # Kept even without leftover fields: it carries the row's place for the exam card.
+        added = card("optitech-prescription", fields, instance_id, suffix=f"previous-{i}") or {
+            f"optitech-prescription-optitech-prescription-previous-{i}": {
+                "layout_instance_id": instance_id, "card_instance_id": f"optitech-prescription-previous-{i}",
+            },
+        }
+        for block in added.values():
+            block["source_provenance"] = provenance
+        data.update(added)
     for i, previous_row in enumerate(seed.extra_context.get("previous_raw_rows", []), 1):
         fields = {k: v for k, v in previous_row.items() if k not in IDENTITY and not re.search(r"\d+$", k) and not k.startswith("Ref")}
         data.update(card("optitech-prescription", fields, instance_id, suffix=f"previous-row-{i}"))
@@ -271,3 +304,23 @@ def resolve_seed_bases(seed, catalog):
         source_lookups["IOPInstId"] = catalog.get("tblCrdGlassIOPInsts", {}).get(iop_code) or f"[unknown:{iop_code}]"
     return replace(seed, subjective=subjective, final_prescription=previous,
                    extra_context={**seed.extra_context, "unresolved_bases": unresolved, "source_bases": source_bases, "source_lookups": source_lookups})
+
+
+def glasses_test_card(row: Mapping[str, Any], source_bases: Mapping[str, Any], instance_id: int) -> dict:
+    """OptiTech's glasses-check box as its own record, when the clinic filled any of it in.
+
+    Values are kept as OptiTech wrote them; a base shows its decoded label, and the "0" code
+    (no base) is dropped. An exam with only "no base" codes there gets no record.
+    """
+    fields = {}
+    for key in GLASSES_TEST_FIELDS:
+        value = row.get(key)
+        if "Base" in key:
+            value = source_bases.get(key) or (None if str(value or "").strip() in {"", "0"} else value)
+        if present(value):
+            fields[key] = str(value).strip()
+    if not any("Base" not in key for key in fields):
+        return {}
+    added = card("optitech-prescription", fields, instance_id, suffix="glasses-check")
+    next(iter(added.values()))["source_section"] = "glasses-check"
+    return added

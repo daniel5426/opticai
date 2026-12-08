@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Card, CardContent } from '@/components/ui/card';
 import { FastInput } from './shared/OptimizedInputs';
 import { OptitechCardData, OptitechCardType, optitechFieldNames, formatOptitechValue } from '@/lib/optitech-cards';
+import { OPTITECH_GLASSES_TEST_FIELDS, OPTITECH_GLASSES_TEST_SECTION, OptitechGlassesTestBox } from './OptitechGlassesTestBox';
 
 interface Props {
   type: OptitechCardType;
@@ -105,6 +106,7 @@ function RetinoscopyBox({ type, slot, recordSlot, access, isEditing }: { type: O
 
 export function OptitechMigrationCard({ type, data, onChange, isEditing, readBinding, writeBinding }: Props) {
   const { t, i18n } = useTranslation();
+  const glassesTest = data.source_section === OPTITECH_GLASSES_TEST_SECTION;
   const retinoscopy = data.source_section === 'retinoscopy-record';
   const slot = retinoscopy ? retinoscopySlot(data) : 1;
   // Set 2 of a pair shows in set 1's card; set 1 reads it from there.
@@ -118,12 +120,14 @@ export function OptitechMigrationCard({ type, data, onChange, isEditing, readBin
   // Each box's record: this one, or set 2's own record when it has one.
   const boxes: Array<[1 | 2, FieldAccess, 1 | 2]> = [[1, own, slot], [2, paired ?? own, paired ? 2 : slot]];
   const gridFields = retinoscopy ? new Set(boxes.filter(([, access]) => access === own).flatMap(([box, , recordSlot]) => retinoscopyGridFields(box, recordSlot))) : null;
-  const fields = optitechFieldNames(data).filter(field => !gridFields?.has(field));
+  const fields = optitechFieldNames(data).filter(field => !gridFields?.has(field) && (!glassesTest || !OPTITECH_GLASSES_TEST_FIELDS.has(field)));
   return (
-    <Card className="examcard w-full py-3" dir={i18n.dir()}>
+    <Card className="examcard w-fit min-w-72 max-w-full py-3" dir={i18n.dir()}>
       <CardContent className="px-4">
-        <h3 className="mb-1 text-center font-medium text-muted-foreground">{t(`optitech.cards.${type}`)}</h3>
-        {retinoscopy
+        <h3 className="mb-1 text-center font-medium text-muted-foreground">{t(glassesTest ? "optitech.glassesTest.title" : `optitech.cards.${type}`)}</h3>
+        {glassesTest
+          ? <div className={fields.length ? "mb-3" : ""}><OptitechGlassesTestBox data={data} onChange={onChange} isEditing={isEditing} /></div>
+          : retinoscopy
           ? <div className={`flex flex-wrap justify-center gap-3 ${fields.length ? "mb-3" : ""}`}>
               {boxes.map(([box, access, recordSlot]) => <RetinoscopyBox key={box} type={type} slot={box} recordSlot={recordSlot} access={access} isEditing={isEditing} />)}
             </div>
@@ -152,8 +156,9 @@ export function OptitechMigrationCard({ type, data, onChange, isEditing, readBin
                       : writeBinding(binding.component, binding.field, value)
                     : onChange(field, value)}
                   disabled={!isEditing}
-                  dir="auto"
-                  className="h-8 min-w-0 text-xs disabled:cursor-default disabled:opacity-100"
+                  // Values read from the label's side, as the screen's language runs.
+                  dir={i18n.dir()}
+                  className="h-8 min-w-0 text-start text-xs disabled:cursor-default disabled:opacity-100"
                 />
               </div>
             );
