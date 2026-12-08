@@ -400,6 +400,19 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Desktop-app chrome: a stray double/triple click or Cmd+A must not paint
+     every button, tab and link on the screen as selected text. Inputs,
+     textareas and content text stay selectable. */
+  button,
+  a,
+  label,
+  [role="tab"],
+  [role="button"],
+  [role="combobox"],
+  [role="menuitem"] {
+    -webkit-user-select: none;
+    user-select: none;
+  }
 }
 
 @layer base {
