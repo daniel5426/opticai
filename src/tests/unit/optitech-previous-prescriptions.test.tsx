@@ -13,7 +13,7 @@ const P = 'optitech-prescription-optitech-prescription-';
 // One OptiTech previous-prescription row as the importer stores it (staging clinic 62).
 const oneRow = {
   'final-prescription': { r_sph: -1 }, 'optitech-prescription': {},
-  'old-refraction-old-refraction-1-optitech-1': { r_sph: -1.0, l_sph: -1.5, r_cyl: -0.5, l_cyl: -0.5, r_ax: 108, l_ax: 58, r_va: '9.5', l_va: '7.5', r_base: 'UP' },
+  'old-refraction-old-refraction-1-optitech-1': { r_sph: -1.0, l_sph: 0, r_cyl: -0.5, l_cyl: -0.5, r_ax: 108, l_ax: 58, r_va: '9.5', l_va: '7.5', r_base: 'UP' },
   [`${P}previous-1`]: { card_instance_id: 'optitech-prescription-previous-1', RetTypeId1: '0', RetDistId1: '0', BaseR1: '0', BaseL1: '0', ExtBaseR1: '0', ExtBaseL1: '0', Comments1: 'עשתה 2 זוגות', PDDistA1: '62.0', PHR1: '6' },
   [`${P}previous-2`]: { card_instance_id: 'optitech-prescription-previous-2', RetTypeId2: '0', RetDistId2: '0' },
   [`${P}retinoscopy-1`]: {
@@ -71,6 +71,7 @@ describe('OptiTech previous prescriptions', () => {
     for (const heading of [tr.title, tr.retinoscopy1, tr.retinoscopy2, tr.prescription]) expect(screen.getByText(heading)).toBeTruthy();
     expect(screen.getByText(tr.position.replace('{{current}}', '1').replace('{{total}}', '1'))).toBeTruthy();
     expect(screen.getByLabelText('Sph. R').textContent).toBe('-1.00');
+    expect(screen.getByLabelText('Sph. L').textContent).toBe('Plano');
     expect(screen.getByLabelText('Ax. L').textContent).toBe('58');
     expect(screen.getByLabelText('Base R').textContent).toBe('UP');
     expect(screen.getByLabelText('Base L').textContent).toBe(translations[language].glassesTest.noBase);

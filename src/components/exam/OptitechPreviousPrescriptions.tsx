@@ -7,7 +7,7 @@ import { cn } from "@/utils/tailwind";
 
 type Block = Record<string, unknown>;
 type Kind = "number" | "acuity" | "base" | "text";
-type Column = { label: string; kind: Kind; decimals?: number; signed?: boolean; R: (row: RowData) => string; L: (row: RowData) => string; C?: (row: RowData) => string };
+type Column = { label: string; kind: Kind; decimals?: number; signed?: boolean; sphere?: boolean; R: (row: RowData) => string; L: (row: RowData) => string; C?: (row: RowData) => string };
 
 interface RowData {
   rx: Block;
@@ -20,7 +20,7 @@ const text = (value: unknown) => (value == null ? "" : String(value).trim());
 const base = (value: string) => (value === "0" ? "" : value);
 
 const RX_COLUMNS: Column[] = [
-  { label: "Sph.", kind: "number", decimals: 2, signed: true, R: (r) => text(r.rx.r_sph) || r.slot("SphR1"), L: (r) => text(r.rx.l_sph) || r.slot("SphL1") },
+  { label: "Sph.", kind: "number", decimals: 2, signed: true, sphere: true, R: (r) => text(r.rx.r_sph) || r.slot("SphR1"), L: (r) => text(r.rx.l_sph) || r.slot("SphL1") },
   { label: "Cyl.", kind: "number", decimals: 2, signed: true, R: (r) => text(r.rx.r_cyl) || r.slot("CylR1"), L: (r) => text(r.rx.l_cyl) || r.slot("CylL1") },
   { label: "Ax.", kind: "text", R: (r) => text(r.rx.r_ax) || r.slot("AxR1"), L: (r) => text(r.rx.l_ax) || r.slot("AxL1") },
   { label: "Pris", kind: "number", decimals: 2, R: (r) => text(r.rx.r_pris) || r.slot("PrisR1"), L: (r) => text(r.rx.l_pris) || r.slot("PrisL1") },
@@ -50,10 +50,11 @@ export function OptitechPreviousPrescriptions({ data }: Props) {
   const row = rowData(data, rows[current]);
   const [Back, Forward] = i18n.dir() === "rtl" ? [ChevronRight, ChevronLeft] : [ChevronLeft, ChevronRight];
 
-  const cell = (kind: Kind, value: string, decimals?: number, signed = false) => {
-    let shown = value;
+  const cell = (kind: Kind, value: string, decimals?: number, signed = false, sphere = false) => {
+    // OptiTech names a zero sphere "Plano".
+    let shown = sphere && value !== "" && Number(value) === 0 ? "Plano" : value;
     if (kind === "acuity") shown = isBareAcuityToken(value) ? `6/${value}` : value;
-    else if (decimals != null) shown = formatOptitechNumber(value, decimals);
+    else if (decimals != null) shown = formatOptitechNumber(shown, decimals);
     // OptiTech writes plus powers with their sign.
     if (signed && /^\d/.test(shown) && Number(shown) > 0) shown = `+${shown}`;
     // Empty cells read as on the OptiTech screen.
@@ -101,7 +102,7 @@ export function OptitechPreviousPrescriptions({ data }: Props) {
                   <th className="border-border bg-muted/60 border-e text-sm font-semibold">{eye}</th>
                   {RETINOSCOPY_MEASURES.map(([measure]) => (
                     <td key={measure} className="border-border border-e p-0 last:border-e-0" aria-label={`${measure} ${eye} ${set}`}>
-                      {cell(measure === "Ax" ? "text" : "number", value(`Ref${measure}${eye}${suffix}`), measure === "Ax" ? undefined : 2, measure !== "Ax")}
+                      {cell(measure === "Ax" ? "text" : "number", value(`Ref${measure}${eye}${suffix}`), measure === "Ax" ? undefined : 2, measure !== "Ax", measure === "Sph")}
                     </td>
                   ))}
                 </tr>
@@ -168,7 +169,7 @@ export function OptitechPreviousPrescriptions({ data }: Props) {
                     if (!column.C) {
                       return (
                         <td key={column.label} className="border-border h-12 border-e p-0 last:border-e-0" aria-label={`${column.label} ${eye}`}>
-                          {cell(column.kind, column[eye](row), column.decimals, column.signed)}
+                          {cell(column.kind, column[eye](row), column.decimals, column.signed, column.sphere)}
                         </td>
                       );
                     }
