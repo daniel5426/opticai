@@ -39,6 +39,9 @@ function changed(args) {
   if(lines.length!==1) return ['package.json'];
   const [,local,,remote]=lines[0].split(/\s+/);
   if(/^0+$/.test(local)) return [];
+  // A release tag on a commit already pushed to a branch adds no code; that commit was checked when its branch was pushed.
+  const [localRef,,remoteRef]=lines[0].split(/\s+/);
+  if(localRef?.startsWith('refs/tags/')&&remoteRef?.startsWith('refs/tags/')&&git(['branch','-r','--contains',`${local}^{commit}`])?.trim()) return [];
   if(!/^[a-f0-9]{40}$/.test(remote)||/^0+$/.test(remote)||local!==git(['rev-parse','HEAD'])?.trim()) return ['package.json'];
   const committed=git(['diff','--name-only','-z',remote,local,'--']);
   if(committed===undefined) return ['package.json'];

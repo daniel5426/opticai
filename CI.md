@@ -199,7 +199,7 @@ Ships PR #138 (order header tab stays on orders when leaving is cancelled) and P
 
 Migration note: `0079_order_number_indexes` is required and additive. Existing order data is unchanged; OptiTech glasses type and dominant eye are filled at read time only.
 
-Release gates find prior exact-SHA runs by listing them and selecting `conclusion == "success"`, not with `gh run list --status success`. GitHub's status-filtered run index lagged more than eight minutes behind a finished promotion during v1.0.111 and failed the tag's desktop release. Pre-push with `--release` drops files whose only edits are the application version (and the release receipt's hashes), so a pure version bump no longer runs the full frontend suite locally; a re-resolved public lock still counts as a dependency change. Remote Web/Backend CI remain the full gates.
+Release gates find prior exact-SHA runs by listing them and selecting `conclusion == "success"`, not with `gh run list --status success`. GitHub's status-filtered run index lagged more than eight minutes behind a finished promotion during v1.0.111 and failed the tag's desktop release. Pre-push with `--release` drops files whose only edits are the application version (and the release receipt's hashes), so a pure version bump no longer runs the full frontend suite locally; a re-resolved public lock still counts as a dependency change. Remote Web/Backend CI remain the full gates. Pushing a release tag whose commit is already on a remote branch skips local runtime checks; that commit was checked when its branch was pushed.
 
 ## Release v1.0.100
 
