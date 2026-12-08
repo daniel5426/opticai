@@ -79,7 +79,7 @@ export default function App() {
   const { i18n, t } = useTranslation();
 
   useEffect(() => {
-    if (!window.electronAPI) return;
+    if (!window.electronAPI?.platform) return;
     return keepModifiedLinkClicksInApp();
   }, []);
 

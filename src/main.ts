@@ -386,7 +386,9 @@ function createWindow() {
   // that loads file:///<route>, an empty "Prysm" window. Never open app windows:
   // send real web links to the user's browser and drop everything else.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (isExternalWebUrl(url)) void shell.openExternal(url);
+    if (isExternalWebUrl(url)) {
+      void shell.openExternal(url).catch(() => console.warn('Unable to open an external link'));
+    }
     return { action: 'deny' };
   });
   installFieldContextMenu(mainWindow);
