@@ -727,6 +727,11 @@ export default function ExamDetailPage({
   }, [activeInstanceId]);
 
   // Create field handlers
+  // OptiTech previous-prescription blocks, joined so the handlers below rebuild only when the set changes.
+  const optitechPreviousSlotKeys = useMemo(
+    () => Object.keys(examFormData).filter((key) => /^optitech-prescription-optitech-prescription-previous-\d+$/.test(key)).join("|"),
+    [examFormData],
+  );
   const fieldHandlers = useMemo(() => {
     const handlers: Record<string, (field: string, value: string) => void> = {};
 
@@ -929,6 +934,12 @@ export default function ExamDetailPage({
           if ((type === "optitech-glasses-check" || type === "optitech-contact-check") && !handlers["notes-notes-1"]) {
             handlers["notes-notes-1"] = generateHandler("notes-notes-1", "notes");
           }
+          // Its previous-prescriptions section edits the rows' comments, whose own cards step aside.
+          if (type === "optitech-glasses-check") {
+            optitechPreviousSlotKeys.split("|").filter(Boolean).forEach((slotKey) => {
+              handlers[slotKey] ??= generateHandler(slotKey, "optitech-prescription");
+            });
+          }
         });
       });
     }
@@ -938,6 +949,7 @@ export default function ExamDetailPage({
     currentUser,
     syncManager,
     cardRows,
+    optitechPreviousSlotKeys,
     computedCoverTestTabs,
     computedOldRefractionTabs,
     computedOldRefractionExtensionTabs,

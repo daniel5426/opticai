@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import i18n from '@/localization/i18n';
 import translations from '@/localization/optitech.json';
 import { OptitechPreviousPrescriptions } from '@/components/exam/OptitechPreviousPrescriptions';
-import { OptitechMigrationCard } from '@/components/exam/OptitechMigrationCard';
 import { optitechPreviousPrescriptions } from '@/lib/optitech-previous-prescriptions';
 import { applyOptitechGlassesCheckView } from '@/lib/optitech-glasses-check';
 
@@ -78,27 +77,23 @@ describe('OptiTech previous prescriptions', () => {
       { id: 'optitech-prescription-previous-1', type: 'optitech-prescription' },
       { id: 'optitech-prescription-retinoscopy-1', type: 'optitech-prescription' },
     ], oneRow);
-    expect(cards.map((card) => card.id)).toEqual([
-      'optitech-glasses-check-1', 'old-refraction-1',
-      'optitech-prescription-previous-1', 'optitech-prescription-retinoscopy-1',
-    ]);
+    // The tagged row shows whole in the card's section, its comment editable there.
+    expect(cards.map((card) => card.id)).toEqual(['optitech-glasses-check-1', 'old-refraction-1', 'optitech-prescription-retinoscopy-1']);
   });
 
-  test('a shown previous prescription keeps a card only for its comments', () => {
-    const data = { ...oneRow, [`${P}previous-3`]: { card_instance_id: 'optitech-prescription-previous-3', PHR1: '9', ...tag(38, 1) } };
-    const cards = applyOptitechGlassesCheckView([
-      { id: 'optitech-prescription-previous-1', type: 'optitech-prescription' },
-      { id: 'optitech-prescription-previous-3', type: 'optitech-prescription' },
-    ], data);
-    expect(cards.map((card) => card.id)).toEqual(['optitech-glasses-check-1', 'optitech-prescription-previous-1']);
-  });
-
-  test.each(['he', 'en', 'fr'] as const)('the comments card shows only the comment under its title (%s)', async (language) => {
+  test.each(['he', 'en', 'fr'] as const)('the row\'s comment sits beside its prescription, editable (%s)', async (language) => {
     await i18n.changeLanguage(language);
-    const block = oneRow[`${P}previous-1`];
-    render(<OptitechMigrationCard type="optitech-prescription" data={block} onChange={() => {}} isEditing={false} readBinding={() => undefined} writeBinding={() => {}} />);
-    expect(screen.getByText(translations[language].previousPrescriptions.comments)).toBeTruthy();
-    expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value)).toEqual(['עשתה 2 זוגות']);
+    const writes: string[][] = [];
+    const { rerender } = render(<OptitechPreviousPrescriptions data={oneRow} />);
+    const comment = screen.getByLabelText(translations[language].previousPrescriptions.comments) as HTMLTextAreaElement;
+    expect(comment.value).toBe('עשתה 2 זוגות');
+    expect(comment.disabled).toBe(true);
+    expect(comment.getAttribute('dir')).toBe(language === 'he' ? 'rtl' : 'ltr');
+    rerender(<OptitechPreviousPrescriptions data={oneRow} isEditing onBlockChange={(...args) => writes.push(args)} />);
+    const editable = screen.getByLabelText(translations[language].previousPrescriptions.comments);
+    fireEvent.change(editable, { target: { value: 'חדש' } });
+    fireEvent.blur(editable);
+    expect(writes.at(-1)).toEqual([`${P}previous-1`, 'Comments1', 'חדש']);
   });
 
   test.each(['he', 'en', 'fr'] as const)('shows the row as OptiTech\'s window (%s)', async (language) => {
@@ -120,8 +115,6 @@ describe('OptiTech previous prescriptions', () => {
     expect(screen.getByLabelText('Sph R 2').textContent).toBe('+0.25');
     expect(screen.getByText('רטינו רגיל')).toBeTruthy();
     expect(screen.getByText('שני')).toBeTruthy();
-    // The row's comment has its own card.
-    expect(screen.queryByText('עשתה 2 זוגות')).toBeNull();
   });
 
   test('pages through several rows', async () => {

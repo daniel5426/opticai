@@ -1,4 +1,4 @@
-import { isOptitechPreviousSlot, optitechPreviousCommentFields } from "./optitech-previous-prescriptions"
+import { isOptitechPreviousSlot } from "./optitech-previous-prescriptions"
 
 export const OPTITECH_GLASSES_CHECK_TYPE = "optitech-glasses-check" as const
 export const OPTITECH_GLASSES_CHECK_CARD_ID = "optitech-glasses-check-1"
@@ -78,8 +78,8 @@ export function applyOptitechGlassesCheckView<T extends { id: string; type: stri
     // Previous-refraction leftovers often hold only "no base" codes; they carry no information.
     if (card.type !== "optitech-prescription") return true
     const block = (data[`${card.type}-${card.id}`] ?? data[card.type]) as Record<string, unknown> | undefined
-    // A previous prescription the card's section shows keeps a card only for its comments.
-    if (isOptitechPreviousSlot(block)) return optitechPreviousCommentFields(block).some((field) => String(block?.[field] ?? "").trim() !== "")
+    // The card's previous-prescriptions section shows a tagged row whole, its comment editable there.
+    if (isOptitechPreviousSlot(block)) return false
     return optitechGlassesExtraFields(card.type, block).length > 0
   })
   return [{ id: OPTITECH_GLASSES_CHECK_CARD_ID, type: OPTITECH_GLASSES_CHECK_TYPE } as T, ...kept]

@@ -53,14 +53,8 @@ export function optitechPreviousPrescriptions(data: Record<string, unknown>): Op
   return [...rows.values()]
 }
 
-/**
- * A previous-prescription slot block the card's section already shows (its row is tagged). Its own
- * card then keeps only the row's comments, under their own title.
- */
+/** A previous-prescription slot block whose row is tagged, so the glasses card's section shows all of it. */
 export function isOptitechPreviousSlot(block: unknown) {
   const data = asBlock(block)
   return /^optitech-prescription-previous-\d+$/.test(String(data.card_instance_id ?? "")) && filled(asBlock(data.source_provenance).PrevId)
 }
-
-export const optitechPreviousCommentFields = (block: unknown) =>
-  Object.keys(asBlock(block)).filter((field) => /^Comments\d*$/.test(field))

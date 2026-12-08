@@ -67,6 +67,8 @@ interface Props {
   exam?: OptitechExamFields;
   /** The whole exam's data, for the previous-prescription rows kept on blocks of their own. */
   examData?: Record<string, unknown>;
+  /** Writes a field of one of the exam's data blocks, by its key (the previous prescriptions' comments). */
+  writeBlock?: (key: string, field: string, value: string) => void;
 }
 
 const hasCombinedRow = (columns: Column[]) => columns.some((column) => "C" in OPTITECH_GLASSES_FIELDS[column.key]);
@@ -75,7 +77,7 @@ const hasCombinedRow = (columns: Column[]) => columns.some((column) => "C" in OP
 const CELL_INPUT =
   "h-8 min-w-0 rounded-none border-0 bg-transparent px-1 text-center text-xs shadow-none focus-visible:ring-1 focus-visible:ring-inset disabled:cursor-default disabled:opacity-100";
 
-export function OptitechGlassesCheckCard({ isEditing, readField, writeField, readBlock, exam, examData }: Props) {
+export function OptitechGlassesCheckCard({ isEditing, readField, writeField, readBlock, exam, examData, writeBlock }: Props) {
   const { t, i18n } = useTranslation();
   const [showExtra, setShowExtra] = React.useState(false);
   const surface = isEditing ? "bg-white dark:bg-background" : "bg-accent/50";
@@ -338,7 +340,7 @@ export function OptitechGlassesCheckCard({ isEditing, readField, writeField, rea
           </div>
         </div>
 
-        {examData && <OptitechPreviousPrescriptions data={examData} />}
+        {examData && <OptitechPreviousPrescriptions data={examData} isEditing={isEditing} onBlockChange={writeBlock} />}
 
         {extraFields.length > 0 && (
           <div className="border-border/60 border-t pt-2">
