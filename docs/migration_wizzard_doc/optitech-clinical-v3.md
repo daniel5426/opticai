@@ -26,7 +26,7 @@ Focused qualification on 2026-12-08 covered 50 OptiTech importer tests and 32 fr
 
 For tagged previous prescriptions, the glasses exam puts the editable note beside its prescription and saves it to the existing source block. It hides the tagged raw slot card and Old Refraction when the view recognizes its imported tabs as covered. The stored exam JSON and importer are unchanged.
 
-On 2026-12-09, all 69 focused OptiTech frontend tests passed. A separate synthetic check found two display gaps for release qualification. A manually added tab in Old Refraction can disappear with the covered OptiTech tabs. When tagged and untagged previous slots coexist, the tagged source card can be hidden while the summary is empty.
+A manually added tab keeps Old Refraction visible. A raw previous-prescription card hides only when its row appears in the summary. Exams with both tagged and untagged rows keep their source cards and notes. The focused suite includes regressions for both cases.
 
 ## Existing jobs and rollout
 

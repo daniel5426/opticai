@@ -1,4 +1,4 @@
-import { isOptitechPreviousSlot, optitechOldRefractionCovered } from "./optitech-previous-prescriptions"
+import { optitechOldRefractionCovered, optitechPreviousPrescriptions, optitechPreviousSlotKeys } from "./optitech-previous-prescriptions"
 
 export const OPTITECH_GLASSES_CHECK_TYPE = "optitech-glasses-check" as const
 export const OPTITECH_GLASSES_CHECK_CARD_ID = "optitech-glasses-check-1"
@@ -74,7 +74,10 @@ export function applyOptitechGlassesCheckView<T extends { id: string; type: stri
 ): T[] {
   if (!isOptitechGlassesExamData(data)) return cardDefs
   // Old Refraction steps aside when the card shows every one of its tabs.
-  const oldRefractionShown = optitechOldRefractionCovered(data)
+  const rows = optitechPreviousPrescriptions(data)
+  const oldRefractionShown = optitechOldRefractionCovered(data, rows)
+  // Only the rows the card's section shows; any other previous-prescription card stays.
+  const shownSlots = optitechPreviousSlotKeys(rows)
   const kept = cardDefs.filter((card) => {
     if (ABSORBED_CARDS.has(`${card.type}:${card.id}`)) return false
     if (oldRefractionShown && card.type === "old-refraction" && card.id === "old-refraction-1") return false
@@ -82,7 +85,7 @@ export function applyOptitechGlassesCheckView<T extends { id: string; type: stri
     if (card.type !== "optitech-prescription") return true
     const block = (data[`${card.type}-${card.id}`] ?? data[card.type]) as Record<string, unknown> | undefined
     // The card's previous-prescriptions section shows a tagged row whole, its comment editable there.
-    if (isOptitechPreviousSlot(block)) return false
+    if (shownSlots.has(`${card.type}-${card.id}`)) return false
     return optitechGlassesExtraFields(card.type, block).length > 0
   })
   return [{ id: OPTITECH_GLASSES_CHECK_CARD_ID, type: OPTITECH_GLASSES_CHECK_TYPE } as T, ...kept]
