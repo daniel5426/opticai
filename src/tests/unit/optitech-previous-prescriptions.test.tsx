@@ -98,6 +98,25 @@ describe('OptiTech previous prescriptions', () => {
     expect(view(untagged)).toEqual(['optitech-glasses-check-1', 'old-refraction-1']);
   });
 
+  test('a tab the user added keeps old refraction visible', () => {
+    const view = applyOptitechGlassesCheckView([{ id: 'old-refraction-1', type: 'old-refraction' }], {
+      ...oneRow, 'old-refraction-old-refraction-1-tab-1712345': { r_sph: -2 },
+    });
+    expect(view.map((card) => card.id)).toEqual(['optitech-glasses-check-1', 'old-refraction-1']);
+  });
+
+  test('with tagged and untagged rows mixed, every previous-prescription card stays', () => {
+    const data = { ...oneRow, [`${P}previous-3`]: { card_instance_id: 'optitech-prescription-previous-3', Comments1: 'untagged' } };
+    // The section shows nothing for such an exam, so the tagged row's note must stay on its card.
+    render(<OptitechPreviousPrescriptions data={data} />);
+    expect(screen.queryByText(translations.he.previousPrescriptions.title)).toBeNull();
+    const cards = applyOptitechGlassesCheckView([
+      { id: 'optitech-prescription-previous-1', type: 'optitech-prescription' },
+      { id: 'optitech-prescription-previous-3', type: 'optitech-prescription' },
+    ], data);
+    expect(cards.map((card) => card.id)).toEqual(['optitech-glasses-check-1', 'optitech-prescription-previous-1', 'optitech-prescription-previous-3']);
+  });
+
   test.each(['he', 'en', 'fr'] as const)('the row\'s comment sits beside its prescription, editable (%s)', async (language) => {
     await i18n.changeLanguage(language);
     const writes: string[][] = [];

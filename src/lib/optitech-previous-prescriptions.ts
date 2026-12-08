@@ -53,12 +53,12 @@ export function optitechPreviousPrescriptions(data: Record<string, unknown>): Op
   return [...rows.values()]
 }
 
-/** A previous-prescription slot block whose row is tagged, so the glasses card's section shows all of it. */
-export function isOptitechPreviousSlot(block: unknown) {
-  const data = asBlock(block)
-  return /^optitech-prescription-previous-\d+$/.test(String(data.card_instance_id ?? "")) && filled(asBlock(data.source_provenance).PrevId)
+/** Data keys of the slot blocks the glasses card's section shows, so their own cards step aside. */
+export function optitechPreviousSlotKeys(rows: OptitechPreviousPrescription[]) {
+  return new Set(rows.flatMap((row) => row.slots))
 }
 
+const OLD_REFRACTION_TAB_PREFIX = "old-refraction-old-refraction-1-"
 const OLD_REFRACTION_TAB = /^old-refraction-old-refraction-1-optitech-(\d+)$/
 const GLASSES_TEST = "optitech-prescription-optitech-prescription-glasses-check"
 // The glasses-check box's values that made the importer give it the first old-refraction tab.
@@ -74,11 +74,14 @@ function glassesTestTab(data: Record<string, unknown>) {
 /**
  * True when every OptiTech old-refraction tab is shown elsewhere on the glasses card: the first by
  * the glasses-check box, the rest by their tagged previous-prescription rows. Old Refraction can then
- * step aside. Untagged imports never qualify while they have previous rows.
+ * step aside. Untagged imports never qualify while they have previous rows, nor a card with a tab of
+ * the user's own.
  */
 export function optitechOldRefractionCovered(data: Record<string, unknown>, rows = optitechPreviousPrescriptions(data)) {
-  const tabs = byNumber(OLD_REFRACTION_TAB, Object.keys(data))
-  if (!tabs.length) return false
+  // Any tab of the card counts, so one the user added keeps the card visible.
+  const allTabs = Object.keys(data).filter((key) => key.startsWith(OLD_REFRACTION_TAB_PREFIX))
+  const tabs = byNumber(OLD_REFRACTION_TAB, allTabs)
+  if (!tabs.length || tabs.length !== allTabs.length) return false
   const shown = new Set(rows.map((row) => row.rx).filter(Boolean))
   if (glassesTestTab(data) && !shown.has(tabs[0])) shown.add(tabs[0])
   return tabs.every((tab) => shown.has(tab))
