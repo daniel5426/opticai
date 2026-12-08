@@ -23,6 +23,7 @@ import {
   Glasses,
   ChevronDown,
   ChevronUp,
+  ShoppingBag,
 } from "lucide-react";
 import {
   Clinic,
@@ -49,7 +50,9 @@ interface SearchResult {
     | "family"
     | "referral"
     | "appointment"
-    | "campaign";
+    | "campaign"
+    | "order"
+    | "contact-order";
   title: string;
   subtitle?: string;
   description?: string;
@@ -203,6 +206,17 @@ export function GlobalSearch({ onClose, inModal = false }: GlobalSearchProps) {
           to: "/clients/$clientId",
           params: { clientId: String(result.data.id) },
           search: { tab: "details" },
+        });
+        break;
+      case "order":
+      case "contact-order":
+        navigate({
+          to: "/clients/$clientId/orders/$orderId",
+          params: {
+            clientId: String(result.data.client_id),
+            orderId: String(result.data.id),
+          },
+          search: result.type === "contact-order" ? { type: "contact" } : undefined,
         });
         break;
       case "exam":
@@ -413,6 +427,9 @@ export function GlobalSearch({ onClose, inModal = false }: GlobalSearchProps) {
         return <Calendar className={className} />;
       case "campaign":
         return <Mail className={className} />;
+      case "order":
+      case "contact-order":
+        return <ShoppingBag className={className} />;
       default:
         return <Search className={className} />;
     }

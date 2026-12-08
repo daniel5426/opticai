@@ -7,6 +7,7 @@ import { useAppLocale } from "@/localization/use-app-locale";
 import { cn } from "@/utils/tailwind";
 import { OrderField, OrderSegmented } from "./layout/OrderSheet";
 import { clientFullName } from "@/lib/client-name";
+import { importedOrderName } from "@/lib/opticplus-cards";
 
 export interface OrderMetaValues {
   type?: string;
@@ -90,7 +91,8 @@ export function OrderMetaFields({ values, editing, onChange, className }: OrderM
             dir={direction}
             lookupType="orderType"
             placeholder=""
-            value={values.type || ""}
+            // Imported orders store "glasses" / "contact-lens"; show their name in the app's language.
+            value={importedOrderName(t, values.type)}
             disabled={!editing}
             onChange={(type) => onChange({ type })}
           />

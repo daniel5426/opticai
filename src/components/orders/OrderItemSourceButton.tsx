@@ -7,6 +7,7 @@ import { OrdersHistoryButton } from "@/components/exam/shared/OrdersHistoryButto
 import { inputSyncManager } from "@/components/exam/shared/OptimizedInputs";
 import type { Order } from "@/lib/db/schema-interface";
 import { formatIsoDate } from "@/lib/iso-date";
+import { importedOrderName } from "@/lib/opticplus-cards";
 import { loadOrders } from "@/lib/prescription-sources";
 import { orderItemFill, orderItemSummary, type OrderItemKind } from "@/lib/order-item-sources";
 import { useAppLocale } from "@/localization/use-app-locale";
@@ -102,7 +103,7 @@ export function OrderItemSourceModal({
               >
                 <div className="min-w-0 flex-1">
                   <div className={`truncate text-sm font-medium ${values ? "" : "text-muted-foreground"}`}>
-                    {order.type || t("prescriptionSourceOrder")}
+                    {importedOrderName(t, order.type) || t("prescriptionSourceOrder")}
                   </div>
                   {values ? (
                     summary.map((line) => (

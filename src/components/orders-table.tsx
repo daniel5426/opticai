@@ -1,4 +1,5 @@
 import { importedOrderName } from "@/lib/opticplus-cards";
+import { orderNumber } from "@/lib/order-number";
 import React, { useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -495,7 +496,7 @@ export function OrdersTable({
     return onSortChange ? filteredData : sortRows(filteredData, activeSort, sortColumns)
   }, [activeSort, filteredData, onSortChange, sortColumns])
 
-  const tableColumnCount = clientId === 0 ? 7 : 6
+  const tableColumnCount = clientId === 0 ? 8 : 7
 
   const handleStatusChange = async (order: Order, nextStatus: string) => {
     if (!order.id) return
@@ -898,6 +899,8 @@ export function OrdersTable({
         >
           <TableHeader className="bg-card sticky top-0">
             <TableRow>
+              {/* The number the order goes by and prints with; imported orders keep their old system's number. */}
+              <TableHead className="w-[90px] text-right">מס' הזמנה</TableHead>
               <SortableTableHead
                 sortKey="order_date"
                 sort={activeSort}
@@ -992,6 +995,7 @@ export function OrdersTable({
                       }
                     }}
                   >
+                    <TableCell className="tabular-nums">{orderNumber(order)}</TableCell>
                     <TableCell>
                       {order.order_date ? new Date(order.order_date).toLocaleDateString("he-IL") : ""}
                     </TableCell>
@@ -1282,7 +1286,7 @@ export function OrdersTable({
         isOpen={isDeleteModalOpen}
         onClose={() => setIsDeleteModalOpen(false)}
         title={t("trashMoveTitle")}
-        description={t("trashMoveDescription", { item: orderToDelete ? `${t("trashTypeOrder")} #${orderToDelete.id}` : t("trashTypeOrder") })}
+        description={t("trashMoveDescription", { item: orderToDelete ? `${t("trashTypeOrder")} #${orderNumber(orderToDelete)}` : t("trashTypeOrder") })}
         onConfirm={handleDeleteConfirm}
         confirmText={t("trashMoveConfirm")}
         cancelText={t("cancel")}

@@ -1,6 +1,7 @@
 /// <reference path="../../types/electron.d.ts" />
 import { OpticalExam } from "./schema-interface";
 import { apiClient } from '../api-client';
+import { optitechExamKind } from '@/lib/optitech-exam-tabs';
 
 // Optical Exam functions
 export async function getExamsByClientId(clientId: number, type?: string): Promise<OpticalExam[]> {
@@ -10,9 +11,12 @@ export async function getExamsByClientId(clientId: number, type?: string): Promi
       console.error('Error getting exams by client:', response.error);
       return [];
     }
-    // Imported contact-lens entries also appear in the exam history.
+    // Imported contact-lens entries also appear in the exam history, OptiTech's contact-lens exams included.
     if (type && response.data) {
-      return response.data.filter(exam => exam.type === type || (type === "exam" && ["contact_fit", "softoptic_contact_check", "softoptic_contact_order"].includes(exam.type || "")));
+      return response.data.filter(exam => exam.type === type || (type === "exam" && (
+        ["contact_fit", "softoptic_contact_check", "softoptic_contact_order"].includes(exam.type || "") ||
+        optitechExamKind(exam) === "contact"
+      )));
     }
     return response.data || [];
   } catch (error) {

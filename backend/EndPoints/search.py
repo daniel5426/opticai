@@ -3,11 +3,12 @@ from sqlalchemy.orm import Session, aliased
 from sqlalchemy import or_, func, literal, literal_column, cast, String, case
 from typing import Optional
 from database import get_db
-from models import Client, OpticalExam, MedicalLog, Family, Referral, Appointment, Campaign, User, PrescriptionSearchIndex
+from models import Client, OpticalExam, MedicalLog, Family, Referral, Appointment, Campaign, User, PrescriptionSearchIndex, Order, ContactLensOrder
 from schemas import PrescriptionSearchRequest, PrescriptionSearchResponse
 from auth import get_current_user
 from security.scope import get_record_clinic_ids, client_clinic_condition
 from services.clinic_catalog import scope_conditions
+from services.order_numbers import order_number_matches
 
 router = APIRouter(prefix="/search", tags=["search"])
 
@@ -120,6 +121,24 @@ def unified_search(
         OpticalExam.client_id.label("client_id"),
     ).filter(*exams_filter)
     items_selects.append(exams_q)
+
+    # Orders, by their number: an imported order's number from the old system, or a new one's.
+    query_text = q.strip()
+    if query_text.isdigit():
+        for model, order_type in ((Order, "order"), (ContactLensOrder, "contact-order")):
+            orders_filter = scope_conditions(model, allowed_clinic_ids)
+            orders_filter.append(order_number_matches(model, query_text))
+            items_selects.append(db.query(
+                literal(order_type).label("type"),
+                model.id.label("id"),
+                literal(query_text).label("title"),
+                cast(model.order_date, String).label("subtitle"),
+                literal("").label("description"),
+                # An exact number outranks partial text matches elsewhere.
+                literal(1000).label("score"),
+                cast(model.order_date, String).label("sort_date"),
+                model.client_id.label("client_id"),
+            ).filter(*orders_filter))
 
     # Medical Logs
     medical_fields = [MedicalLog.log]

@@ -7,7 +7,15 @@ import {
   sphWithAddition,
   type AdditionAddSourceMap,
   type AdditionAddType,
+  normalizeOrderGlassesType,
+  ORDER_GLASSES_TYPE_LABELS,
 } from "@/lib/addition-add-sources";
+import {
+  glassesTypeName,
+  optitechExamGlassesRoles,
+  optitechRoleGlassesType,
+  withOptitechOrderGlassesType,
+} from "@/lib/optitech-order-glasses-type";
 
 export type PrescriptionKind = "glasses" | "contact";
 
@@ -31,9 +39,17 @@ const hasPowers = (block: Record<string, any>) => ["r_sph", "l_sph", "r_cyl", "l
 
 export const isContactOrder = (order: Order) => Boolean((order as any).__contact);
 
-/** The prescription an order carries, for its kind. */
+/** The prescription an order carries, for its kind. An OptiTech order's glasses type comes from its lens role. */
 export function orderPrescription(order: Order, kind: PrescriptionKind): Record<string, any> {
-  return parse(order.order_data)[EXAM_CARD[kind]] || {};
+  const data = parse(order.order_data);
+  const block = data[EXAM_CARD[kind]] || {};
+  return kind === "glasses" ? withOptitechOrderGlassesType(block, data) || {} : block;
+}
+
+/** The name of the glasses type an order's prescription is for ("רחוק", "מולטיפוקל"…), or "". */
+export function orderGlassesTypeName(order: Order): string {
+  const type = normalizeOrderGlassesType(orderPrescription(order, "glasses").add_type);
+  return type ? ORDER_GLASSES_TYPE_LABELS[type] : "";
 }
 
 /** The filled prescription card of an exam's data, if it has one. */
@@ -74,6 +90,18 @@ export interface ExamPrescription {
   prescription: Record<string, any>;
   /** The exam's Addition card, by the glasses each addition is for. */
   additions: AdditionAddSourceMap;
+  /** The glasses the exam prescribed, by type name (imported OptiTech exams name them), or "". */
+  typeName: string;
+}
+
+/**
+ * An imported OptiTech exam keeps the glasses it prescribed as lens rows with a role (מרחק, קריאה…).
+ * When they all stand for one glasses type, the prescription takes it, so a fill carries the type.
+ */
+function withExamGlassesType(prescription: Record<string, any>, roles: string[]): Record<string, any> {
+  const types = new Set(roles.map(optitechRoleGlassesType));
+  const [type] = [...types];
+  return types.size === 1 && type && !filled(prescription.add_type) ? { ...prescription, add_type: type } : prescription;
 }
 
 /** The client's recent exams that filled the prescription card of a kind, newest first. */
@@ -83,7 +111,14 @@ export async function loadExamPrescriptions(clientId: number, kind: Prescription
   return exams.flatMap((exam, index) => {
     for (const row of pages[index]?.instances || []) {
       const prescription = examPrescription(row?.exam_data || {}, kind);
-      if (prescription) return [{ exam, prescription, additions: extractAdditionAddSourcesFromExamPageData(pages[index]) }];
+      if (!prescription) continue;
+      const roles: string[] = kind === "glasses" ? (pages[index]?.instances || []).flatMap((entry: any) => optitechExamGlassesRoles(entry?.exam_data)) : [];
+      return [{
+        exam,
+        prescription: withExamGlassesType(prescription, roles),
+        additions: extractAdditionAddSourcesFromExamPageData(pages[index]),
+        typeName: glassesTypeName([...new Set(roles)]),
+      }];
     }
     return [];
   });

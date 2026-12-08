@@ -21,7 +21,12 @@ def json_value(value):
 
 
 def project(row, kind):
-    return {key: json_value(getattr(row, key)) for key in FIELDS[kind] if hasattr(row, key)}
+    values = {key: json_value(getattr(row, key)) for key in FIELDS[kind] if hasattr(row, key)}
+    if kind in {'orders', 'contact_lens_orders'}:
+        # The number the clinic knows the order by (an imported order keeps its old system's number).
+        from services.order_numbers import order_number_of
+        values['order_number'] = str(order_number_of(getattr(row, 'order_data', None)) or row.id)
+    return values
 
 
 def source(kind, row):

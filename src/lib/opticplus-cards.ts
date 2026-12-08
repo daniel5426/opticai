@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import { OPTITECH_EXAM_KINDS } from '@/lib/optitech-exam-tabs';
 
 export const OPTICPLUS_CARD_TYPES = [
   'opticplus-prescription-details', 'opticplus-contact-fitting', 'opticplus-measurements',
@@ -19,6 +20,8 @@ export const importedExamName = (t: TFunction, name?: string | null) => {
   if (name?.startsWith('softoptic.visit.')) return String(t(name));
   if (name === 'Migrated Exam') return String(t('softoptic.visit.exam'));
   if (name && ['התאמת עדשות מגע', 'Migrated Contact Fit'].includes(name)) return String(t('softoptic.visit.fitting'));
+  const optitech = OPTITECH_EXAM_KINDS.find((kind) => kind.testName === name);
+  if (optitech) return String(t(`optitech.examNames.${optitech.key}`));
   return name || '';
 };
 

@@ -1,3 +1,4 @@
+import { orderNumber } from "@/lib/order-number";
 import { sphAdditionFor } from "@/lib/addition-add-sources";
 import i18n from "@/localization/i18n";
 import { isDiscountLine } from "@/lib/discounts";
@@ -186,7 +187,7 @@ export function buildRegularOrderPrintModel(
     clinic_info: clinicInfo,
     delivery_clinic_name:
       deliveryClinicName && deliveryClinicName !== clinicName ? deliveryClinicName : "",
-    order_number: toDisplayString(order.id),
+    order_number: orderNumber(order),
     bag_number: toDisplayString(details.bag_number),
     order_date: formatDate(order.order_date),
     approval_date: formatDate(details.approval_date),
@@ -288,7 +289,7 @@ export function buildContactOrderPrintModel(
       order.supply_in_clinic_id,
       "",
     ),
-    order_number: toDisplayString(order.id),
+    order_number: orderNumber(order),
     order_date: formatDate(order.order_date),
     order_status: toDisplayString(order.order_status),
     priority: toDisplayString(order.priority),

@@ -57,3 +57,74 @@ test("an exam's additions come with its prescription, and a chosen glasses type 
   const bifocal = withAddition(prescriptionAsOrder({ r_sph: -2 }, "glasses"), "bif", { bif: { r_ad: 2 } });
   expect(orderCardFill(bifocal, "glasses")).toMatchObject({ add_type: "bif", r_ad: "2", r_sph: "-2" });
 });
+
+const optitechOrder = (role: string, prescription: Record<string, unknown> = { r_sph: -1.5 }) => ({
+  id: 7, order_date: "2026-02-01",
+  order_data: {
+    "final-prescription": prescription,
+    legacy_source: { source_system: "optitech", resolved_lookups: { glass_role: role } },
+  },
+}) as any;
+
+test("an OptiTech order carries its glasses type, named, into what it fills", async () => {
+  const { orderCardFill, orderGlassesTypeName, orderPrescription } = await import("@/lib/prescription-sources");
+  const { oldRefractionFill } = await import("@/lib/old-refraction-source");
+  const order = optitechOrder("קריאה");
+  expect(orderGlassesTypeName(order)).toBe("קרוב");
+  expect(orderPrescription(order, "glasses")).toEqual({ r_sph: -1.5, add_type: "read" });
+  expect(orderCardFill(order, "glasses")).toMatchObject({ r_sph: "-1.5", add_type: "read" });
+  expect(oldRefractionFill(order)).toMatchObject({ r_sph: "-1.5", r_glasses_type: "קרוב", l_glasses_type: "קרוב" });
+  // A type chosen on the order wins; a role with no matching type names nothing.
+  expect(orderGlassesTypeName(optitechOrder("קריאה", { r_sph: 1, add_type: "office" }))).toBe("משרדיות");
+  expect(orderGlassesTypeName(optitechOrder("מייסייט"))).toBe("");
+  expect(orderGlassesTypeName({ order_data: { "final-prescription": { add_type: "mul" } } } as any)).toBe("מולטיפוקל");
+});
+
+const lensRow = (RoleId: string) => ({ source_section: "lens-specification", source_table: "tblCrdGlassChecksGlasses", RoleId });
+
+test("an OptiTech exam is named by the glasses it prescribed, and one type fills with it", async () => {
+  db.pages[9].instances[0].exam_data["optitech-prescription-a1"] = lensRow("מרחק");
+  let [row] = await loadExamPrescriptions(5, "glasses");
+  expect(row.typeName).toBe("רחוק");
+  expect(row.prescription).toMatchObject({ r_sph: -2, add_type: "far" });
+
+  // Two glasses of different types: both are named, and no single type is guessed.
+  db.pages[9].instances[0].exam_data["optitech-prescription-a2"] = lensRow("מייסייט");
+  [row] = await loadExamPrescriptions(5, "glasses");
+  expect(row.typeName).toBe("רחוק / מייסייט");
+  expect(row.prescription.add_type).toBeUndefined();
+});
+
+test("exams with no lens rows are unnamed and unchanged", async () => {
+  const [row] = await loadExamPrescriptions(5, "glasses");
+  expect(row.typeName).toBe("");
+  expect(row.prescription).toEqual({ r_sph: -2, r_cyl: -0.5, r_ax: 90, l_sph: 0 });
+});
+
+test("an OptiTech exam's glasses type picks its own ADD from the Addition card", async () => {
+  const { defaultAdditionFor } = await import("@/components/exam/PrescriptionSourceModal");
+  const { orderCardFill, withAddition } = await import("@/lib/prescription-sources");
+  // Measured for reading (1.75) and multifocal (2.00); the glasses prescribed are multifocal.
+  Object.assign(db.pages[9].instances[0].exam_data, {
+    "final-prescription-c": { r_sph: -5.25, l_sph: -4.25, r_ad: 1.75, l_ad: 1.75 },
+    addition: { r_read: 1.75, l_read: 1.75, r_mul: 2, l_mul: 2 },
+    "optitech-prescription-a1": lensRow("מולטיפוקל"),
+  });
+  const [row] = await loadExamPrescriptions(5, "glasses");
+  const type = defaultAdditionFor(row.prescription, row.additions);
+  expect(type).toBe("mul");
+  expect(orderCardFill(withAddition(prescriptionAsOrder(row.prescription, "glasses"), type!, row.additions), "glasses"))
+    .toMatchObject({ add_type: "mul", r_ad: "2", l_ad: "2", r_sph: "-5.25" });
+  // No type, or one the Addition card has no ADD for: nothing is preselected.
+  expect(defaultAdditionFor({ r_sph: 1 }, row.additions)).toBeUndefined();
+  expect(defaultAdditionFor({ add_type: "bif" }, row.additions)).toBeUndefined();
+});
+
+test("an exam row is named by its glasses type, then the types its Addition card has an ADD for", async () => {
+  const { examTypesName } = await import("@/components/exam/PrescriptionSourceModal");
+  const additions = { read: { r_ad: 1.75 }, mul: { r_ad: 2 } };
+  expect(examTypesName("מולטיפוקל", additions)).toBe("מולטיפוקל / קרוב");
+  expect(examTypesName("", additions)).toBe("קרוב / מולטיפוקל");
+  expect(examTypesName("רחוק", {})).toBe("רחוק");
+  expect(examTypesName("", {})).toBe("");
+});

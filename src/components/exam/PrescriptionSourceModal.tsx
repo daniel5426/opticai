@@ -9,9 +9,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import type { Order } from "@/lib/db/schema-interface";
 import { formatIsoDate } from "@/lib/iso-date";
 import { contactOrderLenses } from "@/lib/old-contact-lenses-source";
+import { importedExamName, importedOrderName } from "@/lib/opticplus-cards";
 import {
   loadExamPrescriptions,
   loadOrders,
+  orderGlassesTypeName,
   orderPrescription,
   prescriptionAsOrder,
   prescriptionSummary,
@@ -25,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import {
   ADDITION_ADD_TYPE_LABELS,
   getAdditionAddTypeOptions,
+  normalizeAdditionAddType,
   type AdditionAddSourceMap,
   type AdditionAddType,
 } from "@/lib/addition-add-sources";
@@ -51,6 +54,8 @@ interface Row {
   source: Order;
   /** An exam's Addition card, offered as the glasses type to take ADD from. */
   additions?: AdditionAddSourceMap;
+  /** The addition chosen until the user picks one: the one for the glasses type the exam prescribed. */
+  defaultAddition?: AdditionAddType;
 }
 
 const formatPower = (value: unknown) => {
@@ -59,6 +64,18 @@ const formatPower = (value: unknown) => {
   if (Number.isNaN(number)) return String(value);
   return `${number > 0 ? "+" : number < 0 ? "−" : ""}${Math.abs(number).toFixed(2)}`;
 };
+/** The addition of the glasses type an exam's prescription is for, when its Addition card has one. */
+export const defaultAdditionFor = (prescription: Record<string, any>, additions: AdditionAddSourceMap): AdditionAddType | undefined => {
+  const type = normalizeAdditionAddType(prescription.add_type);
+  return type && getAdditionAddTypeOptions(additions).includes(type) ? type : undefined;
+};
+
+/** The glasses an exam is for: the type it prescribed, then each type its Addition card has an ADD for ("מולטיפוקל / קרוב"). */
+export const examTypesName = (typeName: string, additions: AdditionAddSourceMap): string =>
+  [...new Set([...typeName.split(" / "), ...getAdditionAddTypeOptions(additions).map((type) => ADDITION_ADD_TYPE_LABELS[type])].filter(Boolean))].join(" / ");
+
+// A row's title with the glasses type it is for, e.g. "OptiTech Glasses Exam · רחוק".
+const withTypeName = (title: string, typeName: string) => (typeName ? `${title} · ${typeName}` : title);
 const plain = (value: unknown) => (value === undefined || value === null ? "" : String(value));
 
 // The columns the card fills, as its own headings name them.
@@ -140,22 +157,30 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
       return orders?.map((order, index) => ({
         key: `order-${order.id ?? index}`,
         date: order.order_date || "",
-        title: order.type || t("prescriptionSourceOrder"),
+        title: withTypeName(importedOrderName(t, order.type) || t("prescriptionSourceOrder"), kind === "glasses" ? orderGlassesTypeName(order) : ""),
         summary: prescriptionSummary(orderPrescription(order, kind)),
         source: order,
       })) ?? null;
     }
-    return exams?.map(({ exam, prescription, additions }) => ({
+    return exams?.map(({ exam, prescription, additions, typeName }) => ({
       key: `exam-${exam.id}`,
       date: exam.exam_date || "",
-      title: exam.test_name || examTabLabel,
+      title: withTypeName(importedExamName(t, exam.test_name) || examTabLabel, kind === "glasses" ? examTypesName(typeName, additions) : typeName),
       summary: prescriptionSummary(prescription),
       source: prescriptionAsOrder(prescription, kind),
       additions: kind === "glasses" ? additions : undefined,
+      defaultAddition: kind === "glasses" ? defaultAdditionFor(prescription, additions) : undefined,
     })) ?? null;
   }, [source, orders, exams, kind, t, examTabLabel]);
+  // The row asking which ADD to take before it fills the card.
+  const [askingKey, setAskingKey] = useState<string | null>(null);
+  // An exam with ADD for several glasses asks which to take, unless one was picked in the preview.
+  const needsAdditionChoice = (row: Row) =>
+    Boolean(row.additions) && getAdditionAddTypeOptions(row.additions!).length > 1 && !(row.key in chosenAddition);
+  // A pick (or clearing it) wins; until then, the exam's own glasses type takes its addition.
+  const chosenFor = (row: Row) => (row.key in chosenAddition ? chosenAddition[row.key] : row.defaultAddition);
   const fillFrom = (row: Row) => {
-    const type = chosenAddition[row.key];
+    const type = chosenFor(row);
     return type && row.additions ? withAddition(row.source, type, row.additions) : row.source;
   };
   const shown = rows?.filter((row) => !dateFilter.trim() || formatIsoDate(row.date).includes(dateFilter.trim()));
@@ -218,10 +243,12 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
             </p>
           ) : (
             shown.map((row) => (
-              <div key={row.key} className="hover:bg-muted/60 hover:border-border flex items-center gap-1 rounded-lg border border-transparent pe-1.5 transition-colors">
+              <React.Fragment key={row.key}>
+              <div className="hover:bg-muted/60 hover:border-border flex items-center gap-1 rounded-lg border border-transparent pe-1.5 transition-colors">
               <button
                 type="button"
-                onClick={() => onSelect(fillFrom(row))}
+                aria-expanded={askingKey === row.key || undefined}
+                onClick={() => (needsAdditionChoice(row) ? setAskingKey(askingKey === row.key ? null : row.key) : onSelect(fillFrom(row)))}
                 className="focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-start focus-visible:ring-2 focus-visible:outline-none"
               >
                 <div className="min-w-0 flex-1">
@@ -252,7 +279,7 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {getAdditionAddTypeOptions(row.additions).map((type) => {
                           const addition = row.additions![type]!;
-                          const checked = chosenAddition[row.key] === type;
+                          const checked = chosenFor(row) === type;
                           return (
                             <label
                               key={type}
@@ -282,6 +309,31 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
                 </PopoverContent>
               </Popover>
               </div>
+              {askingKey === row.key && row.additions && (
+                // Several glasses: ask which one's ADD to take before filling the card.
+                <div role="group" aria-label={t("prescriptionSourceAdditionTitle")} className="bg-muted/40 mx-1 mb-1 rounded-md border p-2">
+                  <div className="text-xs font-medium">{t("prescriptionSourceAdditionTitle")}</div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {getAdditionAddTypeOptions(row.additions).map((type) => {
+                      const addition = row.additions![type]!;
+                      return (
+                        <button
+                          key={type}
+                          type="button"
+                          onClick={() => onSelect(withAddition(row.source, type, row.additions!))}
+                          className="bg-background hover:border-primary hover:bg-primary/5 focus-visible:ring-ring flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                        >
+                          <span className="font-medium">{ADDITION_ADD_TYPE_LABELS[type]}</span>
+                          <span className="text-muted-foreground tabular-nums" dir="ltr">
+                            {[["R", addition.r_ad], ["L", addition.l_ad]].map(([eye, value]) => `${eye} ${value === undefined ? "—" : formatPower(value)}`).join(" · ")}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              </React.Fragment>
             ))
           )}
         </div>

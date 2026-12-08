@@ -122,6 +122,10 @@ def expressions(db, authority, dataset, as_of=None, client_balances=True):
                 OpticalExam.deleted_at.is_(None)).correlate(Client).scalar_subquery())
         elif dataset not in {'families', 'campaigns', 'measurements'}:
             query = query.outerjoin(Client, model.client_id == Client.id) if dataset == 'tasks' else query.join(Client, model.client_id == Client.id)
+        if dataset in {'orders', 'contact_lens_orders'}:
+            # The number the order goes by, so the agent finds and names orders the way the clinic does.
+            from services.order_numbers import order_number_expression
+            fields['order_number'] = order_number_expression(model)
         if dataset == 'orders':
             for key in ('order_status', 'promised_date', 'delivered_at', 'notes', 'lens_order_notes', 'bag_number', 'manufacturing_lab'):
                 fields['details.' + key] = Order.order_data['details'][key].as_string()

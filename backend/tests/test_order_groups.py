@@ -702,3 +702,23 @@ def test_legacy_financial_edit_switches_percent_to_fixed_but_metadata_preserves_
     assert financial[0]['discount_percent'] is None
     echoed = _lines(db, bill, [{**line, 'discount': 15}], replace=True)
     assert echoed[0]['discount_percent'] is None
+
+
+def test_history_finds_an_order_by_its_number(context):
+    from models import ContactLensOrder
+    from sqlalchemy import insert
+    db, user, clinic, clients = context
+    db.execute(insert(Order).values(company_id=clinic.company_id, id=71, client_id=clients[0].id, clinic_id=clinic.id,
+                                   type='Distance', order_date=date(2024, 1, 1),
+                                   order_data={'legacy_source': {'source_system': 'optitech', 'legacy_order_id': 45752}}))
+    db.execute(insert(ContactLensOrder).values(company_id=clinic.company_id, id=72, client_id=clients[1].id, clinic_id=clinic.id,
+                                              type='Contact', order_date=date(2024, 2, 1),
+                                              order_data={'details': {'order_number': '45753'}}))
+    db.execute(insert(Order).values(company_id=clinic.company_id, id=73, client_id=clients[1].id, clinic_id=clinic.id,
+                                   type='Reading', order_date=date(2024, 3, 1), order_data={}))
+    db.commit()
+    ids = lambda q: [row['entries'][0]['order']['id'] for row in list_history(db, user, clinic, q=q)['items']]
+    assert ids('45752') == [71]  # an imported order by its old system's number
+    assert ids(' 45753 ') == [72]  # a new order by its clinic number
+    assert ids('73') == [73]  # an order with no number by its id
+    assert ids('71') == []  # an order that has a number is not found by its id

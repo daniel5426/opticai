@@ -1602,6 +1602,9 @@ from services.company_record_ownership import install_ownership_validation
 install_ownership_validation()
 from services.calendar_revision import install_calendar_revision
 install_calendar_revision()
+# A clinic that imported an old system's orders carries on that system's order numbering.
+from services.order_numbers import install_order_numbers
+install_order_numbers()
 
 # Messaging models share Base and are included in Alembic's schema metadata.
 import campaign_models

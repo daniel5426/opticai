@@ -299,12 +299,13 @@ def resolve_lookup_value(
     return value
 
 
-def build_notes_text(parts: Sequence[Tuple[str, Optional[str]]]) -> Optional[str]:
+def build_notes_text(parts: Sequence[Tuple[Optional[str], Optional[str]]]) -> Optional[str]:
     present = [(label, text) for label, value in parts if (text := normalize_note_value(value))]
     # A single note is shown as written in OptiTech; labels only tell several apart.
+    # A part with no label (the exam's own comment) is always shown as written.
     if len(present) == 1:
         return present[0][1]
-    return "\n".join(f"{label}: {text}" for label, text in present) if present else None
+    return "\n".join(f"{label}: {text}" if label else text for label, text in present) if present else None
 
 
 def normalize_note_value(value: Optional[str]) -> Optional[str]:
@@ -562,8 +563,8 @@ def build_glasses_exam_data(
         layout_instance_id=layout_instance_id,
         note=build_notes_text(
             (
-                ("Comments", seed.comments),
-                ("Objective Comment", seed.objective_comment),
+                (None, seed.comments),
+                ("הערה לבדיקה אובייקטיבית", seed.objective_comment),
             )
         ),
     )
@@ -905,7 +906,7 @@ def build_contact_lens_exam_data(
         layout_instance_id=layout_instance_id,
         note=build_notes_text(
             (
-                ("Comments", seed.comments),
+                (None, seed.comments),
             )
         ),
     )
@@ -1062,6 +1063,23 @@ def glasses_type_from_lens_role(role: Optional[str]) -> str:
     if not text or text == "[ללא]":
         return "רחוק"
     return LENS_ROLE_GLASSES_TYPES.get(text, text)
+
+
+# OptiTech lens roles that match one of the order prescription's glasses types (its add_type).
+# Other roles have no matching type: they stay on the lens/frame tab and in legacy_source.
+LENS_ROLE_ORDER_GLASSES_TYPES = {
+    "מרחק": "far",
+    "קריאה": "read",
+    "מחשב": "int",
+    "מולטיפוקל": "mul",
+    "ביפוקל": "bif",
+    "משרדיות": "office",
+    "מיסלאו": "my_slow",
+}
+
+
+def order_glasses_type_from_lens_role(role: Optional[str]) -> Optional[str]:
+    return LENS_ROLE_ORDER_GLASSES_TYPES.get((role or "").strip())
 
 
 def build_regular_order_data(
@@ -1224,7 +1242,11 @@ def build_regular_order_data(
     )
     order_data: Dict[str, Any] = {}
     if matched_exam and matched_exam.final_prescription:
-        order_data["final-prescription"] = matched_exam.final_prescription
+        prescription = dict(matched_exam.final_prescription)
+        order_type = order_glasses_type_from_lens_role(lens_role)
+        if order_type and not prescription.get("add_type"):
+            prescription["add_type"] = order_type
+        order_data["final-prescription"] = prescription
     if lens:
         order_data["lens"] = lens
     if frame:
