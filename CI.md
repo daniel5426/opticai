@@ -1,6 +1,6 @@
 # OpticAI CI and delivery
 
-Last Updated: 2026-11-05
+Last Updated: 2026-12-08
 
 The current release contract is staging verification -> production promotion -> desktop publication. Preserve it. Owner `daniel5426` may use the existing direct-main workflow; contributors follow AGENTS.md.
 
@@ -192,6 +192,12 @@ Migration note: No application database migration or historical transcript backf
 Normal entry to the main agent page starts a new conversation. Expanding a visible sidebar deliberately preserves its conversation and draft. Recorded audio reuses a currently visible agent conversation; with both agent surfaces closed, Send selects a new SDK conversation before submitting. Startup no longer automatically restores the last device-saved thread; existing conversations remain available through history.
 
 Migration note: Not needed; existing server conversations and local storage are preserved. This changes frontend selection defaults without a schema or API change.
+
+## Release v1.0.113
+
+This candidate includes PRs #140–#145. The desktop link fix uses the native preload bridge to keep modified in-app clicks in the same window. Genuinely external HTTP(S) links open in the system browser. The release also updates exam display, gender labels and [OptiTech clinical imports](docs/migration_wizzard_doc/optitech-clinical-v3.md).
+
+Migration note — No SQL migration. The OptiTech importer adds glasses-check JSON and previous-refraction source references to new imports. Existing exams keep their original cards. Repair of previously imported exams remains a separate, explicitly scoped operation.
 
 ## Release v1.0.111
 

@@ -1,5 +1,7 @@
 # OptiTech clinical migration v3
 
+Last Updated: 2026-12-08
+
 This change keeps the standard exam fields and adds five migration-only cards: examination details, prescription details, contact measurements, accommodation, and binocular findings. Cards support the existing exam edit/save flow and Hebrew, English, and French. They are excluded from the general layout editor.
 
 ## Coverage
@@ -13,6 +15,12 @@ This change keeps the standard exam fields and adds five migration-only cards: e
 - `clinical_coverage.json` reports nonempty exported fields and absent tables. It describes export coverage, not proof that every source database column was exported or every row imported; inspect skipped-row and unresolved-dependency reports too.
 
 Unknown clinical fields retain their source column names. No guessed clinical interpretation is assigned. Source attachment references are retained as values; this change does not implement a new binary attachment importer or expand financial/catalog migration semantics.
+
+## Glasses exams in v1.0.113
+
+New imports store the glasses check as a separate editable card when OptiTech supplied measurements. Previous refractions carry a source row and slot so the glasses exam can show a read-only summary alongside the original editable cards. Older imports keep their original cards, including the paired retinoscopy grids, when they lack the source references needed for the summary. A scoped repair can preview the extra fields for an already-imported exam.
+
+Focused qualification on 2026-12-08 covered 50 OptiTech importer tests and 32 frontend exam tests, including Hebrew, English and French, the two retinoscopy slots, untagged legacy data, and source-field edits.
 
 ## Existing jobs and rollout
 
