@@ -1320,7 +1320,8 @@ const ExamCardRendererContent = React.memo<RenderCardProps>(
         {item.type === "optitech-vision-check" ? (
           <OptitechVisionCheckCard {...cardProps} />
         ) : (
-          <OptitechCard {...cardProps} readField={(component, field) => blockOf(component).block?.[field]} />
+          <OptitechCard {...cardProps} readField={(component, field) => blockOf(component).block?.[field]}
+            {...(item.type === "optitech-glasses-check" && mode === "detail" && detailProps ? { examData: detailProps.examFormData } : {})} />
         )}
       </div>;
     }

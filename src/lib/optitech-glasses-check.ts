@@ -1,3 +1,5 @@
+import { optitechPreviousPrescriptionCards, optitechPreviousPrescriptions } from "./optitech-previous-prescriptions"
+
 export const OPTITECH_GLASSES_CHECK_TYPE = "optitech-glasses-check" as const
 export const OPTITECH_GLASSES_CHECK_CARD_ID = "optitech-glasses-check-1"
 
@@ -71,8 +73,10 @@ export function applyOptitechGlassesCheckView<T extends { id: string; type: stri
   data: Record<string, unknown>,
 ): T[] {
   if (!isOptitechGlassesExamData(data)) return cardDefs
+  // The card's previous-prescriptions section shows these rows' blocks.
+  const previous = optitechPreviousPrescriptionCards(optitechPreviousPrescriptions(data))
   const kept = cardDefs.filter((card) => {
-    if (ABSORBED_CARDS.has(`${card.type}:${card.id}`)) return false
+    if (ABSORBED_CARDS.has(`${card.type}:${card.id}`) || previous.has(`${card.type}:${card.id}`)) return false
     // Previous-refraction leftovers often hold only "no base" codes; they carry no information.
     if (card.type !== "optitech-prescription") return true
     const block = (data[`${card.type}-${card.id}`] ?? data[card.type]) as Record<string, unknown> | undefined

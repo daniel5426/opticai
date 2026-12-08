@@ -7,6 +7,7 @@ import { UserSelect } from "@/components/ui/user-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FastInput, FastSelect, FastTextarea } from "./shared/OptimizedInputs";
 import { BASE_VALUES_SIMPLE } from "./data/exam-constants";
+import { OptitechPreviousPrescriptions } from "./OptitechPreviousPrescriptions";
 import {
   OPTITECH_GLASSES_FIELDS,
   OPTITECH_GLASSES_NOTES_FIELD,
@@ -64,6 +65,8 @@ interface Props {
   writeField: (component: string, field: string, value: string) => void;
   readBlock: (component: string) => Record<string, unknown> | undefined;
   exam?: OptitechExamFields;
+  /** The whole exam's data, for the previous-prescription rows kept on blocks of their own. */
+  examData?: Record<string, unknown>;
 }
 
 const hasCombinedRow = (columns: Column[]) => columns.some((column) => "C" in OPTITECH_GLASSES_FIELDS[column.key]);
@@ -72,7 +75,7 @@ const hasCombinedRow = (columns: Column[]) => columns.some((column) => "C" in OP
 const CELL_INPUT =
   "h-8 min-w-0 rounded-none border-0 bg-transparent px-1 text-center text-xs shadow-none focus-visible:ring-1 focus-visible:ring-inset disabled:cursor-default disabled:opacity-100";
 
-export function OptitechGlassesCheckCard({ isEditing, readField, writeField, readBlock, exam }: Props) {
+export function OptitechGlassesCheckCard({ isEditing, readField, writeField, readBlock, exam, examData }: Props) {
   const { t, i18n } = useTranslation();
   const [showExtra, setShowExtra] = React.useState(false);
   const surface = isEditing ? "bg-white dark:bg-background" : "bg-accent/50";
@@ -334,6 +337,8 @@ export function OptitechGlassesCheckCard({ isEditing, readField, writeField, rea
             </div>
           </div>
         </div>
+
+        {examData && <OptitechPreviousPrescriptions data={examData} />}
 
         {extraFields.length > 0 && (
           <div className="border-border/60 border-t pt-2">
