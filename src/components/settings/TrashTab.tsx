@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
+import { useRouter } from "@tanstack/react-router"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -136,6 +137,7 @@ export function TrashTab({
   currentUser: User | null
 }) {
   const { t } = useTranslation()
+  const router = useRouter()
   const queryClient = useQueryClient()
   const { locale, direction } = useAppLocale()
   const [items, setItems] = useState<TrashItem[]>([])
@@ -242,7 +244,7 @@ export function TrashTab({
     const path = recordPath(item)
     void queryClient.invalidateQueries()
     toast.success(t("trashRestored"), path ? {
-      action: { label: t("trashOpenRecord"), onClick: () => { window.location.href = path } },
+      action: { label: t("trashOpenRecord"), onClick: () => router.history.push(path) },
     } : undefined)
     setSelected(null)
     await loadTrash()
