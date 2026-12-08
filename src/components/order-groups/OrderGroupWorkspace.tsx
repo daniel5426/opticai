@@ -75,7 +75,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  const [editing,setEditing]=useState(props.mode==='new');const [loading,setLoading]=useState(true);const [error,setError]=useState('');
  const billingOpen=clientSidebarOpen&&panelMode==='billing';
  const [pendingKind,setPendingKind]=useState<OrderKind|null>(null);const [removing,setRemoving]=useState<DraftEntry|null>(null);
- const [printing,setPrinting]=useState(false);const [activeHeaderTab,setActiveHeaderTab]=useState('orders');
+ const [printing,setPrinting]=useState(false);
  const handles=useRef(new Map<string,EntryHandle>());const initialKey=useRef(crypto.randomUUID());const pendingBaseline=useRef(false);const stateRef=useRef({group,entries,billing,lines,snapshots,payerId});stateRef.current={group,entries,billing,lines,snapshots,payerId};
  const suppressed=useRef(new Set<string>());
  const savedBilling=useRef('');
@@ -237,7 +237,9 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  const errorKey=error.includes('order_group_conflict')?'orderGroupConflict':error==='orderGroupImportPending'?'orderGroupImportPending':saveController.state==='error'?'orderGroupSaveError':'orderGroupLoadError';
  const removeLine=(id:number)=>setLines(previous=>{const line=previous.find(item=>item.id===id);if(line?.source_client_key&&line.source_slot)suppressed.current.add(`${line.source_client_key}:${line.source_slot}`);return previous.filter(item=>item.id!==id)});
 
- return <><SiteHeader title={t('clients')} backLink="/clients" clientBackLink={`/clients/${contextClientId}`} examInfo={<span>{t('orderGroupTitle')}</span>} hasUnsavedChanges={guard.hasUnsavedChanges} tabs={{activeTab:activeHeaderTab,onTabChange:setActiveHeaderTab}}/>
+ // The header keeps 'orders' highlighted until the unsaved-changes prompt lets the client tab open.
+ const openClientTab=(tab:string)=>{if(tab!=='orders')guard.handleNavigationAttempt(()=>navigate({to:'/clients/$clientId',params:{clientId:String(contextClientId)},search:{tab}}))};
+ return <><SiteHeader title={t('clients')} backLink="/clients" clientBackLink={`/clients/${contextClientId}`} examInfo={<span>{t('orderGroupTitle')}</span>} hasUnsavedChanges={guard.hasUnsavedChanges} tabs={{activeTab:'orders',onTabChange:openClientTab}}/>
  <ClientSpaceLayout><div className="relative flex h-full min-h-0 flex-1" dir={direction}>
  <div className={workspaceColumnClassName}>
  <div className="flex shrink-0 items-end gap-3">
