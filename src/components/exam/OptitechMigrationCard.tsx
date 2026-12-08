@@ -49,8 +49,9 @@ export function OptitechMigrationCard({ type, data, onChange, isEditing, readBin
                       : writeBinding(binding.component, binding.field, value)
                     : onChange(field, value)}
                   disabled={!isEditing}
-                  dir="auto"
-                  className="h-8 min-w-0 text-xs disabled:cursor-default disabled:opacity-100"
+                  // Values read from the label's side, as the screen's language runs.
+                  dir={i18n.dir()}
+                  className="h-8 min-w-0 text-start text-xs disabled:cursor-default disabled:opacity-100"
                 />
               </div>
             );
