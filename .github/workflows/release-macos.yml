@@ -45,7 +45,7 @@ jobs:
           node scripts/devdesk-check.mjs --release --lock-only
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > "$RUNNER_TEMP/release-before.json"
           jq -e '.draft == false and .prerelease == false' "$RUNNER_TEMP/release-before.json"
-          promotion="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow production-promotion.yml --commit "$sha" --event workflow_dispatch --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          promotion="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow production-promotion.yml --commit "$sha" --event workflow_dispatch --limit 20 --json databaseId,conclusion --jq 'map(select(.conclusion == "success"))[0].databaseId // empty')"
           test -n "$promotion"
           echo "Reusing production promotion $promotion for $sha"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"

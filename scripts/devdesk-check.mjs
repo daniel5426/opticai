@@ -20,6 +20,16 @@ function git(args) {
  if(r.status!==0) return undefined;
  return r.stdout;
 }
+const RELEASE_MANIFESTS=/^(?:config\/(?:desktop-runtime|devdesk-release)\/)?package(?:-lock)?\.json$/;
+// True when the file's only edits are an application version bump (or, for the release receipt, its hashes).
+export function releaseBumpOnly(base,head,file) {
+ const pattern=RELEASE_MANIFESTS.test(file)?/^[+-]\s*"version": "\d+\.\d+\.\d+",?$/:file==='config/devdesk-release/inputs.json'?/^[+-]\s*"\w+Hash": "[a-f0-9]{64}",?$/:null;
+ if(!pattern) return false;
+ const diff=git(['diff','-U0',base,head,'--',file]);
+ if(diff===undefined) return false;
+ const edits=diff.split('\n').filter(line=>/^[+-]/.test(line)&&!/^(\+\+\+|---) /.test(line));
+ return edits.length>0&&edits.every(line=>pattern.test(line));
+}
 function changed(args) {
  const option=name=>args.includes(name)?args[args.indexOf(name)+1]:undefined;
  if(option('--files')!==undefined) return option('--files').split(',').filter(Boolean);
@@ -31,7 +41,10 @@ function changed(args) {
   if(/^0+$/.test(local)) return [];
   if(!/^[a-f0-9]{40}$/.test(remote)||/^0+$/.test(remote)||local!==git(['rev-parse','HEAD'])?.trim()) return ['package.json'];
   const committed=git(['diff','--name-only','-z',remote,local,'--']);
-  return committed===undefined?['package.json']:committed.split('\0').filter(Boolean);
+  if(committed===undefined) return ['package.json'];
+  const files=committed.split('\0').filter(Boolean);
+  // A release version bump changes no runtime code; --release already checks the regenerated inputs.
+  return args.includes('--release')?files.filter(file=>!releaseBumpOnly(remote,local,file)):files;
  }
  const diff=git(['diff','--name-only','-z',base||'HEAD','--']);
  const untracked=git(['ls-files','--others','--exclude-standard','-z']);

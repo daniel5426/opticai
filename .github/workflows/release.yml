@@ -54,10 +54,9 @@ jobs:
             --workflow production-promotion.yml \
             --commit "$GITHUB_SHA" \
             --event workflow_dispatch \
-            --status success \
-            --limit 1 \
-            --json databaseId \
-            --jq '.[0].databaseId // empty')"
+            --limit 20 \
+            --json databaseId,conclusion \
+            --jq 'map(select(.conclusion == "success"))[0].databaseId // empty')"
 
           if [[ -z "$production_run_id" ]]; then
             echo "No successful production promotion found for $GITHUB_SHA" >&2
