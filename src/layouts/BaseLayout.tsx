@@ -16,6 +16,7 @@ import { PrysmAgentProvider } from "@/contexts/PrysmAgentContext";
 import { NavigationGuardProvider } from "@/contexts/NavigationGuardContext";
 import { useUser } from "@/contexts/UserContext";
 import { replaceBrowserSignInRoute } from "@/lib/auth/sign-in-navigation";
+import { openPortalInNativeBrowser, portalHref } from "@/lib/auth/portal-navigation";
 import { ROLE_LEVELS, isRoleAtLeast } from "@/lib/role-levels";
 import { ClientSidebar } from "@/components/ClientSidebar";
 import {
@@ -45,18 +46,14 @@ function SubscriptionBanner({
   direction: "rtl" | "ltr";
 }) {
   const { t } = useTranslation();
+  const mode = subscription?.workspace_access_mode ?? subscription?.access_mode;
   if (
     !subscription ||
-    (subscription.status !== "past_due" &&
-      subscription.access_mode !== "read_only" && subscription.access_mode !== "suspended" && subscription.access_mode !== "billing_only")
+    (subscription.status !== "past_due" && mode !== "read_only")
   )
     return null;
-  const message =
-    subscription.access_mode === "suspended" || subscription.access_mode === "billing_only"
-      ? t("billing.restricted")
-      : subscription.access_mode === "read_only"
-      ? t("readOnlySubscription")
-      : t("overdueSubscription");
+  const message = t(mode === "read_only" ? "readOnlySubscription" : "overdueSubscription");
+  const billingHref = subscription.can_manage_billing ? portalHref("/account/billing") : undefined;
   return (
     <div
       className="flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-950 dark:text-amber-100"
@@ -64,6 +61,7 @@ function SubscriptionBanner({
     >
       <IconAlertTriangle className="size-4" />
       <span>{message}</span>
+      {billingHref && <a className="shrink-0 underline" href={billingHref} target="_blank" rel="noopener" onClick={openPortalInNativeBrowser}>{t("billing.manageBilling")}</a>}
     </div>
   );
 }
@@ -82,9 +80,12 @@ function BaseLayoutContent({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [isLogoLoaded, setIsLogoLoaded] = useState(false);
   const [company, setCompany] = useState<any>(null);
-  const [subscription, setSubscription] = useState<SubscriptionSummary | null>(
-    null,
-  );
+  const [subscriptionCheck, setSubscriptionCheck] = useState<{
+    userId: number;
+    companyId?: number;
+    data?: SubscriptionSummary;
+    error?: "request" | "missing";
+  }>();
   const navigate = useNavigate();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -92,7 +93,16 @@ function BaseLayoutContent({ children }: { children: React.ReactNode }) {
   const isAppearanceGallery = import.meta.env.DEV && location.pathname === "/dev/appearance";
   const routerLocation = useRouterState({ select: (state) => state.location });
 
-  const { currentUser, currentClinic, isLoading: isUserLoading } = useUser();
+  const { currentUser, currentClinic, isLoading: isUserLoading, logout } = useUser();
+  const check = currentUser && subscriptionCheck?.userId === currentUser.id &&
+    subscriptionCheck.companyId === currentUser.company_id ? subscriptionCheck : undefined;
+  const subscription = check?.data ?? null;
+  const workspaceMode = subscription?.workspace_access_mode ?? subscription?.access_mode;
+  const canLoadWorkspace = workspaceMode === "full" || workspaceMode === "read_only";
+  const pendingCheckout = subscription?.status === "pending_checkout" && workspaceMode === "billing_only";
+  const checkoutSignIn = pendingCheckout && subscription?.can_manage_billing
+    ? portalHref("/login?intent=subscription", locale)
+    : undefined;
 
   const updateSettings = (newSettings: Settings) => {
     setSettings(newSettings);
@@ -130,7 +140,7 @@ function BaseLayoutContent({ children }: { children: React.ReactNode }) {
     const loadSettings = async () => {
       // A trusted clinic session is intentionally unauthenticated until a
       // staff member signs in. Settings require staff authorization.
-      if (!currentClinic?.id || !currentUser?.id) return;
+      if (!canLoadWorkspace || !currentClinic?.id || !currentUser?.id) return;
 
       try {
         const dbSettings = await getSettings(currentClinic.id);
@@ -145,13 +155,13 @@ function BaseLayoutContent({ children }: { children: React.ReactNode }) {
     };
 
     loadSettings();
-  }, [currentClinic?.id, currentUser?.id]);
+  }, [canLoadWorkspace, currentClinic?.id, currentUser?.id]);
 
   // Load company data
   useEffect(() => {
     const loadCompany = async () => {
       const companyId = currentClinic?.company_id || currentUser?.company_id;
-      if (!companyId) {
+      if (!canLoadWorkspace || !companyId) {
         setCompany(null);
         return;
       }
@@ -189,20 +199,38 @@ function BaseLayoutContent({ children }: { children: React.ReactNode }) {
     };
 
     loadCompany();
-  }, [currentClinic?.company_id, currentUser?.company_id]);
+  }, [canLoadWorkspace, currentClinic?.company_id, currentUser?.company_id]);
 
+  const userId = currentUser?.id;
+  const companyId = currentUser?.company_id;
   useEffect(() => {
-    if (!currentUser?.id) {
-      setSubscription(null);
+    if (!userId) {
+      setSubscriptionCheck(undefined);
       return;
     }
+    const scope = { userId, companyId };
     let disposed = false;
-    const refresh = () => {
-      void apiClient.getSubscriptionSummary().then(response => {
-        if (!disposed && response.data) setSubscription(response.data);
-      });
-    };
-    refresh();
+    let refreshing = false;
+    async function refresh() {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const response = await apiClient.getSubscriptionSummary();
+        if (disposed || response.aborted) return;
+        if (response.data) {
+          setSubscriptionCheck({ ...scope, data: response.data });
+        } else if (response.status === 402) {
+          setSubscriptionCheck({ ...scope, error: "missing" });
+        } else {
+          setSubscriptionCheck(previous => previous?.userId === userId && previous.companyId === companyId && previous.data
+            ? previous
+            : { ...scope, error: "request" });
+        }
+      } finally {
+        refreshing = false;
+      }
+    }
+    void refresh();
     const timer = window.setInterval(refresh, 30000);
     window.addEventListener('subscription:attention', refresh);
     window.addEventListener('focus', refresh);
@@ -212,7 +240,7 @@ function BaseLayoutContent({ children }: { children: React.ReactNode }) {
       window.removeEventListener('subscription:attention', refresh);
       window.removeEventListener('focus', refresh);
     };
-  }, [currentUser?.id]);
+  }, [userId, companyId]);
 
   // Listen for company updates
   useEffect(() => {
@@ -276,6 +304,20 @@ function BaseLayoutContent({ children }: { children: React.ReactNode }) {
       : location.pathname;
   const isCallbackRoute =
     currentPath === "/auth/callback" || currentPath === "/oauth/callback";
+
+  useEffect(() => {
+    // The portal signs the owner in before checkout, even if it already
+    // has a session belonging to a different company.
+    if (!userId || !check || isAppearanceGallery || isCallbackRoute || window.electronAPI?.platform || window.location.protocol === "file:") return;
+    const key = `prysm:checkout-redirect:${companyId}:${userId}`;
+    if (canLoadWorkspace) {
+      sessionStorage.removeItem(key);
+    } else if (checkoutSignIn && !sessionStorage.getItem(key)) {
+      // Back returns to the access screen, where the user can sign out.
+      sessionStorage.setItem(key, "1");
+      window.location.assign(checkoutSignIn);
+    }
+  }, [userId, companyId, check, canLoadWorkspace, checkoutSignIn, isAppearanceGallery, isCallbackRoute]);
 
   // Auth initialization can finish before the router is attached, and a session
   // can expire after a page has mounted. Never render a protected page through
@@ -347,7 +389,7 @@ function BaseLayoutContent({ children }: { children: React.ReactNode }) {
   if (isAppearanceGallery) return <div className="flex h-screen flex-col"><main className="min-h-0 flex-1">{children}</main></div>;
 
   // Show loading during auth initialization (except on callback route)
-  if ((isUserLoading || needsStaffSignIn) && !isCallbackRoute) {
+  if ((isUserLoading || needsStaffSignIn || (currentUser && !check)) && !isCallbackRoute) {
     return (
       <>
         <div className="bg-background flex h-screen flex-col items-center justify-center">
@@ -355,6 +397,27 @@ function BaseLayoutContent({ children }: { children: React.ReactNode }) {
         </div>
         <Toaster />
       </>
+    );
+  }
+
+  if (currentUser && !canLoadWorkspace && !isCallbackRoute) {
+    const message = workspaceMode === "suspended" ? "suspended"
+      : check?.error === "request" ? "unavailable"
+      : pendingCheckout && subscription?.can_manage_billing ? (checkoutSignIn ? "checkout" : "portalUnavailable")
+      : "contactOwner";
+    return (
+      <main className="bg-background grid min-h-svh place-items-center p-6" dir={direction}>
+        <section className="w-full max-w-md space-y-4 rounded-xl border bg-card p-6 text-start shadow-sm">
+          <IconAlertTriangle className="size-6 text-amber-600" aria-hidden="true" />
+          <h1 className="text-xl font-semibold">{t(`authLogin.workspace.${message}Title`)}</h1>
+          <p className="text-sm text-muted-foreground">{t(`authLogin.workspace.${message}`)}</p>
+          <div className="flex flex-wrap gap-2">
+            {checkoutSignIn && <Button asChild><a href={checkoutSignIn} onClick={openPortalInNativeBrowser}>{t("authLogin.workspace.continueCheckout")}</a></Button>}
+            {check?.error === "request" && <Button onClick={() => window.dispatchEvent(new Event("subscription:attention"))}>{t("authLogin.workspace.retry")}</Button>}
+            <Button variant="outline" onClick={logout}>{t("authLogin.workspace.signOut")}</Button>
+          </div>
+        </section>
+      </main>
     );
   }
 

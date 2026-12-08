@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { OctahedronLoader } from "@/components/ui/octahedron-loader";
 import { authService, AuthState } from "@/lib/auth/AuthService";
+import { openPortalInNativeBrowser, portalHref } from "@/lib/auth/portal-navigation";
 import { useUser } from "@/contexts/UserContext";
 import { Progress } from "@/components/ui/progress";
 import { ArrowRight, ArrowLeft, Building2, MapPin, Check } from "lucide-react";
@@ -216,7 +217,8 @@ export default function ControlCenterPage() {
                     loading={loading}
                     onSubmit={handleLogin}
                     onGoogleClick={handleGoogleLogin}
-                    onToggleMode={() => window.electronAPI.openExternalAuthUrl("https://prysm.co.il/pricing")}
+                    signupHref={portalHref("/signup", locale)}
+                    resetHref={portalHref("/forgot-password", locale)}
                   />
                 )}
                 {/* The banner's own background color fills the space around the whole, uncropped picture. */}
@@ -265,25 +267,27 @@ function LoginForm({
   loading,
   onSubmit,
   onGoogleClick,
-  onToggleMode,
+  signupHref,
+  resetHref,
 }: any) {
+  const { t } = useTranslation();
   return (
     <div className="flex items-center justify-center p-6 md:p-8">
       <form onSubmit={onSubmit} className="w-full max-w-sm">
         <div className="flex flex-col gap-6">
           <div className="flex flex-col items-center text-center">
-            <h1 className="text-2xl font-bold">ברוך שובך</h1>
+            <h1 className="text-2xl font-bold">{t("authLogin.controlCenter.welcome")}</h1>
             <p className="text-muted-foreground text-balance">
-              התחבר למרכז הבקרה
+              {t("authLogin.controlCenter.description")}
             </p>
           </div>
 
           <div className="grid gap-3">
-            <Label htmlFor="email">אימייל</Label>
+            <Label htmlFor="email">{t("authLogin.controlCenter.email")}</Label>
             <Input
               id="email"
               type="email"
-              dir="rtl"
+              autoComplete="username"
               placeholder="m@example.com"
               value={form.email}
               onChange={(e) =>
@@ -295,18 +299,19 @@ function LoginForm({
 
           <div className="grid gap-3">
             <div className="flex items-center">
-              <Label htmlFor="password">סיסמה</Label>
-              <a
-                href="#"
-                className="mr-auto text-sm text-end underline-offset-2 hover:underline"
+              <Label htmlFor="password">{t("authLogin.password")}</Label>
+              {resetHref && <a
+                href={resetHref}
+                onClick={openPortalInNativeBrowser}
+                className="ms-auto text-sm text-end underline-offset-2 hover:underline"
               >
-                שכחת סיסמה?
-              </a>
+                {t("authLogin.controlCenter.forgot")}
+              </a>}
             </div>
             <Input
               id="password"
               type="password"
-              dir="rtl"
+              autoComplete="current-password"
               value={form.password}
               onChange={(e) =>
                 setForm((prev: any) => ({ ...prev, password: e.target.value }))
@@ -320,12 +325,12 @@ function LoginForm({
             className="bg-general-primary hover:bg-general-primary/80 w-full"
             disabled={loading}
           >
-            {loading ? "מתחבר..." : "התחברות"}
+            {t(loading ? "authLogin.controlCenter.signingIn" : "authLogin.controlCenter.signIn")}
           </Button>
 
           <div className="after:border-border relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t">
             <span className="bg-card text-muted-foreground relative z-10 px-2">
-              או המשך עם
+              {t("authLogin.controlCenter.or")}
             </span>
           </div>
 
@@ -337,19 +342,15 @@ function LoginForm({
             disabled={loading}
           >
             <GoogleIcon />
-            התחבר עם Google
+            {t("authLogin.controlCenter.google")}
           </Button>
 
-          <div className="text-center text-sm">
-            אין לך חשבון?{" "}
-            <button
-              type="button"
-              onClick={onToggleMode}
-              className="underline underline-offset-4"
-            >
-              הירשם
-            </button>
-          </div>
+          {signupHref && <div className="text-center text-sm">
+            {t("authLogin.controlCenter.noAccount")}{" "}
+            <a href={signupHref} onClick={openPortalInNativeBrowser} className="underline underline-offset-4">
+              {t("authLogin.controlCenter.signUp")}
+            </a>
+          </div>}
         </div>
       </form>
     </div>

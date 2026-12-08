@@ -53,21 +53,8 @@ export function getStoredLocale(): AppLocale | null {
 }
 
 export function detectPreferredLocale(): AppLocale {
-  const stored = getStoredLocale();
-  if (stored) return stored;
-
-  // The Electron app is intentionally user-selected from Settings. Keep the
-  // public browser companion Hebrew-only until its separate rollout.
   if (!localeRoutingEnabled && !isElectronRenderer()) return defaultLocale;
-
-  if (typeof navigator !== "undefined") {
-    for (const language of navigator.languages ?? [navigator.language]) {
-      const locale = normalizeLocale(language);
-      if (locale) return locale;
-    }
-  }
-
-  return defaultLocale;
+  return getStoredLocale() ?? defaultLocale;
 }
 
 export function getActiveLocale(): AppLocale {
@@ -80,7 +67,8 @@ export function getActiveLocale(): AppLocale {
 }
 
 function isElectronRenderer(): boolean {
-  return typeof window !== "undefined" && Boolean(window.electronAPI);
+  // The web renderer also installs an electronAPI shim for Google OAuth.
+  return typeof window !== "undefined" && Boolean(window.electronAPI?.platform);
 }
 
 export function getDirection(locale: AppLocale): "rtl" | "ltr" {

@@ -218,6 +218,8 @@ def create_billing_payment(
     adapted = legacy_orders.change_payment(db, current_user, db_billing, payment=payment)
     if adapted is not None:
         return adapted
+    from services.terminal_checkout import guard_billing
+    guard_billing(db, billing_id)
     if payment.kind == "payment" and payment.amount <= 0:
         raise HTTPException(status_code=422, detail="Payment amount must be positive")
     if payment.kind == "adjustment" and payment.amount == 0:
@@ -249,6 +251,9 @@ def delete_billing_payment(
     adapted = legacy_orders.change_payment(db, current_user, db_billing, payment_id=payment_id)
     if adapted is not None:
         return adapted
+    from services.terminal_checkout import guard_billing, protect_payment
+    guard_billing(db, billing_id)
+    protect_payment(db, payment_id)
     db_payment = (
         db.query(BillingPayment)
         .filter(BillingPayment.id == payment_id, BillingPayment.billing_id == billing_id)
@@ -276,6 +281,8 @@ def update_billing(
     adapted = legacy_orders.update_billing(db, current_user, db_billing, payload, line_items)
     if adapted is not None:
         return adapted
+    from services.terminal_checkout import guard_billing
+    guard_billing(db, billing_id)
     payload.pop("compatibility_token", None)
 
     if "order_id" in payload or "contact_lens_id" in payload:
@@ -322,6 +329,9 @@ def delete_billing(
     current_user: User = Depends(get_current_user),
 ):
     billing = get_scoped_billing(db, current_user, billing_id)
+    from terminal_payment_models import TerminalOperation
+    if db.query(TerminalOperation.id).filter_by(billing_id=billing_id).first():
+        raise HTTPException(409, detail={"code": "terminal_payment_protected"})
     db.delete(billing)
     db.commit()
     return {"message": "Billing deleted successfully"}

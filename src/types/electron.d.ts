@@ -177,6 +177,7 @@ export interface ElectronAPI {
     defaultFileName: string;
   }) => Promise<{ success: boolean; canceled?: boolean; filePath?: string; error?: string }>;
   onUserLogoutBeforeClose: (callback: () => Promise<void> | void) => () => void;
+  onMessagingTopupReturn: (callback: (topup: { id: string; company: boolean }) => void) => () => void;
   onAuthCallbackUrl: (callback: (url: string) => void) => () => void;
   onDownloadProgress: (callback: (progress: { percent: number; transferred: number; total: number; bytesPerSecond: number }) => void) => () => void;
   onUpdateDownloaded: (callback: (info: { version: string }) => void) => () => void;

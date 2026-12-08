@@ -14,6 +14,12 @@ If the Google popup closes before the account chooser, check
 response means the web client ID or secret is missing from the running API;
 setting the secret in the repository root `.env` alone does not configure it.
 
+The local web app links signup, password recovery and subscription checkout to
+the separate Prysm account portal on `http://localhost:3002`. Start that portal
+from its own DevDesk entry when exercising these flows. A hosted staging build
+needs `VITE_PRYSM_PORTAL_URL` set to its own non-production portal to link to
+checkout.
+
 In Electron, orders and referrals go directly to the system default printer.
 If direct printing fails, the app opens the print dialog. Turn direct printing
 off under **Settings → Personal profile → Printing** to open the dialog every
@@ -105,6 +111,11 @@ qualification uses a separate redirect integration: `MESSAGING_ALLPAY_API_LOGIN`
 The subscription credentials and Hosted Fields integration remain unchanged.
 Legacy pending top-ups retain their original integration identity and mode.
 Hosted Fields require an approved real domain; use the redirect flow locally.
+New redirect checkouts return to messaging Payments in the originating web app
+or desktop app. For local desktop tests, the restricted messaging gateway must
+expose the HTTPS return page and the development app must own its Prysm URL
+scheme. The return only triggers the authenticated payment verification flow.
+Existing links retain their original Allpay return destination.
 
 For isolated local AI campaign testing, the existing local Agents24 app must be
 running. Fork the reviewed package using the official CLI into
@@ -137,3 +148,23 @@ start and stop with the app and use the same database. Apply Alembic through
 `0068_calendar_pull` before running the updated API. Startup never mutates the
 schema. See the [Google OAuth runbook](docs/references/google-oauth.md) for
 credentials, reconnect handling and Calendar settings.
+
+## Clinic terminal checkout
+
+The API owns the PayPlus operation and SUMIT document consumers. Apply the terminal
+checkout Alembic migration before starting the API. The consumers use PostgreSQL
+row locks and keep reconciling dispatched work when new charges are paused.
+
+For test checkout, set `CLINIC_TERMINAL_ENV=staging`, put the test clinic ID in
+`CLINIC_TERMINAL_CLINICS` and the separate SUMIT test organization ID in
+`CLINIC_TERMINAL_SUMIT_TEST_IDS`. Enable new charges with
+`CLINIC_TERMINAL_ENABLED=true`. Clinic admins connect the keys and reader in
+Settings → Payments & Receipts. Staging accepts only the SUMIT organization IDs
+listed above. Use provider-designated test organizations in that list.
+
+Set `API_PUBLIC_URL` to the reachable API origin when testing callbacks. The API
+also looks up transactions with PayPlus. A payment being checked still reserves the
+order and reader. Inspect that attempt in the provider dashboard before taking
+another payment by any method. For an unresolved SUMIT document, use Check document
+in the order to search for the original reference. The system only resubmits a
+document after a definitive provider rejection and an admin action.

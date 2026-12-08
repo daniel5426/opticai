@@ -28,6 +28,52 @@ beforeEach(async () => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
+it('switches staff on the current route and revokes the previous session after authentication', async () => {
+  const navigate = vi.fn()
+  auth.authService.setRouter({ navigate, state: { location: { pathname: '/inventory' } } }, null)
+  auth.authService.setClinicSession(clinic, worker)
+  navigate.mockClear()
+  apiClient.setSessionTokens('worker-access', 'worker-refresh')
+
+  request.mockImplementation(async (url: string) => {
+    if (url.endsWith('/login/password')) return response(401, { detail: 'Invalid credentials' })
+    throw new Error('Unexpected request')
+  })
+  await expect(auth.authService.switchClinicUser(ceo, 'wrong')).resolves.toBe(false)
+  expect(auth.authService.getSession()?.user).toMatchObject(worker)
+  expect(localStorage.getItem('auth_token')).toBe('worker-access')
+  expect(request).toHaveBeenCalledTimes(1)
+
+  request.mockImplementation(async (url: string) => {
+    if (url.endsWith('/login/password')) return response(200, { ...payload(ceo), clinic: null })
+    if (url.endsWith('/logout')) return response(200, {})
+    throw new Error('Unexpected request')
+  })
+  await expect(auth.authService.switchClinicUser(ceo, 'correct')).resolves.toBe(true)
+  expect(auth.authService.getSession()).toMatchObject({ user: ceo, clinic })
+  expect(localStorage.getItem('auth_token')).toBe('access')
+  expect(request.mock.calls.at(-1)?.[1].headers.Authorization).toBe('Bearer worker-access')
+  expect(navigate).not.toHaveBeenCalled()
+})
+
+it('keeps a stale request from refreshing or retrying as the newly selected user', async () => {
+  let complete: (result: ReturnType<typeof response>) => void = () => {}
+  request.mockImplementation((url: string) => {
+    if (url.endsWith('/auth/me')) return new Promise(resolve => { complete = resolve })
+    if (url.endsWith('/login/quick')) return Promise.resolve(response(200, payload()))
+    if (url.endsWith('/logout')) return Promise.resolve(response(200, {}))
+    throw new Error('Unexpected request')
+  })
+  auth.authService.setClinicSession(clinic, ceo)
+  apiClient.setSessionTokens('owner-access', 'owner-refresh')
+  const read = apiClient.getCurrentSession()
+  await expect(auth.authService.switchClinicUser(worker)).resolves.toBe(true)
+  complete(response(401, { detail: 'Could not validate credentials' }))
+  await expect(read).resolves.toMatchObject({ aborted: true })
+  expect(request.mock.calls.filter(([url]) => url.endsWith('/auth/me'))).toHaveLength(1)
+  expect(localStorage.getItem('auth_token')).toBe('access')
+})
+
 it('keeps the proven clinic token through CEO login, user logout, and window-close logout', async () => {
   request.mockImplementation(async (url: string) => {
     if (url.endsWith('/login/password')) return response(200, payload(ceo))

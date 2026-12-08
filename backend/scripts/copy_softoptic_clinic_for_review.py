@@ -186,8 +186,9 @@ def clone(source, target, source_clinic_id, target_email, execute):
 
     def prepare_layout(row):
         layout_parents[row["id"]] = row["parent_layout_id"]
+        ownership = {"company_id": to_company, "canonical_layout_id": None} if "company_id" in dst_layouts.c else {}
         return compatible_values(row, dst_layouts, clinic_id=clinic_id, parent_layout_id=None,
-                                 seed_key=None, is_seeded_default=False)
+                                 seed_key=None, is_seeded_default=False, **ownership)
 
     layout_map = copy_rows(source, target, layouts.order_by(layout.c.id), dst_layouts, prepare_layout)
     for old, parent in layout_parents.items():

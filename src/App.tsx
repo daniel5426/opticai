@@ -3,9 +3,9 @@ import React, { useEffect, Suspense, ReactNode } from "react";
 import { ThemeProvider } from "@/components/theme-provider";
 import { useTranslation } from "react-i18next";
 import "./localization/i18n";
-import { updateAppLanguage } from "./helpers/language_helpers";
 import { router } from "@/routes/router";
 import { keepModifiedLinkClicksInApp } from "@/lib/in-app-link-clicks";
+import { isMessagingTopupId } from "@/lib/messaging-topup-return";
 import { RouterProvider } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { authService } from "@/lib/auth/AuthService";
@@ -76,7 +76,7 @@ const Loading = ({ label }: { label: string }) => (
 );
 
 export default function App() {
-  const { i18n, t } = useTranslation();
+  const { t } = useTranslation();
 
   useEffect(() => {
     if (!window.electronAPI?.platform) return;
@@ -84,8 +84,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    updateAppLanguage(i18n);
-
     // Listen for Google OAuth codes from other tabs (system browser redirect)
     const channel = new BroadcastChannel("google-oauth-channel");
     channel.onmessage = (event) => {
@@ -103,7 +101,16 @@ export default function App() {
     return () => {
       channel.close();
     };
-  }, [i18n]);
+  }, []);
+
+  useEffect(() => window.electronAPI?.onMessagingTopupReturn?.(({ id, company }) => {
+    if (isMessagingTopupId(id)) {
+      void router.navigate({
+        to: company ? '/control-center/settings' : '/settings',
+        search: { messaging_topup: `topup-${id}` },
+      });
+    }
+  }), []);
 
   useEffect(() => {
     if (!window.electronAPI?.onUserLogoutBeforeClose) return;
@@ -116,11 +123,12 @@ export default function App() {
   useEffect(() => {
     const invalidate = (event: Event) => invalidateRecordQueries(queryClient, event, authService.getSession()?.user?.company_id)
     window.addEventListener("prysm:client-records-changed", invalidate)
-    let previousCompany = authService.getSession()?.user?.company_id
+    let previousSession = authService.getSession()
     const unsubscribe = authService.subscribe((_state, session) => {
-      const company = session?.user?.company_id
-      if (company !== previousCompany) queryClient.clear()
-      previousCompany = company
+      if (session?.user?.id !== previousSession?.user?.id ||
+          session?.user?.company_id !== previousSession?.user?.company_id ||
+          session?.clinic?.id !== previousSession?.clinic?.id) queryClient.clear()
+      previousSession = session
     })
     return () => { window.removeEventListener("prysm:client-records-changed", invalidate); unsubscribe() }
   }, [])

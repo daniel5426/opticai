@@ -211,6 +211,7 @@ jobs:
           deploy_and_wait opticai API
           retry_health https://api.prysm.co.il/health
           retry_health https://api.prysm.co.il/health/database
+          retry_health https://api.prysm.co.il/health/agent
 
           # Use the verified backend source and the billing service's configured
           # command; the API's auto-detected manifest would start uvicorn instead.

@@ -1,3 +1,4 @@
+import { TerminalPaymentPanel } from "@/components/billing/TerminalPaymentPanel";
 import React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,7 +18,7 @@ import { History, Loader2, Plus, Trash2 } from "lucide-react";
 import { Billing, BillingPayment, OrderLineItem } from "@/lib/db/schema-interface";
 import { BillingPaymentMenu } from "@/components/billing/BillingPaymentMenu";
 import { editBillingLineTotal, editBillingSummary } from "@/lib/billing-summary";
-import { groupLineTotal } from "@/lib/order-groups";
+import { applyBillingLinePrice, billingLineDisplayPrice, groupLineTotal } from "@/lib/order-groups";
 import { DiscountPicker } from "@/components/billing/DiscountPicker";
 import { discountLine, type DiscountDefinition } from "@/lib/discounts";
 import { CompactBillingView } from "@/components/billing/CompactBillingView";
@@ -93,6 +94,8 @@ interface BillingTabProps {
   compactDisabled?: boolean;
   onSaveBilling?: (billing?: Billing, items?: OrderLineItem[]) => Promise<boolean>;
   canPay?: boolean;
+  terminalChargeDisabled?: boolean;
+  onTerminalPaymentChange?: () => void;
   paymentAdapter?: { create: (payment: {amount: number; paid_at: string; kind: "payment"}) => Promise<BillingPayment>; remove: (paymentId: number) => Promise<boolean> };
   billingFormData: Billing;
   setBillingFormData: React.Dispatch<React.SetStateAction<Billing>>;
@@ -109,6 +112,8 @@ export function BillingTab({
   onSaveBilling,
   canPay = true,
   paymentAdapter,
+  terminalChargeDisabled,
+  onTerminalPaymentChange,
   billingFormData,
   setBillingFormData,
   orderLineItems,
@@ -453,6 +458,9 @@ export function BillingTab({
           if (field === "line_total") {
             return editBillingLineTotal(item, parseNumberInput(value) ?? 0);
           }
+          if (field === "price" && item.source_slot === "lens_both") {
+            return applyBillingLinePrice(item, parseNumberInput(value) ?? 0);
+          }
           const updatedItem = { ...item, manually_edited: true };
           const numericFields = ["price", "quantity", "discount", "discount_percent"];
           if (numericFields.includes(field)) {
@@ -560,6 +568,14 @@ export function BillingTab({
       recentPayments={paymentHistory}
       formatCurrency={formatCurrency}
       formatDate={formatPaymentDate}
+      terminal={isPaymentDropdownOpen && billingFormData.id && billingCurrency === "ILS" ? <TerminalPaymentPanel
+        key={billingFormData.id} billingId={billingFormData.id} amount={newPaymentAmount}
+        chargeDisabled={!canPay || terminalChargeDisabled || savingNewPayment} formatCurrency={formatCurrency}
+        onPaymentChange={() => {
+          onTerminalPaymentChange?.();
+          void refreshPaymentState();
+        }}
+      /> : null}
     />
   );
 
@@ -754,7 +770,7 @@ export function BillingTab({
                         <Input
                           type="number"
                           step={MONEY_STEP}
-                          value={formatNumberInputValue(item.price, true)}
+                          value={formatNumberInputValue(billingLineDisplayPrice(item), true)}
                           onChange={(e) =>
                             handleLineItemChange(
                               item.id!,
@@ -766,7 +782,7 @@ export function BillingTab({
                         />
                       ) : (
                         <span className="block w-full truncate text-sm">
-                          {formatCurrency(item.price, item.currency)}
+                          {formatCurrency(billingLineDisplayPrice(item), item.currency)}
                         </span>
                       )}
                     </td>

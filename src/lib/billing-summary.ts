@@ -5,7 +5,8 @@ const money = (value: number) => Math.round(value * 100) / 100;
 
 // Keep summary edits representable by the existing item/discount API.
 export function editBillingSummary(billing: Billing, items: OrderLineItem[], field: string, value: number, adjustmentLabel: string) {
-  if (value === Number(billing[field as keyof Billing] || 0)) return { billing, items };
+  const isDiscount = field === 'discount_amount' || field === 'discount_percent';
+  if (!isDiscount && value === Number(billing[field as keyof Billing] || 0)) return { billing, items };
   const subtotal = Number(billing.total_before_discount) || 0;
   const discount = Number(billing.discount_amount) || 0;
   const offsets = billingLineOffsets(billing, items);
@@ -23,9 +24,13 @@ export function editBillingSummary(billing: Billing, items: OrderLineItem[], fie
     }];
     nextBilling.discount_amount = field === 'total_after_discount' ? money(Math.max(0, beforeHeaderDiscount + delta - value)) : Math.min(discount, value);
     nextBilling.discount_percent = 0;
-  } else if (field === 'discount_amount') nextBilling.discount_amount = Math.min(value, subtotal);
-  else if (field === 'discount_percent') nextBilling.discount_amount = money(subtotal * Math.min(value, 100) / 100);
-  else return { billing: { ...billing, [field]: value }, items };
+  } else if (isDiscount) {
+    const amount = field === 'discount_percent' ? money(subtotal * Math.min(value, 100) / 100) : Math.min(value, subtotal);
+    const previousAmount = discount || money(subtotal * (Number(billing.discount_percent) || 0) / 100);
+    if (amount === previousAmount) return { billing, items };
+    nextBilling.discount_amount = amount;
+    nextBilling.discount_percent = 0;
+  } else return { billing: { ...billing, [field]: value }, items };
   nextBilling = recalculateLineBilling(nextBilling, nextItems, billing, items);
   nextBilling.discount_percent = nextBilling.total_before_discount ? money((nextBilling.discount_amount || 0) / nextBilling.total_before_discount * 100) : 0;
   return { billing: nextBilling, items: nextItems };

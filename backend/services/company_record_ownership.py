@@ -81,8 +81,11 @@ def validate_records(db, rows):
                         raise HTTPException(422, "companyClients.invalidExam")
                     if row.layout_id:
                         layout = load(ExamLayout, row.layout_id)
-                        clinic = db.get(Clinic, layout.clinic_id) if layout and layout.clinic_id else None
-                        if not layout or clinic and clinic.company_id != scope(exam)[0]:
+                        if not layout:
+                            raise HTTPException(403, "companyClients.layoutCompany")
+                        clinic = load(Clinic, layout.clinic_id) if layout.company_id is None else None
+                        layout_company_id = layout.company_id or (clinic.company_id if clinic else None)
+                        if layout_company_id is not None and layout_company_id != scope(exam)[0]:
                             raise HTTPException(403, "companyClients.layoutCompany")
                 elif isinstance(row, ReferralEye) and not load(Referral, row.referral_id):
                     raise HTTPException(422, "companyClients.invalidReferral")

@@ -6,6 +6,7 @@ import QRCode from 'qrcode';
 import { useUser } from '@/contexts/UserContext';
 import { useAppLocale } from '@/localization/use-app-locale';
 import { apiClient } from '@/lib/api-client';
+import { authService } from '@/lib/auth/AuthService';
 import { readScannerEvents, replayScan, setScanChoice, setScanDispatcher, useScanTargetsVersion, visibleScanTargets, type ScanCommand, type ScannerDevice } from '@/lib/scanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -72,6 +73,7 @@ export function ScannerProvider({ children }: { children: React.ReactNode }) {
   const [info, setInfo] = useState<ScanCommand | null>(null);
   const [choice, setChoice] = useState<{title: string; choices: {label: string; value: string}[]; resolve: (value: string | null) => void} | null>(null);
   const activeAck = useRef<((status:string)=>Promise<void>) | null>(null);
+  const mounted = useRef(false);
   const choiceRef = useRef(choice); choiceRef.current = choice;
   const readerSignals = useRef(new Map<string, AbortSignal>());
   const submissions = useRef(new Map<string, Promise<ScanCommand | null>>());
@@ -114,7 +116,17 @@ export function ScannerProvider({ children }: { children: React.ReactNode }) {
     finally {if(activeClinic.current===clinicId)setHistoryLoading(false);}
   },[clinicId,api]);
   const ask = useCallback((title: string, choices: {label: string; value: string}[]) => new Promise<string | null>(resolve => {void activeAck.current?.('awaiting_confirmation').catch(()=>{});setChoice({ title, choices, resolve });}), []);
-  useEffect(() => { setScanChoice(ask); return () => { setScanChoice(undefined); choiceRef.current?.resolve(null); infoDone.current?.(); }; }, [ask]);
+  useEffect(() => {
+    mounted.current = true;
+    setScanChoice(ask);
+    return () => {
+      mounted.current = false;
+      context.current = crypto.randomUUID();
+      setScanChoice(undefined);
+      choiceRef.current?.resolve(null);
+      infoDone.current?.();
+    };
+  }, [ask]);
   useEffect(() => {
     // Retain the settings page's existing connect-phone action.
     const show = () => { setError(''); setConnect(true); }; window.addEventListener('prysm:scan-history', show);
@@ -154,7 +166,15 @@ export function ScannerProvider({ children }: { children: React.ReactNode }) {
     const pulse = setInterval(() => { void heartbeat().catch(e => setError(e.message)); }, 10000);
     const visibility = () => { void syncReceiver(device).catch(() => {}); };
     document.addEventListener('visibilitychange', visibility);
-    return () => { controller.abort(); clearInterval(pulse); clearTimeout(timer); document.removeEventListener('visibilitychange', visibility); receiverSync.current=null; void api(`/devices/${device.id}/receiver`, { method: 'PUT', body: JSON.stringify({ secret: device.secret, lease: lease.current, context: context.current, active: false }) }).catch(() => {}); };
+    return () => {
+      controller.abort(); clearInterval(pulse); clearTimeout(timer);
+      document.removeEventListener('visibilitychange', visibility);
+      receiverSync.current = null;
+      const session = authService.getSession();
+      if (session?.user?.id === currentUser.id) {
+        void api(`/devices/${device.id}/receiver`, { method: 'PUT', body: JSON.stringify({ secret: device.secret, lease: lease.current, context: context.current, active: false }) }).catch(() => {});
+      }
+    };
   }, [enabled, device?.id, clinicId, currentUser?.id, api, syncReceiver]);
   useEffect(() => {
     if (!enabled || !device?.secret || !currentUser?.id) return;
@@ -228,7 +248,10 @@ export function ScannerProvider({ children }: { children: React.ReactNode }) {
     processed.current.set(scan.id, status);
     if (processed.current.size > 500) processed.current.delete(processed.current.keys().next().value!);
     await ack(status).catch(() => {}); inFlight.current.get(scan.id)?.resolve(); inFlight.current.delete(scan.id); activeAck.current=null;
-    if (reapply && scan.variant_id) { await new Promise(resolve=>setTimeout(resolve,150)); void replayScan(scan.variant_id).catch(e=>setError(e.message)); }
+    if (reapply && scan.variant_id) {
+      await new Promise(resolve => setTimeout(resolve, 150));
+      if (mounted.current) void replayScan(scan.variant_id).catch(e => setError(e.message));
+    }
   };
   useEffect(() => {
     if (!enabled || !clinicId || !currentUser?.id) { setScanDispatcher(undefined); return; }

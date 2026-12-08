@@ -1,3 +1,4 @@
+import { ALL_CLINICS, parseColumnFilters } from "@/lib/column-filters";
 import { TableExportContext } from "@/components/table-export/context";
 import { TableExportButton } from "@/components/table-export/TableExportButton";
 import type { ExportConfig, ExportFilter, ExportTable } from "@/lib/table-exports";
@@ -28,6 +29,8 @@ export type TableFiltersBarSelect = {
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
+  /** Display a selection managed by the column checkboxes. */
+  selectionLabel?: string;
   options: readonly FilterOption[] | FilterOption[];
   widthClassName?: string;
   ariaLabel?: string;
@@ -43,13 +46,13 @@ export const TableFiltersContext = React.createContext<TableFiltersBarSelect[]>(
 export function TableFilterSelect({ filter }: { filter: TableFiltersBarSelect }) {
   const { direction } = useAppLocale();
   return (
-    <Select value={filter.value} onValueChange={filter.onChange} dir={direction} clearable={!filter.columnKey}>
+    <Select value={filter.selectionLabel ? "" : filter.value} onValueChange={filter.onChange} dir={direction} clearable={!filter.columnKey}>
       <SelectTrigger
         aria-label={filter.ariaLabel || filter.placeholder}
         data-canvas-surface=""
-        className={cn(canvasSurfaceClassName, "h-9", filter.widthClassName || "w-[160px]")}
+        className={cn(canvasSurfaceClassName, "h-9", filter.widthClassName || "w-[160px]", filter.selectionLabel && "data-[placeholder]:text-foreground")}
       >
-        <SelectValue placeholder={filter.placeholder} />
+        <SelectValue placeholder={filter.selectionLabel || filter.placeholder} />
       </SelectTrigger>
       <SelectContent dir={direction}>
         {filter.options.map(option => (
@@ -113,7 +116,16 @@ export function TableFiltersBar({
     return { key, value: filter.value || "all", label: t(`tableExport.${filterLabels[key] || `column.${key}`}`), options: filter.options.map(option => ({ value: option.value, label: option.value === "all" ? t("tableExport.all") : t(`tableExport.value.${option.value}`, { defaultValue: option.label }) })) };
   });
   const clinicFilter = effectiveFilters.find(filter => filter.key === "clinic");
-  const clinicName = exportConfig?.clinicId == null ? t("tableExport.allClinics") : clinicFilter?.value === "current" ? t("companyClients.currentClinic") : clinicFilter?.options.find(option => option.value === String(exportConfig.clinicId))?.label || String(exportConfig.clinicId);
+  const selectedClinics = parseColumnFilters(exportConfig?.columnFilters).clinic;
+  const selectedClinicName = selectedClinics === ALL_CLINICS
+    ? t("companyClients.allClinics")
+    : Array.isArray(selectedClinics) && selectedClinics.length === 0
+      ? t("columnFilters.noClinicsSelected")
+      : selectedClinics !== undefined
+        ? t("companyClients.selectedBranches")
+        : undefined;
+  const clinicName = selectedClinicName ?? clinicFilter?.selectionLabel
+    ?? (exportConfig?.clinicId == null ? t("tableExport.allClinics") : clinicFilter?.value === "current" ? t("companyClients.currentClinic") : clinicFilter?.options.find(option => option.value === String(exportConfig.clinicId))?.label || String(exportConfig.clinicId));
   const exportButton = exportConfig ? <TableExportButton snapshot={{ ...exportConfig, search: searchValue, filters: [...exportFilters, ...(exportConfig.filters || [])], clinicName }} /> : null;
   const visibleFilters = effectiveFilters.filter(filter => showColumnSelects || !filter.columnKey);
   const orderedFilters = direction === "rtl" ? [...visibleFilters].reverse() : visibleFilters;

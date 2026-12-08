@@ -2,6 +2,7 @@ import csv
 import json
 from collections import Counter
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -739,17 +740,20 @@ def test_regular_order_keeps_opticsoft_glasses_type_and_lab_note_in_their_fields
         assert sun["details"]["notes"] == "הערה"
 
 
-def test_migrate_lookups_keeps_lens_frame_and_contact_lens_colors_apart(tmp_path):
+@pytest.mark.parametrize("configured_frame_lists", [False, True])
+def test_migrate_lookups_keeps_lens_frame_and_contact_lens_colors_apart(tmp_path, configured_frame_lists):
     for filename, name in (("optic_tv_lens_color.csv", "Brown 80%"), ("optic_tv_contact_color.csv", "Aqua")):
         with (tmp_path / filename).open("w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=["name"])
             writer.writeheader()
             writer.writerow({"name": name})
-    with (tmp_path / "optic_glasses_presc.csv").open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=["code", "frame_color"])
-        writer.writeheader()
-        writer.writerow({"code": "1", "frame_color": "Matte black"})
-        writer.writerow({"code": "2", "frame_color": ""})
+    _write_csv(tmp_path / "optic_glasses_presc.csv", [
+        {"code": str(index), "frame_color": "Matte black", "frame_supplier": "Order brand"}
+        for index in range(1, 11)
+    ])
+    if configured_frame_lists:
+        _write_csv(tmp_path / "optic_tv_frame_supplier.csv", [{"name": "Configured brand"}])
+        _write_csv(tmp_path / "optic_tv_frame_color.csv", [{"name": "Configured color"}])
 
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -768,8 +772,8 @@ def test_migrate_lookups_keeps_lens_frame_and_contact_lens_colors_apart(tmp_path
         names = lambda model: [name for (name,) in db.query(model.name).filter_by(clinic_id=clinic.id)]
         assert names(LookupColor) == ["Brown 80%"]
         assert names(LookupContactLensColor) == ["Aqua"]
-        # OpticSoft has no frame color list; the orders' frame colors make it.
-        assert names(LookupFrameColor) == ["Matte black"]
+        assert names(LookupFrameColor) == ["Configured color" if configured_frame_lists else "Matte black"]
+        assert names(LookupManufacturer) == ["Configured brand" if configured_frame_lists else "Order brand"]
 
 
 def test_migrate_lookups_puts_contact_lens_models_in_the_contact_lens_model_list(tmp_path):

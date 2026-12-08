@@ -1,4 +1,5 @@
 import * as React from "react"
+import { useUser } from "@/contexts/UserContext"
 import { useTableFilterLookups } from "@/hooks/useTableFilterLookups"
 import { TableExportContext } from "@/components/table-export/context"
 import { TableFilterSelect, TableFiltersContext, type TableFiltersBarSelect } from "@/components/table-filters-bar"
@@ -7,9 +8,11 @@ import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
+  ALL_CLINICS,
   serializeColumnFilters,
   describeColumnFilter,
   isActiveColumnFilter,
@@ -33,16 +36,21 @@ interface ColumnFiltersContextValue {
 
 const ColumnFiltersContext = React.createContext<ColumnFiltersContextValue | null>(null)
 
+// Undefined means this table shows all clinics until the user chooses a scope.
+const ClinicFilterDefaultContext = React.createContext<number | undefined>(undefined)
+
+export function ClinicFilterDefault({ clinicId, children }: { clinicId?: number; children: React.ReactNode }) {
+  return <ClinicFilterDefaultContext.Provider value={clinicId}>{children}</ClinicFilterDefaultContext.Provider>
+}
+
 export function ColumnFiltersProvider({
   filters,
   definitions,
   onChange,
   headerSelects = [],
-  moveClinicScope = false,
   children,
 }: ColumnFiltersContextValue & {
   headerSelects?: TableFiltersBarSelect[]
-  moveClinicScope?: boolean
   children: React.ReactNode
 }) {
   const { t } = useTranslation()
@@ -50,12 +58,7 @@ export function ColumnFiltersProvider({
   const exportConfig = React.useContext(TableExportContext)
   const filteredExport = React.useMemo(() => exportConfig ? { ...exportConfig, columnFilters: serializeColumnFilters(filters) } : null, [exportConfig, filters])
   const inheritedSelects = React.useContext(TableFiltersContext)
-  const selects = [
-    ...headerSelects,
-    ...inheritedSelects.map(select => moveClinicScope && select.key === "clinic"
-      ? { ...select, columnKey: "clinic", showInColumn: true }
-      : select),
-  ]
+  const selects = [...headerSelects, ...inheritedSelects]
   return (
     <TableExportContext.Provider value={filteredExport}>
       <TableFiltersContext.Provider value={selects}>
@@ -66,7 +69,7 @@ export function ColumnFiltersProvider({
 }
 
 function isActiveSelect(select: TableFiltersBarSelect) {
-  return Boolean(select.value) && select.value !== (select.defaultValue ?? "all")
+  return !select.selectionLabel && Boolean(select.value) && select.value !== (select.defaultValue ?? "all")
 }
 
 /** Column filters for a table: controlled by the page (URL/server) when provided, otherwise local. */
@@ -88,10 +91,55 @@ function isLookupFilter(definition: ColumnFilterDefinition<any>) {
 }
 function LookupFilterEditor({ definition, value, onChange }: { definition: ColumnFilterDefinition<any>; value: ColumnFilterValue | undefined; onChange: (value: ColumnFilterValue | undefined) => void }) {
   const [lookup] = useTableFilterLookups([definition])
-  return <OptionsFilterEditor options={lookup.options ?? []} value={Array.isArray(value) ? value : []} onChange={onChange} />
+  const defaultClinicId = React.useContext(ClinicFilterDefaultContext)
+  const options = lookup.options ?? []
+  if (definition.key === "clinic") {
+    const all = value === ALL_CLINICS || (value === undefined && defaultClinicId === undefined)
+    const selected = all ? options.map(option => option.value)
+      : Array.isArray(value) ? value : [String(value ?? defaultClinicId)]
+    return <ClinicOptionsFilter options={options} value={selected} onChange={onChange} />
+  }
+  return <OptionsFilterEditor options={options} value={Array.isArray(value) ? value : []} onChange={onChange} />
+}
+
+function ClinicOptionsFilter({
+  options,
+  value,
+  onChange,
+}: {
+  options: NonNullable<ColumnFilterDefinition["options"]>
+  value: string[]
+  onChange: (value: ColumnFilterValue) => void
+}) {
+  const { t } = useTranslation()
+  const { currentClinic } = useUser()
+  const allChecked = options.length > 0 && options.every(option => value.includes(option.value))
+  return (
+    <OptionsFilterEditor
+      options={options}
+      value={value}
+      onChange={next => onChange(next ?? [])}
+      currentClinic={currentClinic?.id == null ? undefined : String(currentClinic.id)}
+      selectAll={
+        <label className="flex cursor-pointer items-center gap-2 rounded-md border-b px-1 py-1.5 text-sm font-medium">
+          <Checkbox
+            checked={allChecked || (options.some(option => value.includes(option.value)) ? "indeterminate" : false)}
+            disabled={!options.length}
+            onCheckedChange={() => onChange(allChecked ? [] : ALL_CLINICS)}
+          />
+          {t("companyClients.allClinics")}
+        </label>
+      }
+    />
+  )
 }
 function LookupFilterSummary({ definition, value }: { definition: ColumnFilterDefinition<any>; value: ColumnFilterValue }) {
+  const { t } = useTranslation()
   const [lookup] = useTableFilterLookups([definition])
+  if (definition.key === "clinic") {
+    if (value === ALL_CLINICS) return <>{t("companyClients.allClinics")}</>
+    if (Array.isArray(value) && value.length === 0) return <>{t("columnFilters.noClinicsSelected")}</>
+  }
   return <>{describeColumnFilter(lookup, value)}</>
 }
 
@@ -104,7 +152,7 @@ function useColumnFilter(filterKey: string | undefined) {
   return {
     definition,
     value,
-    active: isActiveColumnFilter(value),
+    active: definition.key === "clinic" ? value !== undefined : isActiveColumnFilter(value),
     setValue: (next: ColumnFilterValue | undefined) => context.onChange(setColumnFilter(context.filters, filterKey, next)),
   }
 }
@@ -132,7 +180,7 @@ export function useFormatFilterDate() {
 }
 
 /** Funnel button rendered inside a column header. Renders nothing when the column has no filter definition. */
-export function ColumnFilterControl({ filterKey }: { filterKey?: string }) {
+export function ColumnFilterControl({ filterKey, showLabel }: { filterKey?: string; showLabel?: boolean }) {
   const { t } = useTranslation()
   const { direction } = useAppLocale()
   const filter = useColumnFilter(filterKey)
@@ -154,6 +202,7 @@ export function ColumnFilterControl({ filterKey }: { filterKey?: string }) {
           data-active={active || undefined}
           className={cn(
             "relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            showLabel && "h-8 w-auto gap-1.5 px-2 text-xs",
             active
               ? "bg-primary/10 text-primary hover:bg-primary/15"
               : "text-muted-foreground/60 hover:bg-muted/70 hover:text-foreground",
@@ -161,6 +210,7 @@ export function ColumnFilterControl({ filterKey }: { filterKey?: string }) {
           )}
         >
           <Filter className={cn("h-3.5 w-3.5", active && "fill-current")} />
+          {showLabel && columnLabel}
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -264,10 +314,14 @@ function OptionsFilterEditor({
   options,
   value,
   onChange,
+  currentClinic,
+  selectAll,
 }: {
   options: readonly { value: string; label: string }[]
   value: string[]
   onChange: (value: ColumnFilterValue | undefined) => void
+  currentClinic?: string
+  selectAll?: React.ReactNode
 }) {
   const { t } = useTranslation()
   const [query, setQuery] = React.useState("")
@@ -282,6 +336,7 @@ function OptionsFilterEditor({
 
   return (
     <div className="space-y-2">
+      {selectAll}
       {options.length > OPTION_SEARCH_THRESHOLD && (
         <Input
           value={query}
@@ -296,15 +351,25 @@ function OptionsFilterEditor({
         ) : (
           visible.map((option) => {
             const checked = value.includes(option.value)
-            return (
+            const current = option.value === currentClinic
+            const row = (
               <label
                 key={option.value}
-                className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-muted/70"
+                className={cn(
+                  "flex cursor-pointer items-center gap-2 rounded-md border border-transparent px-1 py-1.5 text-sm hover:bg-muted/70",
+                  current && "border-primary/40",
+                )}
               >
                 <Checkbox checked={checked} onCheckedChange={() => toggle(option.value)} />
                 <span className="truncate">{option.label}</span>
               </label>
             )
+            return current ? (
+              <Tooltip key={option.value} disableHoverableContent>
+                <TooltipTrigger asChild>{row}</TooltipTrigger>
+                <TooltipContent className="pointer-events-none">{t("companyClients.currentClinic")}</TooltipContent>
+              </Tooltip>
+            ) : row
           })
         )}
       </div>
@@ -374,7 +439,8 @@ export function ActiveColumnFilters({ className, showSelects = true }: { classNa
   const formatDate = useFormatFilterDate()
   if (!context) return null
   const { filters, definitions, onChange } = context
-  const active = definitions.filter((definition) => isActiveColumnFilter(filters[definition.key]))
+  const active = definitions.filter(definition =>
+    definition.key === "clinic" ? filters.clinic !== undefined : isActiveColumnFilter(filters[definition.key]))
   const activeSelects = showSelects ? selects.filter(select => select.columnKey && isActiveSelect(select)) : []
   if (active.length === 0 && activeSelects.length === 0) return null
 

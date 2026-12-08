@@ -6,7 +6,8 @@ from fastapi import HTTPException
 from sqlalchemy import func
 from models import Company, Subscription, Clinic, Settings
 from campaign_models import (MessagingAccount, MessagingCatalog, MessagingClinic, MessagingLedger,
-                            MessagingTopup, MessagingRefund, MessagingPeriod, CampaignDelivery, now, uid)
+                            MessagingTopup, MessagingRefund, MessagingPeriod, CampaignDelivery,
+                            CampaignContactClaim, now, uid)
 from services.subscription_service import aware
 from services.saas_billing import month_after
 from services import allpay, billing_receipts
@@ -203,15 +204,54 @@ def settle_delivery(db, delivery, billable):
     if billable:
         entry(db, acct.company_id, 'usage:' + delivery.id, 'usage', -delivery.cost, delivery.clinic_id, delivery.id)
     if not billable:
-        from campaign_models import CampaignContactClaim
         db.query(CampaignContactClaim).filter_by(delivery_id=delivery.id).delete(synchronize_session=False)
+
+
+def cancel_queued_deliveries(db, acct, deliveries):
+    """Cancel a locked set of unsubmitted deliveries under the company account lock."""
+    if not deliveries:
+        return
+    unsettled = [delivery for delivery in deliveries if not delivery.settled]
+    anchors = {aware(delivery.period_start) for delivery in unsettled if delivery.period_start and delivery.allowance}
+    periods = {}
+    if anchors:
+        db.flush()
+        rows = db.query(MessagingPeriod).filter(
+            MessagingPeriod.company_id == acct.company_id,
+            MessagingPeriod.period_start.in_(anchors),
+        ).populate_existing().all()
+        periods = {aware(period.period_start): period for period in rows}
+
+    acct.reserved -= sum(delivery.cost for delivery in unsettled)
+    for delivery in unsettled:
+        period = periods.get(aware(delivery.period_start))
+        if period and delivery.allowance:
+            held = delivery.channel + '_held'
+            setattr(period, held, getattr(period, held) - delivery.allowance)
+        entry(db, acct.company_id, 'settle:' + delivery.id, 'release',
+              delivery.cost, delivery.clinic_id, delivery.id)
+
+    current = periods.get(aware(acct.period_start))
+    if current is not None:
+        sync_email_alias(acct, current)
+    identifiers = [delivery.id for delivery in unsettled]
+    for offset in range(0, len(identifiers), 1000):
+        db.query(CampaignContactClaim).filter(
+            CampaignContactClaim.delivery_id.in_(identifiers[offset:offset + 1000]),
+        ).delete(synchronize_session=False)
+    identifiers = [delivery.id for delivery in deliveries]
+    for offset in range(0, len(identifiers), 1000):
+        db.query(CampaignDelivery).filter(
+            CampaignDelivery.id.in_(identifiers[offset:offset + 1000]),
+        ).update({'status': 'cancelled', 'settled': True}, synchronize_session='fetch')
 
 
 def payment_options(row):
     return {'messaging': True, 'integration_login': row.provider_login or settings.ALLPAY_API_LOGIN, 'test_mode': row.test_mode}
 
 
-def topup(db, user, amount_minor, request_key, locale):
+def topup(db, user, amount_minor, request_key, locale, *, return_surface=None, workspace='clinic', request_origin=None):
+    from services.messaging_checkout_return import success_url
     if user.role_level < 4: reject('ceo_required', 403)
     from services.campaign_filters import normalize
     if not normalize('email', user.email): reject('billing_email_required', 422)
@@ -234,7 +274,7 @@ def topup(db, user, amount_minor, request_key, locale):
         'currency_display': 'ILS', 'currency_payment': 'ILS', 'lang': locale.upper(),
         'client_name': user.full_name or user.username, 'client_email': user.email,
         'webhook_url': (settings.MESSAGING_PAYMENT_PUBLIC_URL or settings.API_PUBLIC_URL) + '/api/v1/subscriptions/webhooks/allpay',
-        'success_url': settings.SITE_URL + '/account/billing?messaging_topup=' + row.id,
+        'success_url': success_url(row.id, locale, row.checkout_mode, return_surface, workspace, request_origin),
         'expire': int((now() + timedelta(days=7)).timestamp())}
     try:
         result = allpay.request('getpayment', body, **payment_options(row))

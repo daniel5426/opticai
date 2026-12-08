@@ -1,4 +1,5 @@
 import React from "react"
+import type { ColumnFilters } from "@/lib/column-filters"
 import { useParams } from "@tanstack/react-router"
 import { ReferralTable } from "@/components/referral-table"
 import { useQueryClient } from "@tanstack/react-query"
@@ -17,6 +18,7 @@ export function ClientReferralTab({ enabled = true }: ClientReferralTabProps) {
   const { clientId } = useParams({ from: "/clients/$clientId" })
   const clientIdNum = Number(clientId)
   const queryClient = useQueryClient()
+  const [columnFilters, setColumnFilters] = React.useState<ColumnFilters>({})
   const referralsQuery = useClientReferralsQuery(clientIdNum, enabled)
   const queryKey = clientQueryKeys.referrals(clientIdNum)
 
@@ -36,6 +38,8 @@ export function ClientReferralTab({ enabled = true }: ClientReferralTabProps) {
       onReferralDeleted={handleReferralDeleted}
       onReferralDeleteFailed={handleReferralDeleteFailed}
       clientId={clientIdNum}
+      columnFilters={columnFilters}
+      onColumnFiltersChange={setColumnFilters}
       loading={referralsQuery.isLoading}
       fillHeight
     />

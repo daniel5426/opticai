@@ -41,6 +41,7 @@ from models import (  # noqa: E402
     ContactLensOrder,
     EmailLog,
     ExamLayout,
+    ExamLayoutClinicActivation,
     ExamLayoutInstance,
     Family,
     File,
@@ -111,6 +112,13 @@ def _source_columns(source: Session, model: type[Any]) -> set[str]:
     if key not in cache:
         cache[key] = {column["name"] for column in inspect(source.get_bind()).get_columns(table.name, schema=table.schema)}
     return cache[key]
+
+
+def _source_layout_scope(source: Session, company_id: int, clinic_ids: list[int]):
+    legacy_scope = ExamLayout.clinic_id.in_(clinic_ids)
+    if "company_id" in _source_columns(source, ExamLayout):
+        return or_(ExamLayout.company_id == company_id, ExamLayout.company_id.is_(None) & legacy_scope)
+    return legacy_scope
 
 
 def _source_scalars(source: Session, model: type[Any], statement: Any) -> Any:
@@ -214,9 +222,10 @@ def _delete_target_accounts(target: Session, company_ids: set[int]) -> None:
     )
     campaign_ids = list(target.scalars(select(Campaign.id).where(Campaign.clinic_id.in_(clinic_ids)))) if clinic_ids else []
     chat_ids = list(target.scalars(select(Chat.id).where(Chat.clinic_id.in_(clinic_ids)))) if clinic_ids else []
-    layout_ids = (
-        list(target.scalars(select(ExamLayout.id).where(ExamLayout.clinic_id.in_(clinic_ids)))) if clinic_ids else []
-    )
+    layout_ids = list(target.scalars(select(ExamLayout.id).where(or_(
+        ExamLayout.company_id.in_(company_ids),
+        ExamLayout.company_id.is_(None) & ExamLayout.clinic_id.in_(clinic_ids),
+    ))))
     billing_filters = []
     if order_ids:
         billing_filters.append(Billing.order_id.in_(order_ids))
@@ -372,7 +381,7 @@ def _print_counts(source: Session, company_id: int, clinic_ids: list[int], user_
         "users": len(user_ids),
         "settings": count(Settings, Settings.clinic_id.in_(clinic_ids)) if clinic_ids else 0,
         "lookups": sum(count(model, model.clinic_id.in_(clinic_ids)) for model in LOOKUP_MODELS) if clinic_ids else 0,
-        "exam_layouts": count(ExamLayout, ExamLayout.clinic_id.in_(clinic_ids)) if clinic_ids else 0,
+        "exam_layouts": count(ExamLayout, _source_layout_scope(source, company_id, clinic_ids)),
         "families": count(Family, Family.clinic_id.in_(clinic_ids)) if clinic_ids else 0,
         "clients": len(client_ids),
         "medical_logs": count(MedicalLog, MedicalLog.client_id.in_(client_ids)) if client_ids else 0,
@@ -471,18 +480,34 @@ def duplicate_account(args: argparse.Namespace) -> None:
                     _copy_row(target, row, clinic_id=clinic_map[row.clinic_id])
 
             layout_map: dict[int, int] = {}
-            layouts = _source_scalars(source, ExamLayout, select(ExamLayout).where(ExamLayout.clinic_id.in_(clinic_ids)).order_by(ExamLayout.id)).all()
+            layouts = _source_scalars(
+                source, ExamLayout, select(ExamLayout)
+                .where(_source_layout_scope(source, company.id, clinic_ids)).order_by(ExamLayout.id),
+            ).all()
             for layout in layouts:
                 copied = _copy_row(
                     target,
                     layout,
+                    company_id=copied_company.id,
                     clinic_id=clinic_map.get(layout.clinic_id),
                     parent_layout_id=None,
+                    canonical_layout_id=None,
                 )
                 layout_map[layout.id] = copied.id
             for layout in layouts:
-                if layout.parent_layout_id and layout.parent_layout_id in layout_map:
-                    target.get(ExamLayout, layout_map[layout.id]).parent_layout_id = layout_map[layout.parent_layout_id]
+                copied = target.get(ExamLayout, layout_map[layout.id])
+                copied.parent_layout_id = layout_map.get(layout.parent_layout_id)
+                copied.canonical_layout_id = layout_map.get(layout.__dict__.get("canonical_layout_id"))
+            if inspect(source.get_bind()).has_table(ExamLayoutClinicActivation.__tablename__):
+                rows = source.scalars(select(ExamLayoutClinicActivation).where(
+                    ExamLayoutClinicActivation.layout_id.in_(layout_map),
+                    ExamLayoutClinicActivation.clinic_id.in_(clinic_map),
+                ))
+                for row in rows:
+                    target.add(ExamLayoutClinicActivation(
+                        layout_id=layout_map[row.layout_id], clinic_id=clinic_map[row.clinic_id],
+                        is_active=row.is_active,
+                    ))
             target.flush()
 
             family_map: dict[int, int] = {}
@@ -602,6 +627,7 @@ def duplicate_account(args: argparse.Namespace) -> None:
                     clinic_id=_mapped(clinic_map, appointment.clinic_id),
                     user_id=_mapped(user_map, appointment.user_id),
                     google_calendar_event_id=None,
+                    exam_layout_id=_mapped(layout_map, appointment.exam_layout_id),
                 )
                 appointment_map[appointment.id] = copied.id
 

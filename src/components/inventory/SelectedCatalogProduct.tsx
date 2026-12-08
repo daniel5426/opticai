@@ -12,7 +12,7 @@ export function SelectedCatalogProduct({ variant, onClear, clearLabel, actions }
 }) {
   const { t } = useTranslation();
   return (
-    <div data-selected-catalog-product className="catalog-product-surface bg-sidebar text-sidebar-foreground flex min-h-10 w-full min-w-0 flex-wrap items-center gap-2 rounded-md px-3 py-2 text-xs">
+    <div data-selected-catalog-product className="border-border/50 bg-canvas text-foreground flex min-h-10 w-full min-w-0 flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs">
       <span className="min-w-0 flex-1 break-words font-medium">{catalogProductName(variant)}</span>
       {actions}
       {onClear && <button

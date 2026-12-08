@@ -1,7 +1,9 @@
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
+from threading import Event
 
 import pytest
 from fastapi import FastAPI
@@ -22,7 +24,7 @@ from auth import get_password_hash, utcnow
 from database import Base, get_db
 from EndPoints import auth as auth_endpoint
 from EndPoints import clinics as clinics_endpoint
-from models import Clinic, ClinicDeviceTrust, ExamLayout, Subscription, User
+from models import AuthSession, Clinic, ClinicDeviceTrust, ExamLayout, Subscription, User
 
 
 @pytest.fixture()
@@ -117,6 +119,45 @@ def test_signup_complete_creates_backend_session(client_and_db):
         assert seeded_count == 4
     finally:
         db.close()
+
+
+def test_clinic_trust_keeps_health_responsive_and_does_not_touch_session(client_and_db, monkeypatch):
+    from main import health_check
+
+    client, session_factory = client_and_db
+    client.app.add_api_route("/health", health_check, methods=["GET"])
+    setup = complete_setup(client)
+    with session_factory() as db:
+        last_seen = db.get(AuthSession, setup["session_id"]).last_seen_at
+
+    entered = Event()
+    release = Event()
+    original_issue_trust = auth_endpoint._issue_clinic_trust
+
+    def delayed_issue_trust(*args):
+        entered.set()
+        assert release.wait(timeout=5)
+        return original_issue_trust(*args)
+
+    monkeypatch.setattr(auth_endpoint, "_issue_clinic_trust", delayed_issue_trust)
+    with ThreadPoolExecutor(2) as executor:
+        trust = executor.submit(
+            client.post,
+            "/api/v1/auth/clinic/trust/authenticated",
+            json={"clinic_id": setup["clinic"]["id"], "device_id": "test-device"},
+            headers={"Authorization": f"Bearer {setup['access_token']}"},
+        )
+        try:
+            assert entered.wait(timeout=5)
+            health = executor.submit(client.get, "/health")
+            assert health.result(timeout=2).status_code == 200
+            assert not trust.done()
+        finally:
+            release.set()
+        assert trust.result(timeout=5).status_code == 200
+
+    with session_factory() as db:
+        assert db.get(AuthSession, setup["session_id"]).last_seen_at == last_seen
 
 
 def test_clinic_trust_quick_login_and_pin_version_revoke(client_and_db):

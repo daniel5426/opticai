@@ -1,7 +1,7 @@
 """Authenticated messaging finance and public, signed provider callbacks."""
 from datetime import datetime, timedelta
 from typing import Literal, Optional
-from fastapi import APIRouter, Depends, HTTPException, Request, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, Query, Path
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field, ConfigDict
 from sqlalchemy import func, case
@@ -24,6 +24,8 @@ class TopupRequest(BaseModel):
     amount_minor: int = Field(strict=True, gt=0)
     request_key: str = Field(min_length=8, max_length=80)
     locale: str = 'he'
+    return_surface: Literal['web', 'desktop'] | None = None
+    return_workspace: Literal['clinic', 'company'] = 'clinic'
 
 class ClinicUpdate(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -148,9 +150,18 @@ def update_clinic(clinic_id: int, payload: ClinicUpdate, user: User = Depends(ge
 
 
 @router.post('/topups')
-def topup(payload: TopupRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def topup(payload: TopupRequest, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return topup_dict(money.topup(db, user, payload.amount_minor, payload.request_key,
-        payload.locale if payload.locale in ('he', 'en', 'fr') else 'he'))
+        payload.locale if payload.locale in ('he', 'en', 'fr') else 'he',
+        return_surface=payload.return_surface, workspace=payload.return_workspace, request_origin=request.headers.get('origin')))
+
+
+@callback_router.get('/topups/return/{locale}/{workspace}/{topup_id}', response_class=HTMLResponse)
+def topup_return(locale: Literal['he', 'en', 'fr'], workspace: Literal['clinic', 'company'],
+                 topup_id: str = Path(pattern=r'^[a-f0-9]{32}$')):
+    from services.messaging_checkout_return import desktop_return_page
+    page, headers = desktop_return_page(topup_id, locale, workspace)
+    return HTMLResponse(page, headers=headers)
 
 
 def topup_history(db, company_id):

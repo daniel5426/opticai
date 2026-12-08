@@ -391,6 +391,18 @@ def _restore_item(db: Session, current_user: User, item_id: int) -> dict[str, An
     return {"trash_item_id": item.id, "status": item.status, "restored": restored, "warnings": warnings}
 
 
+def _guard_terminal_payment_history(db, members):
+    from terminal_payment_models import TerminalOperation
+
+    for entity_type, column in (("order_group", Billing.order_group_id), ("order", Billing.order_id),
+                                ("contact_lens_order", Billing.contact_lens_id)):
+        ids = [member.entity_id for member in members if member.entity_type == entity_type]
+        if ids and db.query(TerminalOperation.id).join(Billing, Billing.id == TerminalOperation.billing_id).filter(
+            column.in_(ids)
+        ).first():
+            raise HTTPException(409, detail={"code": "terminal_payment_protected"})
+
+
 def request_purge(db: Session, current_user: User, item_id: int) -> TrashItem:
     if (current_user.role_level or 1) < CEO_LEVEL:
         raise HTTPException(status_code=403, detail="Company owner permission is required")
@@ -399,6 +411,7 @@ def request_purge(db: Session, current_user: User, item_id: int) -> TrashItem:
         return item
     if item.status != "trashed":
         raise HTTPException(status_code=409, detail="Trash item cannot be permanently deleted")
+    _guard_terminal_payment_history(db, db.query(TrashMember).filter_by(trash_item_id=item.id).all())
     item.status = "purging"
     item.purge_requested_by_user_id = current_user.id
     item.purge_requested_at = _utcnow()
@@ -509,6 +522,7 @@ def _purge(db: Session, job: TrashJob, storage: FileStorageService) -> None:
     if not item or item.status == "purged":
         return
     members = db.query(TrashMember).filter(TrashMember.trash_item_id == item.id).all()
+    _guard_terminal_payment_history(db, members)
     files: list[File] = []
     for member in members:
         if member.entity_type == "file":

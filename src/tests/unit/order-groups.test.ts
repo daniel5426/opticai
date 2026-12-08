@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { applySourcePrice, applySuggestion, serializeEntry, type EntryWorkspace, type GroupLineItem } from '@/lib/order-groups';
+import { applySourcePrice, applySuggestion, billingLineDisplayPrice, serializeEntry, setLensBillingLayout, type EntryWorkspace, type GroupLineItem } from '@/lib/order-groups';
 import type { CatalogVariant } from '@/lib/inventory';
 
 const variant = {id: 1,sku:'shared-sku',display_name:'Frame',default_retail:100,currency:'ILS'} as CatalogVariant;
@@ -40,4 +40,29 @@ test('order card prices update a single linked line and preserve its item discou
  expect(next).toHaveLength(1);
  expect(next[0]).toMatchObject({id:first[0].id,description:'Frame',price:250,discount:25,line_total:225,manually_edited:true});
  expect(applySourcePrice(next,'entry:2','frame',80,'Other frame','ILS')).toHaveLength(2);
+});
+
+test('switches between one shared charge and two eye charges without changing the total', () => {
+ const key = 'entry:1';
+ const [line] = applySourcePrice([], key, 'lens_both', 100, 'Lens', 'ILS');
+ expect(line).toMatchObject({ price: 50, quantity: 2, line_total: 100 });
+ expect(billingLineDisplayPrice(line)).toBe(100);
+ const shared = [{ ...line, discount: 11.01, line_total: 88.99 }];
+ const split = setLensBillingLayout(shared, key, true);
+ expect(split).toMatchObject([
+  { source_slot: 'lens_right', price: 50, quantity: 1, discount: 5.51, line_total: 44.49 },
+  { source_slot: 'lens_left', price: 50, quantity: 1, discount: 5.50, line_total: 44.50 },
+ ]);
+ expect(new Set(split.map(item => item.id)).size).toBe(2);
+ expect(setLensBillingLayout(split, key, false)).toMatchObject(shared);
+ const changed = applySourcePrice(split, key, 'lens_left', 150, 'Lens', 'ILS');
+ expect(setLensBillingLayout(changed, key, false)).toBe(changed);
+});
+
+test('an odd-cent pair price survives splitting and merging', () => {
+ const key = 'entry:1';
+ const pair = applySourcePrice([], key, 'lens_both', 100.01, 'Lens', 'ILS');
+ const split = setLensBillingLayout(pair, key, true);
+ expect(split.map(item => [item.price, item.line_total])).toEqual([[50.01, 50.01], [50, 50]]);
+ expect(setLensBillingLayout(split, key, false, true)).toMatchObject(pair);
 });

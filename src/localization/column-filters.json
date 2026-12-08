@@ -15,7 +15,8 @@
     "last30Days": "Last 30 days",
     "activeFilters": "Filtered by",
     "removeFilter": "Remove {{column}} filter",
-    "noClinic": "No clinic"
+    "noClinic": "No clinic",
+    "noClinicsSelected": "No clinics selected"
   },
   "he": {
     "role": "תפקיד",
@@ -33,7 +34,8 @@
     "last30Days": "30 ימים אחרונים",
     "activeFilters": "מסונן לפי",
     "removeFilter": "הסר סינון {{column}}",
-    "noClinic": "ללא מרפאה"
+    "noClinic": "ללא מרפאה",
+    "noClinicsSelected": "לא נבחרו מרפאות"
   },
   "fr": {
     "role": "Rôle",
@@ -51,6 +53,7 @@
     "last30Days": "30 derniers jours",
     "activeFilters": "Filtré par",
     "removeFilter": "Retirer le filtre {{column}}",
-    "noClinic": "Sans cabinet"
+    "noClinic": "Sans cabinet",
+    "noClinicsSelected": "Aucune clinique sélectionnée"
   }
 }

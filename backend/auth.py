@@ -185,9 +185,7 @@ def get_current_auth_session(
 ) -> AuthSession:
     session_id = access_session_id(credentials)
     auth_session = db.query(AuthSession).filter(AuthSession.id == session_id).first()
-    validate_auth_session(auth_session)
-    auth_session.last_seen_at = utcnow()
-    return auth_session
+    return validate_auth_session(auth_session)
 
 
 def get_current_user(

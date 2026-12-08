@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import i18n from '@/localization/i18n';
-import { ActiveColumnFilters, ColumnFilterControl, ColumnFiltersProvider } from '@/components/column-filter';
+import { ActiveColumnFilters, ClinicFilterDefault, ColumnFilterControl, ColumnFiltersProvider } from '@/components/column-filter';
 import type { ColumnFilters } from '@/lib/column-filters';
 
 vi.mock('@/contexts/UserContext', () => ({ useUser: () => ({ currentUser: { company_id: 1 }, currentClinic: { id: 42, company_id: 1 } }) }));
@@ -16,11 +16,11 @@ afterEach(cleanup);
 
 function Harness({ filterKey }: { filterKey: string }) {
   const [filters, setFilters] = React.useState<ColumnFilters>({});
-  return <ColumnFiltersProvider filters={filters} onChange={setFilters} definitions={[
+  return <ClinicFilterDefault clinicId={42}><ColumnFiltersProvider filters={filters} onChange={setFilters} definitions={[
     { key: 'clinic', label: i18n.t('companyClients.clinic'), kind: 'text' },
     { key: 'examiner', label: i18n.t('examList.examiner'), kind: 'text' },
     { key: 'type', label: 'Referral type', kind: 'text' },
-  ]}><ColumnFilterControl filterKey={filterKey} /><ActiveColumnFilters /><output data-testid="filters">{JSON.stringify(filters)}</output></ColumnFiltersProvider>;
+  ]}><ColumnFilterControl filterKey={filterKey} /><ActiveColumnFilters /><output data-testid="filters">{JSON.stringify(filters)}</output></ColumnFiltersProvider></ClinicFilterDefault>;
 }
 
 describe.each(['he', 'en', 'fr'] as const)('lookup column filters in %s', locale => {
@@ -36,7 +36,7 @@ describe.each(['he', 'en', 'fr'] as const)('lookup column filters in %s', locale
     expect(option.closest('[data-radix-popper-content-wrapper]')?.firstElementChild).toHaveAttribute('dir', locale === 'he' ? 'rtl' : 'ltr');
     expect(screen.queryByPlaceholderText(i18n.t('columnFilters.containsPlaceholder'))).not.toBeInTheDocument();
     fireEvent.click(option);
-    expect(JSON.parse(screen.getByTestId('filters').textContent || '{}')).toEqual({ [key]: [value] });
+    expect(JSON.parse(screen.getByTestId('filters').textContent || '{}')).toEqual({ [key]: key === 'clinic' ? ['42', value] : [value] });
     expect(screen.getByRole('group', { name: i18n.t('columnFilters.activeFilters') })).toHaveTextContent(label);
   });
 });

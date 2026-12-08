@@ -20,6 +20,7 @@ import { CustomModal } from '@/components/ui/custom-modal';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { UnsavedChangesDialog } from '@/components/unsaved-changes-dialog';
 import { OrderField } from '@/components/orders/layout/OrderSheet';
+import { lensDetailsMatch } from '@/components/orders/regular/types';
 import { OrderGroupPanelSkeleton, OrderGroupTabs, OrderGroupToolbar } from './OrderGroupChrome';
 import { useKeyboardSave } from "@/hooks/shared/useKeyboardSave";
 import { useUnsavedChanges } from '@/hooks/shared/useUnsavedChanges';
@@ -28,7 +29,7 @@ import { useClientSidebar } from '@/contexts/ClientSidebarContext';
 import { useUser } from '@/contexts/UserContext';
 import { getClientById } from '@/lib/db/clients-db';
 import { inputSyncManager } from '@/components/exam/shared/OptimizedInputs';
-import { groupRequest, applySuggestion, applySourcePrice, type OrderGroup, type GroupEntry, type GroupLineItem, type EntryHandle, type OrderKind } from '@/lib/order-groups';
+import { groupRequest, applySuggestion, applySourcePrice, setLensBillingLayout, type BillingSourceSlot, type OrderGroup, type GroupEntry, type GroupLineItem, type EntryHandle, type OrderKind } from '@/lib/order-groups';
 import type { Billing, BillingPayment, Client } from '@/lib/db/schema-interface';
 import { printOrderGroup } from '@/lib/order-docx/print-order-group';
 import { exportOrderToDocx } from '@/lib/order-docx/export-order-to-docx';
@@ -95,7 +96,12 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
   const next=value.entries.map(entry=>{const existing=preserve?previous.find(item=>item.id===entry.id||value.client_keys?.[item.key]===entry.id):undefined;return{...entry,key:existing?.key||`entry:${entry.id}`,client:value.clients.find(client=>client.id===entry.order.client_id)!}});
   if(preserve)for(const entry of next)handles.current.get(entry.key)?.applySaved?.(entry);
   paymentOffset.current=0;setGroup(value);setPayerId(value.payer_client_id);setEntries(next);setRemoved([]);setSnapshots({});setBilling(value.billing||({currency:company?.default_currency||'ILS'} as Billing));
-  const hydratedLines=value.line_items.map(item=>({...item,source_client_key:item.source_entry_id?next.find(entry=>entry.id===item.source_entry_id)?.key:undefined}));
+  let hydratedLines: GroupLineItem[]=value.line_items.map(item=>({...item,source_client_key:item.source_entry_id?next.find(entry=>entry.id===item.source_entry_id)?.key:undefined}));
+  for (const entry of next) {
+   if(entry.kind!=='regular') continue;
+   const lens=entry.order.order_data?.lens_frame_tabs?.[0]?.lens ?? entry.order.order_data?.lens ?? {order_id:entry.order.id};
+   if(lens.billing_layout!=='split'&&lensDetailsMatch(lens)) hydratedLines=setLensBillingLayout(hydratedLines,entry.key,false);
+  }
   setLines(hydratedLines);savedBilling.current=JSON.stringify({billing:value.billing||{currency:company?.default_currency||'ILS'},lines:hydratedLines});
   const requested=next.find(entry=>entry.id===preferEntry)||next.find(entry=>entry.order.client_id===contextClientId)||next[0];setActive(requested?.key||'');
   guard.baselineInitializedRef.current=false;pendingBaseline.current=true;
@@ -131,17 +137,20 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  const onChange=useCallback((key:string,snapshot:string)=>{setSnapshots(previous=>previous[key]===snapshot?previous:{...previous,[key]:snapshot})},[]);
  useEffect(()=>{if(!loading&&entries.every(entry=>handles.current.get(entry.key)?.ready)&&entries.every(entry=>snapshots[entry.key])&&(!guard.baselineInitializedRef.current||pendingBaseline.current)){workspaceBaseline.current=JSON.parse(serialized());guard.setBaseline();pendingBaseline.current=false}},[loading,snapshots,entries,billing,lines,payerId,guard.setBaseline]);
  useEffect(()=>()=>resetPanelMode(),[resetPanelMode]);
- const suggest=useCallback((key:string,slot:any,variant:any,quantity:number)=>{
+ const suggest=useCallback((key:string,slot:BillingSourceSlot,variant:Parameters<typeof applySuggestion>[3],quantity:number)=>{
   if(suppressed.current.has(`${key}:${slot}`))return;
   const current=stateRef.current;
   const currency=!current.billing.id&&!current.lines.length&&variant?variant.currency:current.billing.currency||'ILS';
   if(currency!==current.billing.currency)setBilling(previous=>({...previous,currency}));
   setLines(previous=>{try{return applySuggestion(previous,key,slot,variant,quantity,currency)}catch{toast.error(t('cannotMixCurrencies'));return previous}});
  },[t]);
- const setPrice=useCallback((key:string,slot:any,value:number,description:string)=>{
+ const setPrice=useCallback((key:string,slot:BillingSourceSlot,value:number,description:string)=>{
   if(!Number.isFinite(value)||value<0)return;
   suppressed.current.delete(`${key}:${slot}`);
   setLines(previous=>applySourcePrice(previous,key,slot,value,description,stateRef.current.billing.currency||'ILS'));
+ },[]);
+ const updateLensBillingLayout=useCallback((key:string,split:boolean)=>{
+  setLines(previous=>setLensBillingLayout(previous,key,split,true));
  },[]);
  const financialLines=JSON.stringify(lines.map(item=>[item.id,item.price,item.quantity,item.discount,item.line_total]));
  const priorFinancialLines=useRef(financialLines);
@@ -151,7 +160,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
   const baseline=savedBilling.current?JSON.parse(savedBilling.current):{billing:{},lines:[]};
   setBilling(previous=>recalculateLineBilling(previous,lines,baseline.billing,baseline.lines));
  },[financialLines,loading]);
- const entryWorkspaces=useMemo(()=>new Map(entries.map(entry=>[entry.key,{key:entry.key,kind:entry.kind,record:entry.order,client:entry.client,active:entry.key===active,editing:editing&&!guard.isSaveInFlight,register,onChange,suggest,setPrice,lines}])),[entries,active,editing,guard.isSaveInFlight,register,onChange,suggest,setPrice,lines]);
+ const entryWorkspaces=useMemo(()=>new Map(entries.map(entry=>[entry.key,{key:entry.key,kind:entry.kind,record:entry.order,client:entry.client,active:entry.key===active,editing:editing&&!guard.isSaveInFlight,register,onChange,suggest,setPrice,setLensBillingLayout:updateLensBillingLayout,lines,currency:billing.currency}])),[entries,active,editing,guard.isSaveInFlight,register,onChange,suggest,setPrice,updateLensBillingLayout,lines,billing.currency]);
  const metadata=(entry:DraftEntry)=>{const snapshot=snapshots[entry.key];if(!snapshot)return entry.order;const data=JSON.parse(snapshot);return entry.kind==='regular'?data.formData:data.contactFormData};
  const save=async()=>{
   flushSync(()=>inputSyncManager.flush());if(guard.isSaveInFlight||saveController.busy.current||billingSaveInFlight.current||loading||(!group&&Boolean(error)))return;
@@ -215,7 +224,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
     if(next!==prior)changedBilling[field]=next;
    }
    const itemsChanged=JSON.stringify(items)!==JSON.stringify(baseline.lines);
-   const payload={revision:group.revision,...(payer!==group.payer_client_id?{payer_client_id:payer}:{}),...(Object.keys(changedBilling).length?{billing:changedBilling}:{}),...(itemsChanged?{line_items:items.map(item=>({...item,source_client_key:undefined}))}:{})};
+   const payload={revision:group.revision,...(payer!==group.payer_client_id?{payer_client_id:payer}:{}),...(Object.keys(changedBilling).length?{billing:changedBilling}:{}),...(itemsChanged?{line_items:items.map(item=>({...item,source_entry_id:item.source_entry_id??entries.find(entry=>entry.key===item.source_client_key)?.id,source_client_key:undefined}))}:{})};
    if(!itemsChanged&&!Object.keys(changedBilling).length&&payer===group.payer_client_id)return true;
    const value=await groupRequest<Pick<OrderGroup,'id'|'revision'|'payer_client_id'|'billing'>&{line_items?:GroupLineItem[]}>(`/${group.id}/billing`,{method:'PATCH',body:JSON.stringify(payload)});
    if(requestGeneration!==loadGeneration.current)return false;
@@ -255,7 +264,10 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  {billingOpen&&panelHost&&createPortal(<>
  <div className="flex h-12 shrink-0 items-center justify-center px-12"><h2 className="text-sm font-medium">{t('orderGroupBilling')}</h2></div>
  <div className="shrink-0 px-4 pb-4"><OrderField label={t('orderGroupPayer')}><Select dir={direction} disabled={!editable||loading||guard.isSaveInFlight||billingSaving} value={String(payerId)} onValueChange={value=>value==='other'?setPayerPicker(true):void saveBilling(undefined,undefined,Number(value))}><SelectTrigger aria-label={t('orderGroupPayer')}><SelectValue/></SelectTrigger><SelectContent>{payerOptions.map(client=><SelectItem key={client.id} value={String(client.id)}>{clientFullName(client)}</SelectItem>)}<SelectItem value="other">{t('orderGroupOtherPayer')}</SelectItem></SelectContent></Select></OrderField></div>
- <BillingTab compact discountClinicId={group?.clinic_id||currentClinic?.id} billingFormData={billing} setBillingFormData={setBilling} orderLineItems={lines} setOrderLineItems={setLines as any} isEditing={editable} compactDisabled={loading||guard.isSaveInFlight||billingSaving} onSaveBilling={saveBilling} canPay={editable&&Boolean(group)&&!guard.isSaveInFlight&&!billingSaving} paymentAdapter={paymentAdapter} handleDeleteOrderLineItem={removeLine}/>
+ <BillingTab compact discountClinicId={group?.clinic_id||currentClinic?.id} billingFormData={billing} setBillingFormData={setBilling} orderLineItems={lines} setOrderLineItems={setLines as any} isEditing={editable} compactDisabled={loading||guard.isSaveInFlight||billingSaving} onSaveBilling={saveBilling} canPay={editable&&Boolean(group)&&!guard.isSaveInFlight&&!billingSaving} paymentAdapter={paymentAdapter}
+ terminalChargeDisabled={billingDirty||payerId!==group?.payer_client_id}
+ onTerminalPaymentChange={()=>{if(group)void groupRequest<OrderGroup>(`/${group.id}`).then(applyPaymentResult).catch(()=>toast.error(t('orderGroupPaymentHistoryError')))}}
+ handleDeleteOrderLineItem={removeLine}/>
  </>,panelHost)}
  </div></ClientSpaceLayout>
  <ClientSelectModal isOpen={pendingKind!==null||payerPicker} onClose={()=>{setPendingKind(null);setPayerPicker(false)}} onClientSelect={id=>{if(payerPicker){setPayerPicker(false);void getClientById(id).then(client=>{if(client){setOtherPayers(previous=>[...previous,client]);void saveBilling(undefined,undefined,id)}})}else void addClient(id)}} preferredClient={currentClient||entries.find(entry=>entry.client.id===contextClientId)?.client||group?.clients.find(client=>client.id===contextClientId)}/>

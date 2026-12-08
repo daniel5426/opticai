@@ -1,3 +1,4 @@
+import { validateMessagingTopupSearch } from "@/lib/messaging-topup-return";
 import { createRoute, redirect } from "@tanstack/react-router";
 import { campaignsEnabled } from "@/lib/feature-flags";
 import { lazy } from "react";
@@ -127,6 +128,7 @@ export const ControlCenterReportsRoute = createRoute({
 export const ControlCenterSettingsRoute = createRoute({
   getParentRoute: () => RootRoute,
   path: "/control-center/settings",
+  validateSearch: validateMessagingTopupSearch,
   component: ControlCenterSettingsPage,
 });
 
@@ -284,6 +286,7 @@ export const AllUsersRoute = createRoute({
 export const SettingsRoute = createRoute({
   getParentRoute: () => RootRoute,
   path: "/settings",
+  validateSearch: validateMessagingTopupSearch,
   component: SettingsPage,
 });
 
@@ -300,6 +303,7 @@ export const ExamLayoutsRoute = createRoute({
   validateSearch: (search: Record<string, unknown>) => ({
     q: getSearchString(search, "q"),
     type: getOptionalFilter(search, "type"),
+    filters: normalizeColumnFiltersParam(search.filters),
   }),
   component: ExamLayoutsPage,
 });

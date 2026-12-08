@@ -1,4 +1,5 @@
 from datetime import timedelta
+from threading import Lock
 import time
 import uuid
 from typing import Any, Optional
@@ -7,6 +8,9 @@ import requests
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
+from sqlalchemy import func
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -41,15 +45,17 @@ TRUST_EXPIRE_DAYS = settings.CLINIC_TRUST_EXPIRE_DAYS
 SETUP_EXPIRE_HOURS = 24
 
 _attempts: dict[str, list[float]] = {}
+_attempts_lock = Lock()
 
 
 def _check_rate_limit(key: str, limit: int = 8, window_seconds: int = 300) -> None:
-    now = time.time()
-    values = [ts for ts in _attempts.get(key, []) if now - ts < window_seconds]
-    if len(values) >= limit:
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many attempts")
-    values.append(now)
-    _attempts[key] = values
+    with _attempts_lock:
+        now = time.time()
+        values = [ts for ts in _attempts.get(key, []) if now - ts < window_seconds]
+        if len(values) >= limit:
+            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many attempts")
+        values.append(now)
+        _attempts[key] = values
 
 
 class RegisterStartRequest(BaseModel):
@@ -168,19 +174,21 @@ def _verify_clinic_trust(
 
 def _issue_clinic_trust(db: Session, clinic: Clinic, device_id: str) -> dict[str, Any]:
     raw_token = new_secret_token()
-    existing = db.query(ClinicDeviceTrust).filter(
-        ClinicDeviceTrust.clinic_id == clinic.id,
-        ClinicDeviceTrust.device_id == device_id,
-    ).first()
-    trust = existing or ClinicDeviceTrust(clinic_id=clinic.id, device_id=device_id)
-    trust.company_id = clinic.company_id
-    trust.token_hash = token_hash(raw_token)
-    trust.entry_pin_version = clinic.entry_pin_version or 1
-    trust.expires_at = utcnow() + timedelta(days=TRUST_EXPIRE_DAYS)
-    trust.revoked_at = None
-    trust.last_used_at = utcnow()
-    if not existing:
-        db.add(trust)
+    now = utcnow()
+    values = {
+        "company_id": clinic.company_id,
+        "token_hash": token_hash(raw_token),
+        "entry_pin_version": clinic.entry_pin_version or 1,
+        "expires_at": now + timedelta(days=TRUST_EXPIRE_DAYS),
+        "revoked_at": None,
+        "last_used_at": now,
+    }
+    insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
+    stmt = insert(ClinicDeviceTrust).values(clinic_id=clinic.id, device_id=device_id, **values)
+    db.execute(stmt.on_conflict_do_update(
+        index_elements=[ClinicDeviceTrust.clinic_id, ClinicDeviceTrust.device_id],
+        set_={**values, "updated_at": func.now()},
+    ))
     db.commit()
     return {
         "clinic_trust_token": raw_token,
@@ -402,7 +410,7 @@ async def register_complete(
 
 
 @router.post("/clinic/trust")
-async def clinic_trust(payload: ClinicTrustRequest, db: Session = Depends(get_db)):
+def clinic_trust(payload: ClinicTrustRequest, db: Session = Depends(get_db)):
     clinic = db.query(Clinic).filter(Clinic.unique_id == payload.clinic_unique_id).first()
     if not clinic:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid clinic ID")
@@ -419,7 +427,7 @@ async def clinic_trust(payload: ClinicTrustRequest, db: Session = Depends(get_db
 
 
 @router.post("/clinic/trust/authenticated")
-async def authenticated_clinic_trust(
+def authenticated_clinic_trust(
     payload: AuthenticatedClinicTrustRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -437,7 +445,7 @@ async def authenticated_clinic_trust(
 
 
 @router.post("/login/password")
-async def login_password(
+def login_password(
     payload: PasswordLoginRequest,
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(optional_security),
@@ -469,7 +477,7 @@ async def login_password(
 
 
 @router.post("/login/quick")
-async def login_quick(
+def login_quick(
     payload: QuickLoginRequest,
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(optional_security),
@@ -492,7 +500,7 @@ async def login_quick(
 
 
 @router.post("/login/google")
-async def login_google(
+def login_google(
     payload: GoogleLoginRequest,
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(optional_security),

@@ -19,6 +19,45 @@ describe.each(['he', 'en', 'fr'])('inline billing in %s', locale => {
     fireEvent.click(screen.getByRole('button', { name: i18n.t('orderGroupSave') }));
     await waitFor(() => expect(save).toHaveBeenCalledWith('discount_amount', 15));
   });
+  test('switches the order discount to a percentage and validates it before saving', async () => {
+    await i18n.changeLanguage(locale);
+    const save = vi.fn().mockResolvedValue(true);
+    render(<CompactBillingView items={[]} billing={{ currency: 'ILS', total_before_discount: 200, discount_amount: 25, total_after_discount: 175 }} isEditing
+      balanceDue={175} formatCurrency={value => String(value || 0)} formatNumber={value => String(value || 0)}
+      onAddItem={vi.fn()} onItemChange={vi.fn()} onDeleteItem={vi.fn()} onOpenHistory={vi.fn()} paymentMenu={null}
+      onSummarySave={save} />);
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('orderWorkspace.editValue', { value: i18n.t('orderGroupDiscount') }) }));
+    fireEvent.click(screen.getByRole('radio', { name: '%' }));
+    const input = screen.getByLabelText<HTMLInputElement>(i18n.t('orderGroupDiscountPercent'));
+    expect(Number(input.value)).toBe(12.5);
+    expect(input).toHaveAttribute('dir', 'ltr');
+    expect(screen.getByLabelText(i18n.t('orderWorkspace.discountMode'))).toHaveAttribute('dir', locale === 'he' ? 'rtl' : 'ltr');
+    fireEvent.change(input, { target: { value: '101' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '17.5' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(save).toHaveBeenCalledWith('discount_percent', 17.5));
+  });
+  test('deletes the selected item directly from its collapsed row', async () => {
+    await i18n.changeLanguage(locale);
+    const remove = vi.fn().mockResolvedValue(true);
+    const props = {
+      items: [{ id: 1, billings_id: 1, description: 'Lenses' }, { id: 2, billings_id: 1, description: 'Frame' }],
+      billing: {}, balanceDue: 0, formatCurrency: () => '', formatNumber: () => '',
+      onAddItem: vi.fn(), onItemChange: vi.fn(), onDeleteItem: remove, onOpenHistory: vi.fn(), paymentMenu: null,
+    };
+    const view = render(<CompactBillingView {...props} isEditing />);
+    const frame = within(screen.getByText('Frame').closest('li')!);
+    const edit = frame.getByRole('button', { name: i18n.t('orderWorkspace.editItem') });
+    const trash = frame.getByRole('button', { name: i18n.t('orderGroupRemoveItem') });
+    expect(edit.nextElementSibling).toBe(trash);
+    fireEvent.click(trash);
+    await waitFor(() => expect(trash).toBeEnabled());
+    expect(remove).toHaveBeenCalledExactlyOnceWith(2);
+    view.rerender(<CompactBillingView {...props} isEditing={false} />);
+    expect(frame.queryByRole('button', { name: i18n.t('orderGroupRemoveItem') })).toBeNull();
+  });
   test('shows fixed, percentage and standalone item deductions as already included without changing invoice totals', async () => {
     await i18n.changeLanguage(locale);
     const items = [

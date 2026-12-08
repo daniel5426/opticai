@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { useAppLocale } from "@/localization/use-app-locale";
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -25,22 +27,23 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { ChevronDown, ChevronLeft, Plus, Trash2 } from "lucide-react";
-import { ExamLayout } from "@/lib/db/schema-interface";
+import type { ExamLayout, ExamLayoutActivations } from "@/lib/db/schema-interface";
+import { ActiveColumnFilters, ColumnFiltersProvider } from "@/components/column-filter";
+import { ClinicTableHead } from "@/components/RecordClinicColumn";
+import type { ColumnFilters } from "@/lib/column-filters";
 import {
   bulkDeleteExamLayouts,
   createExamLayoutGroup,
   deleteExamLayout,
   reorderExamLayouts,
-  updateExamLayout,
 } from "@/lib/db/exam-layouts-db";
 import { TableFiltersBar } from "@/components/table-filters-bar";
-import {
-  ALL_FILTER_VALUE,
-  EXAM_LAYOUT_TYPE_OPTIONS,
-} from "@/lib/table-filters";
+import { ALL_FILTER_VALUE } from "@/lib/table-filters";
 import { DateSearchHelper } from "@/lib/date-search-helper";
 
 type LayoutNode = ExamLayout & { children?: LayoutNode[] };
+type LayoutClinic = { id: number; name: string };
+type VisibleLayoutClinic = LayoutClinic & { canChangeActivation: boolean };
 
 interface FlattenedNode {
   node: LayoutNode;
@@ -51,6 +54,13 @@ interface FlattenedNode {
 
 interface ExamLayoutsTableProps {
   data: LayoutNode[];
+  clinicId?: number;
+  clinics: VisibleLayoutClinic[];
+  clinicOptions: LayoutClinic[];
+  activations?: ExamLayoutActivations;
+  onActivationChange: (layoutId: number, clinicId: number, active: boolean) => Promise<void>;
+  columnFilters: ColumnFilters;
+  onColumnFiltersChange: (filters: ColumnFilters) => void;
   onRefresh: () => void;
   searchQuery?: string;
   onSearchChange?: (value: string) => void;
@@ -223,42 +233,6 @@ function collectReorderPayload(
   return items;
 }
 
-function updateNodeActiveState(
-  nodes: LayoutNode[],
-  id: number,
-  isActive: boolean,
-): LayoutNode[] {
-  return nodes.map((node) => ({
-    ...node,
-    is_active: node.id === id ? isActive : node.is_active,
-    children: node.children
-      ? updateNodeActiveState(node.children, id, isActive)
-      : node.children,
-  }));
-}
-
-function applyActiveOverrides(
-  nodes: LayoutNode[],
-  overrides: Record<number, boolean>,
-): LayoutNode[] {
-  return nodes.map((node) => ({
-    ...node,
-    is_active:
-      node.id && node.id in overrides ? overrides[node.id] : node.is_active,
-    children: node.children
-      ? applyActiveOverrides(node.children, overrides)
-      : node.children,
-  }));
-}
-
-function getNodeActiveState(
-  nodes: LayoutNode[],
-  id: number,
-): boolean | undefined {
-  const node = findNode(nodes, id);
-  return node ? Boolean(node.is_active) : undefined;
-}
-
 function SortableRow({
   item,
   isSelected,
@@ -268,7 +242,9 @@ function SortableRow({
   onRowClick,
   onActiveChange,
   onDelete,
-  isProcessing,
+  clinics,
+  activation,
+  pendingClinics,
   activeId,
 }: {
   item: FlattenedNode;
@@ -277,11 +253,15 @@ function SortableRow({
   onToggleExpand: () => void;
   onSelectChange: (value: boolean) => void;
   onRowClick: () => void;
-  onActiveChange: (value: boolean) => void;
+  onActiveChange: (clinicId: number, value: boolean) => void;
   onDelete: (event: React.MouseEvent) => void;
-  isProcessing: boolean;
+  clinics: VisibleLayoutClinic[];
+  activation?: Record<number, boolean>;
+  pendingClinics?: Record<number, boolean>;
   activeId: number | null;
 }) {
+  const { t } = useTranslation();
+  const { locale } = useAppLocale();
   const {
     attributes,
     isDragging,
@@ -299,11 +279,11 @@ function SortableRow({
   const isGroup = Boolean(item.node.is_group);
 
   const typeMap: Record<string, string> = {
-    global: "כללי",
-    glass: "משקפיים",
-    "contact lens": "עדשות מגע",
+    global: t("examLayoutCatalog.types.global"),
+    glass: t("examLayoutCatalog.types.glass"),
+    "contact lens": t("examLayoutCatalog.types.contacts"),
   };
-  const isInactive = item.node.is_active === false;
+  const isInactive = clinics.length > 0 && clinics.every(clinic => activation?.[clinic.id] === false);
   return (
     <TableRow
       ref={setNodeRef}
@@ -365,34 +345,41 @@ function SortableRow({
           ) : null}
         </div>
       </TableCell>
-      <TableCell className="text-right">
+      <TableCell className="text-start">
         {item.node.type ? typeMap[item.node.type] || item.node.type : "—"}
       </TableCell>
-      <TableCell className="text-right">
+      <TableCell className="text-start">
         {item.node.created_at
-          ? new Date(item.node.created_at).toLocaleDateString("he-IL")
+          ? new Date(item.node.created_at).toLocaleDateString(locale)
           : ""}
       </TableCell>
-      <TableCell className="text-right">
+      <TableCell className="text-start">
         {item.node.updated_at
-          ? new Date(item.node.updated_at).toLocaleDateString("he-IL")
+          ? new Date(item.node.updated_at).toLocaleDateString(locale)
           : ""}
       </TableCell>
-      <TableCell className="text-right">
-        <div className="flex items-center justify-start">
-          <Switch
-            checked={Boolean(item.node.is_active)}
-            disabled={isProcessing}
-            onCheckedChange={(value) => {
-              onActiveChange(value);
-            }}
-            onClick={(event) => event.stopPropagation()}
-            onPointerDown={(event) => event.stopPropagation()}
-            aria-label={item.node.is_active ? "פריסה פעילה" : "פריסה לא פעילה"}
-          />
-        </div>
+      <TableCell>
+        {clinics.map(clinic => (
+          <div className="flex h-8 items-center" key={clinic.id}>{clinic.name}</div>
+        ))}
       </TableCell>
-      <TableCell className="w-[140px] text-right">
+      <TableCell>
+        {clinics.map(clinic => (
+          <div className="flex h-8 items-center" key={clinic.id}>
+            {activation?.[clinic.id] === undefined ? "—" : (
+              <Switch
+                checked={activation[clinic.id]}
+                disabled={pendingClinics?.[clinic.id] || !clinic.canChangeActivation}
+                onCheckedChange={(value) => onActiveChange(clinic.id, value)}
+                onClick={(event) => event.stopPropagation()}
+                onPointerDown={(event) => event.stopPropagation()}
+                aria-label={t("examLayoutCatalog.activationLabel", { name: item.node.name, clinic: clinic.name })}
+              />
+            )}
+          </div>
+        ))}
+      </TableCell>
+      <TableCell className="w-[140px] text-start">
         <div className="flex items-center justify-end gap-2">
           <Button
             variant="ghost"
@@ -400,7 +387,7 @@ function SortableRow({
             className="h-8 w-8 p-1 text-red-500 hover:bg-red-50 hover:text-red-700"
             onClick={onDelete}
             title="מחק פריסה"
-            disabled={isProcessing}
+            disabled={Object.values(pendingClinics ?? {}).some(Boolean)}
           >
             <Trash2 className="h-5 w-5" />
           </Button>
@@ -412,6 +399,13 @@ function SortableRow({
 
 export function ExamLayoutsTable({
   data,
+  clinicId,
+  clinics,
+  clinicOptions,
+  activations,
+  onActivationChange,
+  columnFilters,
+  onColumnFiltersChange,
   onRefresh,
   searchQuery: externalSearchQuery,
   onSearchChange,
@@ -419,13 +413,12 @@ export function ExamLayoutsTable({
   onTypeFilterChange,
 }: ExamLayoutsTableProps) {
   const navigate = useNavigate();
+  const { t } = useTranslation();
+  const { direction } = useAppLocale();
   const [internalSearchQuery, setInternalSearchQuery] = useState("");
   const [selectedType, setSelectedType] = useState<string>(ALL_FILTER_VALUE);
   const [localData, setLocalData] = useState<LayoutNode[]>(data);
-  const [activeOverrides, setActiveOverrides] = useState<
-    Record<number, boolean>
-  >({});
-  const [isProcessing, setIsProcessing] = useState<Record<number, boolean>>({});
+  const [pendingActivations, setPendingActivations] = useState<ExamLayoutActivations>({});
   const [activeId, setActiveId] = useState<number | null>(null);
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -446,17 +439,7 @@ export function ExamLayoutsTable({
       : internalSearchQuery;
   const typeFilter = externalTypeFilter ?? selectedType;
 
-  React.useEffect(() => {
-    setActiveOverrides((currentOverrides) => {
-      const nextOverrides = Object.fromEntries(
-        Object.entries(currentOverrides).filter(([id, isActive]) => {
-          return getNodeActiveState(data, Number(id)) !== isActive;
-        }),
-      ) as Record<number, boolean>;
-      setLocalData(applyActiveOverrides(data, nextOverrides));
-      return nextOverrides;
-    });
-  }, [data]);
+  React.useEffect(() => setLocalData(data), [data]);
 
   const handleSearchChange = (value: string) => {
     if (onSearchChange) {
@@ -474,7 +457,9 @@ export function ExamLayoutsTable({
     setSelectedType(value);
   };
 
+  const noClinicsSelected = Array.isArray(columnFilters.clinic) && clinics.length === 0;
   const filteredData = useMemo(() => {
+    if (noClinicsSelected) return [];
     const filter = (nodes: LayoutNode[]): LayoutNode[] => {
       return nodes
         .map((node) => {
@@ -505,7 +490,7 @@ export function ExamLayoutsTable({
         .filter(Boolean) as LayoutNode[];
     };
     return filter(localData);
-  }, [localData, searchQuery, typeFilter]);
+  }, [localData, searchQuery, typeFilter, noClinicsSelected]);
 
   const flattenedAll = useMemo(() => {
     return flattenTree(localData, expandedIds);
@@ -552,9 +537,6 @@ export function ExamLayoutsTable({
     if (!items.length) {
       return;
     }
-    const clinicId = items
-      .map((item) => findNode(tree, item.id)?.clinic_id)
-      .find((value) => value !== undefined && value !== null);
     try {
       const response = await reorderExamLayouts({
         clinic_id: clinicId || undefined,
@@ -656,42 +638,21 @@ export function ExamLayoutsTable({
     }
   };
 
-  const handleSetActive = async (
-    layoutId: number | undefined,
-    isActive: boolean,
-  ) => {
-    if (!layoutId) {
-      return;
-    }
-    if (isProcessing[layoutId]) {
-      return;
-    }
-    const previousData = localData;
-    setActiveOverrides((prev) => ({ ...prev, [layoutId]: isActive }));
-    setLocalData((prev) => updateNodeActiveState(prev, layoutId, isActive));
-    setIsProcessing((prev) => ({ ...prev, [layoutId]: true }));
+  const handleSetActive = async (layoutId: number, targetClinicId: number, active: boolean) => {
+    if (pendingActivations[layoutId]?.[targetClinicId]) return;
+    const setPending = (pending: boolean) => setPendingActivations(current => ({
+      ...current,
+      [layoutId]: { ...current[layoutId], [targetClinicId]: pending },
+    }));
+    setPending(true);
     try {
-      const node = findNode(localData, layoutId);
-      if (!node) {
-        throw new Error("Layout not found");
-      }
-      await updateExamLayout({
-        ...node,
-        is_active: isActive,
-      });
-      toast.success(isActive ? "הפריסה הופעלה" : "הפריסה כובתה");
-      onRefresh();
+      await onActivationChange(layoutId, targetClinicId, active);
+      toast.success(t(active ? "examLayoutCatalog.enabled" : "examLayoutCatalog.disabled"));
     } catch (error) {
-      setActiveOverrides((prev) => {
-        const next = { ...prev };
-        delete next[layoutId];
-        return next;
-      });
-      setLocalData(previousData);
       console.error("Error updating layout active state", error);
-      toast.error("שגיאה בעדכון סטטוס הפריסה");
+      toast.error(t("examLayoutCatalog.activationError"));
     } finally {
-      setIsProcessing((prev) => ({ ...prev, [layoutId]: false }));
+      setPending(false);
     }
   };
 
@@ -741,10 +702,6 @@ export function ExamLayoutsTable({
     }
     setIsBulkDeleting(true);
     try {
-      const anyNode = flattenedAll.find((item) =>
-        selectedIds.has(item.node.id!),
-      );
-      const clinicId = anyNode?.node.clinic_id;
       await bulkDeleteExamLayouts({
         clinic_id: clinicId,
         layout_ids: Array.from(selectedIds),
@@ -785,7 +742,6 @@ export function ExamLayoutsTable({
       const selected = flattenedAll.filter((item) =>
         selectedIds.has(item.node.id!),
       );
-      const clinicId = selected[0]?.node.clinic_id;
       await createExamLayoutGroup({
         clinic_id: clinicId,
         name: groupName.trim(),
@@ -805,18 +761,34 @@ export function ExamLayoutsTable({
   };
 
   return (
-    <div className="mb-10 space-y-2.5" dir="rtl">
+    <ColumnFiltersProvider
+      filters={columnFilters}
+      onChange={onColumnFiltersChange}
+      definitions={[{
+        key: "clinic",
+        label: t("companyClients.clinic"),
+        kind: "options",
+        options: clinicOptions.map(clinic => ({ value: String(clinic.id), label: clinic.name })),
+      }]}
+    >
+    <div className="mb-10 space-y-2.5" dir={direction}>
       <TableFiltersBar
         searchValue={searchQuery}
         onSearchChange={handleSearchChange}
-        searchPlaceholder="חיפוש פריסות…"
+        searchPlaceholder={t("examLayoutCatalog.search")}
+        filterSummary={<ActiveColumnFilters />}
         filters={[
           {
             key: "type",
             value: typeFilter,
             onChange: handleTypeFilterChange,
-            placeholder: "סוג",
-            options: EXAM_LAYOUT_TYPE_OPTIONS,
+            placeholder: t("examLayoutCatalog.type"),
+            options: [
+              { value: ALL_FILTER_VALUE, label: t("examLayoutCatalog.types.all") },
+              { value: "global", label: t("examLayoutCatalog.types.global") },
+              { value: "glass", label: t("examLayoutCatalog.types.glass") },
+              { value: "contact lens", label: t("examLayoutCatalog.types.contacts") },
+            ],
             widthClassName: "w-[160px]",
           },
         ]}
@@ -842,7 +814,7 @@ export function ExamLayoutsTable({
                   disabled={selectedIds.size < 2}
                   className="bg-primary text-primary-foreground"
                 >
-                  צור קבוצה
+                  {t("examLayoutCatalog.createGroup")}
                 </Button>
               </>
             ) : null}
@@ -862,7 +834,7 @@ export function ExamLayoutsTable({
           onDragEnd={handleDragEnd}
         >
           <Table
-            dir="rtl"
+            dir={direction}
             containerClassName="max-h-[70vh] overflow-y-auto overscroll-contain"
             containerStyle={{ scrollbarWidth: "none" }}
           >
@@ -902,19 +874,20 @@ export function ExamLayoutsTable({
                     />
                   </div>
                 </TableHead>
-                <TableHead className="text-right">שם הפריסה</TableHead>
-                <TableHead className="text-right">סוג</TableHead>
-                <TableHead className="text-right">תאריך יצירה</TableHead>
-                <TableHead className="text-right">עדכון אחרון</TableHead>
-                <TableHead className="text-right">פעילה</TableHead>
-                <TableHead className="w-[140px] text-right"></TableHead>
+                <TableHead className="text-start">{t("examLayoutCatalog.name")}</TableHead>
+                <TableHead className="text-start">{t("examLayoutCatalog.type")}</TableHead>
+                <TableHead className="text-start">{t("examLayoutCatalog.created")}</TableHead>
+                <TableHead className="text-start">{t("examLayoutCatalog.updated")}</TableHead>
+                <ClinicTableHead />
+                <TableHead>{t("examLayoutCatalog.active")}</TableHead>
+                <TableHead className="w-[140px] text-start"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {flattenedDisplay.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="h-24 text-center">
-                    לא נמצאו פריסות לתצוגה
+                  <TableCell colSpan={8} className="h-24 text-center">
+                    {t("examLayoutCatalog.empty")}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -932,13 +905,15 @@ export function ExamLayoutsTable({
                       onSelectChange={(value) =>
                         toggleSelection(item.node.id!, value)
                       }
-                      onActiveChange={(value) =>
-                        handleSetActive(item.node.id, value)
+                      onActiveChange={(targetClinicId, value) =>
+                        handleSetActive(item.node.id!, targetClinicId, value)
                       }
                       onDelete={(event) =>
                         handleDeleteLayout(item.node.id, event)
                       }
-                      isProcessing={Boolean(isProcessing[item.node.id || 0])}
+                      clinics={clinics}
+                      activation={activations?.[item.node.id!]}
+                      pendingClinics={pendingActivations[item.node.id!]}
                       onRowClick={() => {
                         navigate({
                           to: "/exam-layouts/$layoutId",
@@ -956,16 +931,12 @@ export function ExamLayoutsTable({
       <CustomModal
         isOpen={isDeleteModalOpen}
         onClose={() => !isDeleting && setIsDeleteModalOpen(false)}
-        title="מחיקת פריסה"
-        description={
-          layoutToDelete
-            ? `האם אתה בטוח שברצונך למחוק את הפריסה "${layoutToDelete.name}"? פעולה זו אינה הפיכה.`
-            : "האם אתה בטוח שברצונך למחוק פריסה זו? פעולה זו אינה הפיכה."
-        }
+        title={t("examLayoutCatalog.deleteTitle")}
+        description={t("examLayoutCatalog.deleteFromCompany", { name: layoutToDelete?.name ?? "" })}
         onConfirm={handleDeleteConfirm}
-        confirmText="מחק"
+        confirmText={t("delete")}
         className="text-center"
-        cancelText="בטל"
+        cancelText={t("cancel")}
         showCloseButton={false}
         isLoading={isDeleting}
       />
@@ -973,12 +944,12 @@ export function ExamLayoutsTable({
       <CustomModal
         isOpen={isBulkDeleteModalOpen}
         onClose={() => !isBulkDeleting && setIsBulkDeleteModalOpen(false)}
-        title="מחיקת פריסות"
-        description={`האם למחוק ${selectedIds.size} פריסות נבחרות? הפעולה אינה הפיכה.`}
+        title={t("examLayoutCatalog.bulkDeleteTitle")}
+        description={t("examLayoutCatalog.bulkDeleteFromCompany", { count: selectedIds.size })}
         onConfirm={handleBulkDeleteConfirm}
-        confirmText="מחק הכל"
+        confirmText={t("delete")}
         className="text-center"
-        cancelText="בטל"
+        cancelText={t("cancel")}
         showCloseButton={false}
         isLoading={isBulkDeleting}
       />
@@ -991,7 +962,7 @@ export function ExamLayoutsTable({
         onConfirm={handleGroupConfirm}
         confirmText="צור קבוצה"
         className="text-center"
-        cancelText="בטל"
+        cancelText={t("cancel")}
         showCloseButton={false}
         isLoading={isGrouping}
       >
@@ -1008,5 +979,6 @@ export function ExamLayoutsTable({
         </div>
       </CustomModal>
     </div>
+    </ColumnFiltersProvider>
   );
 }

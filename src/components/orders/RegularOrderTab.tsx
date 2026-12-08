@@ -38,6 +38,11 @@ interface RegularOrderTabProps {
   framePrice?: number;
   billingCurrency?: string;
   onFramePriceChange?: (value: string) => void;
+  lensPrices?: { right?: number; left?: number; both?: number };
+  onLensPriceChange?: (side: "right" | "left" | "both", value: string) => void;
+  lensBillingLayout?: "both" | "split";
+  canCombineLensBilling?: boolean;
+  onLensBillingLayoutChange?: (split: boolean, explicit?: boolean) => void;
   lensInventory?: InventorySelection[];
   onLensInventorySelect?: (side: "right" | "left" | "both", variant: CatalogVariant, source: FulfillmentSource) => void;
   onLensInventoryClear?: (side: "right" | "left" | "both") => void;
@@ -72,6 +77,8 @@ export default function RegularOrderTab({
   onLensFieldChange,
   onFrameFieldChange,
   selectedFrameInventory, framePrice, billingCurrency, onFramePriceChange, lensInventory, onLensInventorySelect, onLensInventoryClear, onLensInventoryUnlink,
+  lensPrices, onLensPriceChange,
+  lensBillingLayout, canCombineLensBilling, onLensBillingLayoutChange,
   onFrameInventorySelect,
   onFrameInventoryClear, onFrameInventoryUnlink,
   orderDetailsFormData,
@@ -148,6 +155,8 @@ export default function RegularOrderTab({
           <LensSection
             clinicId={formData.clinic_id} orderId={formData.id}
             selections={lensInventory} onInventorySelect={onLensInventorySelect} onInventoryClear={onLensInventoryClear} onInventoryUnlink={onLensInventoryUnlink}
+            prices={lensPrices} currency={billingCurrency} onPriceChange={onLensPriceChange}
+            billingLayout={lensBillingLayout} canCombineBilling={canCombineLensBilling} onBillingLayoutChange={onLensBillingLayoutChange}
             lens={lens}
             layoutKey={lensFrameTab?.id || ""}
             isEditing={isEditing}

@@ -249,7 +249,7 @@ export function ExamsTable({
   ]
 
   return (
-    <ColumnFiltersProvider filters={columnFilters.filters} definitions={columnFilterDefinitions} onChange={columnFilters.setFilters} headerSelects={headerSelects} moveClinicScope>
+    <ColumnFiltersProvider filters={columnFilters.filters} definitions={columnFilterDefinitions} onChange={columnFilters.setFilters} headerSelects={headerSelects}>
       <TableListLayout fillHeight={fillHeight} columnCount={clientId === 0 ? 6 : 5} loading={loading}
         toolbar={{exportTable:'exams',searchValue:searchValue,
 onSearchChange:(value) => (onSearchChange ? onSearchChange(value) : setSearchQuery(value)),

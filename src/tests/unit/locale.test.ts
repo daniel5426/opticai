@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, waitFor } from "@testing-library/react";
 import { createElement, Fragment } from "react";
 import {
+  detectPreferredLocale,
   getActiveLocale,
   getDirection,
   normalizeLocale,
@@ -18,6 +19,7 @@ describe("Electron locales", () => {
     });
     localStorage.clear();
     delete (window as Window & { electronAPI?: unknown }).electronAPI;
+    vi.restoreAllMocks();
   });
 
   it("supports Hebrew, English, and French", () => {
@@ -29,14 +31,28 @@ describe("Electron locales", () => {
     expect(getDirection("fr")).toBe("ltr");
   });
 
-  it("restores the saved Electron locale without changing the browser companion default", () => {
+  it("keeps the web locale Hebrew after the Google OAuth shim is installed", () => {
     (window as Window & { electronAPI?: unknown }).electronAPI = {};
-    localStorage.setItem("lang", "fr");
-
-    expect(getActiveLocale()).toBe("fr");
-
-    delete (window as Window & { electronAPI?: unknown }).electronAPI;
+    vi.spyOn(navigator, "languages", "get").mockReturnValue(["fr-FR", "en"]);
     expect(getActiveLocale()).toBe("he");
+
+    localStorage.setItem("lang", "fr");
+    expect(detectPreferredLocale()).toBe("he");
+    expect(getActiveLocale()).toBe("he");
+  });
+
+  it("uses Hebrew for new Electron sessions regardless of system language", () => {
+    (window as Window & { electronAPI?: unknown }).electronAPI = { platform: "darwin" };
+    vi.spyOn(navigator, "languages", "get").mockReturnValue(["fr-FR", "en"]);
+
+    expect(getActiveLocale()).toBe("he");
+  });
+
+  it.each(["en", "fr"])("restores a saved Electron locale of %s", (locale) => {
+    (window as Window & { electronAPI?: unknown }).electronAPI = { platform: "darwin" };
+    localStorage.setItem("lang", locale);
+
+    expect(getActiveLocale()).toBe(locale);
   });
 
   it("ships the legacy static-copy catalog for English and French", () => {

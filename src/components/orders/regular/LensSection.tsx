@@ -1,4 +1,5 @@
 import { CatalogProductAction } from "@/components/inventory/CatalogProductAction";
+import { CatalogPriceAction } from "@/components/inventory/CatalogPriceAction";
 import { ROLE_LEVELS, isRoleAtLeast } from "@/lib/role-levels";
 import { useScanTarget, chooseScan, scanned, provenance, scanMetadata } from "@/lib/scanner";
 import { ScanCardActions } from "@/components/scanner/ScanCardActions";
@@ -10,11 +11,12 @@ import { useSupplyRevision } from "@/lib/inventory-events";
 import { useUser } from "@/contexts/UserContext";
 import { toast } from "sonner";
 import { SelectedCatalogProduct } from "@/components/inventory/SelectedCatalogProduct";
+import { Input } from "@/components/ui/input";
 import type { CatalogVariant, FulfillmentSource, InventorySelection } from "@/lib/inventory";
 import { FastInput } from "@/components/exam/shared/OptimizedInputs";
 import { useAppLocale } from "@/localization/use-app-locale";
 import { OrderField, OrderSection, OrderSegmented } from "../layout/OrderSheet";
-import type { OrderLens } from "./types";
+import { lensDetailsMatch, type OrderLens } from "./types";
 import { OrderItemSourceButton } from "../OrderItemSourceButton";
 import type { OrderPrescriptionSource } from "../OrderPrescriptionSourceButton";
 
@@ -28,7 +30,7 @@ type LensFieldSuffix =
 
 type LensSide = "right" | "left";
 
-type LayoutMode = "auto" | "combined" | "split";
+type LayoutMode = "auto" | "split";
 
 const LENS_FIELDS: { key: LensFieldSuffix; lookupType?: string }[] = [
   { key: "supplier", lookupType: "supplier" },
@@ -42,15 +44,6 @@ const LENS_FIELDS: { key: LensFieldSuffix; lookupType?: string }[] = [
 const fieldName = (side: LensSide, key: LensFieldSuffix) =>
   `${side}_${key}` as keyof OrderLens;
 
-const normalize = (value: unknown) => String(value ?? "").trim();
-
-const rowsMatch = (lens: OrderLens) =>
-  LENS_FIELDS.every(
-    ({ key }) =>
-      normalize(lens[fieldName("right", key)]) ===
-      normalize(lens[fieldName("left", key)]),
-  );
-
 interface LensSectionProps {
   clinicId?: number;
   orderId?: number;
@@ -58,6 +51,12 @@ interface LensSectionProps {
   onInventorySelect?: (side: LensSide | "both", variant: CatalogVariant, source: FulfillmentSource) => void;
   onInventoryClear?: (side: LensSide | "both") => void;
   onInventoryUnlink?: (side: LensSide | "both") => void;
+  prices?: Partial<Record<LensSide | "both", number>>;
+  currency?: string;
+  onPriceChange?: (side: LensSide | "both", value: string) => void;
+  billingLayout?: "both" | "split";
+  canCombineBilling?: boolean;
+  onBillingLayoutChange?: (split: boolean, explicit?: boolean) => void;
   lens: OrderLens;
   layoutKey: string;
   isEditing: boolean;
@@ -69,6 +68,8 @@ interface LensSectionProps {
 export function LensSection({
   lens,
   clinicId: recordClinicId, orderId, selections = [], onInventorySelect, onInventoryClear, onInventoryUnlink,
+  prices, currency = "ILS", onPriceChange,
+  billingLayout, canCombineBilling, onBillingLayoutChange,
   layoutKey,
   isEditing,
   onLensFieldChange,
@@ -91,16 +92,25 @@ export function LensSection({
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [clinicId, orderId, revision, t]);
-  const [mode, setMode] = useState<LayoutMode>("auto");
+  const [mode, setMode] = useState<LayoutMode>();
   const [mergeError, setMergeError] = useState("");
   const selection = (side: LensSide) => selections.find(item => item.component === `lens_${side}`);
-  const equal = rowsMatch(lens) && (!selection("right") || !selection("left") || selection("right")?.variant_id === selection("left")?.variant_id);
-  const isSplit = mode === "split" || (mode === "auto" && !equal);
+  const detailsMatch = lensDetailsMatch(lens) &&
+    (!selection("right") || !selection("left") || selection("right")?.variant_id === selection("left")?.variant_id);
+  const pricesMatch = prices?.right === prices?.left;
+  const canMerge = detailsMatch && (canCombineBilling ?? pricesMatch);
+  const equal = canMerge && pricesMatch;
+  const isSplit = (mode ?? lens.billing_layout) === "split" || !equal;
+  const canWriteCatalog = isEditing && clinicId === currentClinic?.id && isRoleAtLeast(currentUser?.role_level, ROLE_LEVELS.worker);
 
   useEffect(() => {
-    setMode("auto");
+    setMode(undefined);
     setMergeError("");
   }, [layoutKey]);
+
+  useEffect(() => {
+    if (isEditing && billingLayout && (billingLayout === "split") !== isSplit) onBillingLayoutChange?.(isSplit);
+  }, [billingLayout, isEditing, isSplit, onBillingLayoutChange]);
 
   const valueOf = (side: LensSide, key: LensFieldSuffix) =>
     String(lens[fieldName(side, key)] ?? "");
@@ -117,15 +127,17 @@ export function LensSection({
 
   const handleModeChange = (next: string) => {
     setMergeError("");
-    if (next === "both") {
-      if (!equal) {
-        setMergeError(t("orderWorkspace.lensMergeBlocked"));
-        return;
-      }
-      setMode("combined");
+    const split = next === "split";
+    if (!split && !canMerge) {
+      setMergeError(t("orderWorkspace.lensMergeBlocked"));
       return;
     }
-    setMode("split");
+    if (onBillingLayoutChange && isEditing) {
+      setMode(undefined);
+      onBillingLayoutChange(split, true);
+    } else {
+      setMode(split ? "split" : "auto");
+    }
   };
 
   const clearProduct = (side: LensSide | 'both') => {
@@ -200,18 +212,28 @@ export function LensSection({
   const eyeLabel = (side: LensSide) =>
     t(side === "right" ? "orderGroupRightEye" : "orderGroupLeftEye");
 
+  const renderPrice = (side: LensSide | "both") => {
+    const price = prices?.[side];
+    const label = t(side === "both" ? "orderWorkspace.lensPairPrice" : "orderWorkspace.lensPrice");
+    return <Input name={`lens_${side}_price`} aria-label={side === "both" ? label : `${label} ${eyeLabel(side)}`}
+      type="number" dir="ltr" min={0} step={0.01} value={price == null ? "" : String(price)}
+      onChange={event => { setMergeError(""); onPriceChange?.(side, event.target.value); }} disabled={!isEditing} />;
+  };
+
   const selectedProduct = (side: LensSide | "both") => {
     const selected = side === "both" ? selection("right") || selection("left") : selection(side);
+    const source = side === 'both' ? 'right' : side;
+    const unitPrice = prices?.[source];
+    const price = unitPrice == null ? undefined : Math.round(unitPrice * 100) / 100;
     if (!selected?.variant) {
-      const source = side === 'both' ? 'right' : side;
       const values = Object.fromEntries(LENS_FIELDS.map(({key})=>[key,valueOf(source,key)]));
-      const canCreate = isEditing && !loading && !selected && onInventorySelect && Boolean(clinicId) && currentClinic?.id === clinicId &&
-        isRoleAtLeast(currentUser?.role_level, ROLE_LEVELS.worker) && valueOf(source,'model').trim() && !lensCatalogSuggestions(variants,values).length;
+      const canCreate = canWriteCatalog && !loading && !selected && onInventorySelect && clinicId &&
+        valueOf(source,'model').trim() && !lensCatalogSuggestions(variants,values).length;
       if (!canCreate) return null;
       return <CatalogProductAction label={t('orderWorkspace.catalogCreateProduct',{name:valueOf(source,'model')})} onAction={async()=>{
         const result = await apiClient.createCatalogEntry({clinic_id:clinicId!,category:'spectacle_lens',
           product:{model:valueOf(source,'model'),material:valueOf(source,'material'),preferred_supplier:valueOf(source,'supplier')},
-          variant:{attributes:{coating:valueOf(source,'coating'),color:valueOf(source,'color'),diameter:valueOf(source,'diameter')},is_stockable:true}});
+          variant:{attributes:{coating:valueOf(source,'coating'),color:valueOf(source,'color'),diameter:valueOf(source,'diameter')},is_stockable:true,default_retail:price,currency}});
         if (result.error || !result.data) throw new Error('Catalog creation failed');
         setVariants(previous=>[...previous.filter(item=>item.id!==result.data!.id),result.data!]);
         onInventorySelect(side,result.data,'supplier_ordered');
@@ -220,9 +242,12 @@ export function LensSection({
     const consumed = side === "both"
       ? selections.some(item => item.component.startsWith("lens_") && item.lifecycle_state === "consumed")
       : selected.lifecycle_state === "consumed";
+    const linkedVariant = variants.find(item => item.id === selected.variant_id) || selected.variant;
     return <SelectedCatalogProduct variant={selected.variant}
       onClear={isEditing && !consumed ? () => (onInventoryUnlink || onInventoryClear)?.(side) : undefined}
-      clearLabel={side === "both" ? undefined : `${t("orderWorkspace.catalogUnlink")} ${eyeLabel(side)}`} />;
+      clearLabel={side === "both" ? undefined : `${t("orderWorkspace.catalogUnlink")} ${eyeLabel(side)}`}
+      actions={canWriteCatalog && !consumed && <CatalogPriceAction
+        key={linkedVariant.id} variant={linkedVariant} price={price} currency={currency} setVariants={setVariants} />} />;
   };
 
   return (
@@ -245,6 +270,7 @@ export function LensSection({
         <OrderSegmented
           dir={direction}
           ariaLabel={t("orderWorkspace.lensLayout")}
+          disabled={!isEditing && !!onBillingLayoutChange}
           value={isSplit ? "split" : "both"}
           onValueChange={handleModeChange}
           options={[
@@ -288,17 +314,21 @@ export function LensSection({
               ))}
             </React.Fragment>
           ))}
+          <span className="text-muted-foreground min-w-14 text-xs">{t("orderGroupPrice")} ({currency})</span>
+          {renderPrice("right")}
+          {renderPrice("left")}
         </div>
       ) : (
-        <>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {LENS_FIELDS.map(({ key, lookupType }) => (
             <OrderField key={key} label={t(`orderWorkspace.${key}`)}>
               {renderControl("both", key, lookupType, t(`orderWorkspace.${key}`))}
             </OrderField>
           ))}
+          <OrderField label={`${t("orderWorkspace.lensPairPrice")} (${currency})`}>
+            {renderPrice("both")}
+          </OrderField>
         </div>
-        </>
       )}
     </OrderSection></div>
   );

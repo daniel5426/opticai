@@ -22,10 +22,14 @@ export function useTableFilterLookups(definitions: readonly ColumnFilterDefiniti
     queryFn: () => lookupTables.referralType.getAll(currentClinic!.id!),
   });
   return definitions.map(definition => {
-    if (definition.key === 'clinic') return { ...definition, label: t('companyClients.clinic'), kind: 'options' as const, options: [
-      ...clinics.map(clinic => ({ value: String(clinic.id), label: clinic.name })),
-      { value: '__none__', label: t('columnFilters.noClinic') },
-    ] };
+    if (definition.key === 'clinic') {
+      const namedClinics = currentClinic?.id && currentClinic.name && !clinics.some(clinic => clinic.id === currentClinic.id)
+        ? [...clinics, { id: currentClinic.id, name: currentClinic.name }] : clinics;
+      return { ...definition, label: t('companyClients.clinic'), kind: 'options' as const, options: definition.options ?? [
+        ...namedClinics.map(clinic => ({ value: String(clinic.id), label: clinic.name })),
+        { value: '__none__', label: t('columnFilters.noClinic') },
+      ] };
+    }
     if (definition.key === 'examiner') return { ...definition, kind: 'options' as const, options: (users.data ?? []).map(user => ({value: String(user.id), label: user.full_name || user.username || String(user.id)})) };
     if (definition.key === 'type' && definition.kind === 'text') {
       const options = new Map((definition.options ?? []).map(option => [option.value, option]));

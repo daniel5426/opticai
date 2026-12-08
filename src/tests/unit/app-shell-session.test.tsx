@@ -3,7 +3,9 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useUser } from '@/contexts/UserContext';
+import { apiClient, type SubscriptionSummary } from '@/lib/api-client';
 import BaseLayout from '@/layouts/BaseLayout';
+import i18n from '@/localization/i18n';
 vi.mock('@/lib/auth/sign-in-navigation', () => ({ replaceBrowserSignInRoute: () => false }));
 
 const route = vi.hoisted(() => ({ pathname: '/inventory', latestPathname: '/inventory', navigate: vi.fn() }));
@@ -31,13 +33,21 @@ vi.mock('@/helpers/theme_helpers', () => ({ applyCompanyThemeColors: vi.fn(), ca
 vi.mock('@/lib/api-client', () => ({ apiClient: { getCompany: vi.fn(async () => ({})), getSubscriptionSummary: vi.fn(async () => ({})) } }));
 
 const staff = { currentUser: { id: 7, role_level: 4 }, currentClinic: { id: 33 }, isLoading: false };
+const paid = { status: 'active', access_mode: 'full', can_manage_billing: true } as SubscriptionSummary;
 const session = (value: object) => vi.mocked(useUser).mockReturnValue(value as any);
 const app = () => <QueryClientProvider client={new QueryClient()}><BaseLayout><div>Protected page</div></BaseLayout></QueryClientProvider>;
-beforeEach(() => { route.pathname = '/inventory'; route.latestPathname = '/inventory'; route.navigate.mockReset(); session(staff); });
+beforeEach(() => {
+  route.pathname = '/inventory';
+  route.latestPathname = '/inventory';
+  route.navigate.mockReset();
+  vi.mocked(apiClient.getSubscriptionSummary).mockResolvedValue({ data: paid });
+  session(staff);
+});
 
-it('keeps navigation and the header host around an authenticated clinic page', () => {
+it('waits for workspace access and then renders the authenticated clinic shell', async () => {
   render(app());
-  expect(screen.getByTestId('shell')).toContainElement(screen.getByText('Protected page'));
+  expect(screen.queryByText('Protected page')).not.toBeInTheDocument();
+  expect(await screen.findByTestId('shell')).toContainElement(screen.getByText('Protected page'));
   expect(screen.getByRole('navigation')).toHaveTextContent('Clinic navigation');
   expect(document.getElementById('header-container')).toBeInTheDocument();
 });
@@ -71,10 +81,40 @@ it.each(['/user-selection', '/control-center'])('does not restart a pending %s s
 });
 it('removes mounted protected content immediately when the staff session disappears', async () => {
   const view = render(app());
+  await screen.findByText('Protected page');
   session({ ...staff, currentUser: null });
   view.rerender(app());
   expect(screen.queryByText('Protected page')).not.toBeInTheDocument();
   await waitFor(() => expect(route.navigate).toHaveBeenCalledWith({ to: '/user-selection', replace: true }));
+});
+it('keeps a pending non-owner out of the dashboard and does not offer checkout', async () => {
+  await i18n.changeLanguage('en');
+  vi.mocked(apiClient.getSubscriptionSummary).mockResolvedValue({
+    data: { ...paid, status: 'pending_checkout', access_mode: 'billing_only', can_manage_billing: false },
+  });
+  render(app());
+  await screen.findByText('Ask your workspace owner to check the subscription or contact Prysm.');
+  expect(screen.queryByText('Protected page')).not.toBeInTheDocument();
+  expect(screen.queryByRole('link')).not.toBeInTheDocument();
+});
+it('respects a suspension even when the raw subscription status is pending payment', async () => {
+  await i18n.changeLanguage('en');
+  vi.mocked(apiClient.getSubscriptionSummary).mockResolvedValue({
+    data: { ...paid, status: 'pending_checkout', access_mode: 'suspended' },
+  });
+  render(app());
+  await screen.findByText('This workspace is suspended. Contact Prysm for help restoring access.');
+  expect(screen.queryByText('Protected page')).not.toBeInTheDocument();
+  expect(screen.queryByRole('link')).not.toBeInTheDocument();
+});
+it('keeps expired workspaces readable under the existing API policy', async () => {
+  await i18n.changeLanguage('en');
+  vi.mocked(apiClient.getSubscriptionSummary).mockResolvedValue({
+    data: { ...paid, status: 'past_due', access_mode: 'read_only' },
+  });
+  render(app());
+  await screen.findByText('Protected page');
+  expect(screen.getByRole('link', { name: 'Manage billing' })).toBeInTheDocument();
 });
 it.each(['/user-selection', '/control-center', '/auth/callback', '/oauth/callback'])('keeps the public %s route available', pathname => {
   route.pathname = pathname;

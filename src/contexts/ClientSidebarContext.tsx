@@ -2,6 +2,10 @@ import React, { createContext, useContext, useState, useEffect, ReactNode, useCa
 import { Client } from '@/lib/db/schema-interface'
 import { useParams } from "@tanstack/react-router"
 import { getClientById } from "@/lib/db/clients-db"
+import { useQueryClient } from "@tanstack/react-query"
+import { useUser } from "@/contexts/UserContext"
+import { recentClientsKey } from "@/hooks/client/useRecentClients"
+import { apiClient } from "@/lib/api-client"
 
 interface ClientSidebarContextType {
   isOpen: boolean
@@ -44,6 +48,11 @@ export function ClientSidebarProvider({ children }: ClientSidebarProviderProps) 
   const [currentClient, setCurrentClient] = useState<Client | null>(null)
   const params = useParams({ strict: false }) as { clientId?: string }
   const clientIdNum = params.clientId ? Number(params.clientId) : undefined
+  const { currentClinic, currentUser } = useUser()
+  const clinicId = currentClinic?.id
+  const companyId = currentClinic?.company_id
+  const userId = currentUser?.id
+  const queryClient = useQueryClient()
   const [isClientSpacePage, setIsClientSpacePage] = useState<boolean>(Boolean(clientIdNum))
   const [hasInitialized, setHasInitialized] = useState(false)
   const [activeTab, setActiveTab] = useState<string | null>(null)
@@ -51,6 +60,15 @@ export function ClientSidebarProvider({ children }: ClientSidebarProviderProps) 
   useEffect(() => {
     setHasInitialized(true)
   }, [])
+
+  useEffect(() => {
+    if (!clinicId || !userId || !clientIdNum || !Number.isSafeInteger(clientIdNum) || clientIdNum < 0) return
+    void apiClient.markClientVisited(clientIdNum, clinicId).then(response => {
+      if (response.aborted) return
+      if (response.error) throw new Error(response.error)
+      return queryClient.invalidateQueries({ queryKey: recentClientsKey(companyId, clinicId, userId) })
+    }).catch(error => console.error("Error marking recent client visit:", error))
+  }, [clientIdNum, clinicId, companyId, queryClient, userId])
 
   // params already read above for initial state
 
@@ -160,4 +178,4 @@ export function useClientSidebar() {
     throw new Error('useClientSidebar must be used within a ClientSidebarProvider')
   }
   return context
-} 
+}

@@ -1,3 +1,6 @@
+import { useSearch } from "@tanstack/react-router";
+import { messagingTopupIdFromSearch } from "@/lib/messaging-topup-return";
+import { TerminalPaymentsTab } from "@/components/settings/TerminalPaymentsTab";
 import { campaignsEnabled } from "@/lib/feature-flags";
 import { MessagingTab } from "@/components/settings/MessagingTab";
 import { getAppearanceStore } from "@/lib/appearance";
@@ -171,8 +174,13 @@ function sortSettingsValue(value: unknown): unknown {
 }
 
 export default function SettingsPage() {
+  const { messaging_topup } = useSearch({ from: "/settings" });
+  const returnedTopupId = messagingTopupIdFromSearch(messaging_topup);
+  const [section, setSection] = useState(campaignsEnabled && returnedTopupId ? "messaging" : "personal-profile");
+  useEffect(() => {
+    if (campaignsEnabled && returnedTopupId) setSection("messaging");
+  }, [returnedTopupId]);
   const { direction } = useAppLocale();
-  const [section, setSection] = useState("personal-profile");
   const { t } = useTranslation();
   const { settings, updateSettings: updateBaseSettings } = useSettings();
   const { currentUser, currentClinic, setCurrentUser } = useUser();
@@ -797,7 +805,7 @@ export default function SettingsPage() {
 
         {/* Main Content with Tabs */}
         <div className="flex-1 overflow-hidden">
-          <div className="mx-auto h-full max-w-[950px]">
+          <div className={section === "messaging" ? "mx-auto h-full max-w-[1120px]" : "mx-auto h-full max-w-[950px]"}>
             <Tabs
               value={section}
               onValueChange={setSection}
@@ -835,7 +843,12 @@ export default function SettingsPage() {
                     />
                   </TabsContent>
 
-                  {campaignsEnabled && <TabsContent value="messaging" className="mt-0 space-y-6"><MessagingTab /></TabsContent>}
+                  {campaignsEnabled && <TabsContent value="messaging" className="mt-0 space-y-6"><MessagingTab returnedTopupId={returnedTopupId} /></TabsContent>}
+                  {currentClinic?.id && isRoleAtLeast(currentUser?.role_level, ROLE_LEVELS.manager) && (
+                    <TabsContent value="terminal-payments" className="mt-0 space-y-6">
+                      <TerminalPaymentsTab clinicId={currentClinic.id} direction={direction} />
+                    </TabsContent>
+                  )}
                   <TabsContent value="email" className="mt-0 space-y-6">
                     <EmailTab
                       localSettings={localSettings}
@@ -962,6 +975,9 @@ export default function SettingsPage() {
                     >
                       {t("notifications")}
                     </TabsTrigger>
+                    {currentClinic?.id && isRoleAtLeast(currentUser?.role_level, ROLE_LEVELS.manager) && (
+                      <TabsTrigger value="terminal-payments" className="w-full justify-start text-start">{t("terminal.title")}</TabsTrigger>
+                    )}
                     {campaignsEnabled && <TabsTrigger value="messaging" className="w-full justify-start text-start">{t("campaign.usageTitle")}</TabsTrigger>}
                     <TabsTrigger
                       value="email"

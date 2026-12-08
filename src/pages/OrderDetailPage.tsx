@@ -1,6 +1,6 @@
 import { findExamComponentData } from "@/lib/exam-component-data";
 import { OrderGroupGate } from "@/components/order-groups/OrderGroupWorkspace";
-import { applySourcePrice, serializeEntry, type EntryWorkspace } from "@/lib/order-groups";
+import { applySourcePrice, billingLineDisplayPrice, mergeLensLines, serializeEntry, setLensBillingLayout, type BillingSourceSlot, type EntryWorkspace } from "@/lib/order-groups";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import {
   useParams,
@@ -42,6 +42,7 @@ import {
 } from "@/lib/addition-add-sources";
 type OrderLens = {
   _scan_provenance?: string;
+  billing_layout?: "split";
   order_id: number;
   right_model?: string;
   left_model?: string;
@@ -1097,7 +1098,7 @@ export function LegacyOrderDetailPage({
     previous: InventorySelection | null,
     variant: CatalogVariant | null,
     quantity: number,
-    slot?: InventoryComponent,
+    slot?: BillingSourceSlot,
   ) => {
     if (workspace && slot) { workspace.suggest(workspace.key, slot, variant, quantity); return; }
     setOrderLineItems((currentItems) => {
@@ -1107,8 +1108,10 @@ export function LegacyOrderDetailPage({
         previousSku
           ? item.sku === previousSku
           : Boolean(previousDescription && item.description === previousDescription);
-      const previousIndex = currentItems.findIndex(item =>
-        (slot && item.source_slot === slot) || (previous && matchesPrevious(item)));
+      const sourceIndex = currentItems.findIndex(item => slot && item.source_slot === slot);
+      const previousIndex = sourceIndex >= 0 ? sourceIndex : currentItems.findIndex(item =>
+        !item.source_slot && previous && matchesPrevious(item));
+      if (slot?.startsWith("lens_") && variant && currentItems[previousIndex]?.manually_edited) return currentItems;
       let nextItems = [...currentItems];
 
       if (!variant || variant.default_retail == null) {
@@ -1170,6 +1173,7 @@ export function LegacyOrderDetailPage({
     variant: CatalogVariant,
     fulfillmentSource: FulfillmentSource,
     quantity: number,
+    updateBilling = true,
   ) => {
     const previous =
       inventorySelectionsRef.current.find(
@@ -1193,7 +1197,7 @@ export function LegacyOrderDetailPage({
     inventorySelectionsRef.current = next;
     setInventorySelections(next);
     setInventorySelectionsLoaded(true);
-    replaceSuggestedBillingLine(previous, variant, quantity, component);
+    if (updateBilling) replaceSuggestedBillingLine(previous, variant, quantity, component);
   };
 
   const clearInventorySelection = (component: InventoryComponent, keepPrice = false) => {
@@ -1213,7 +1217,12 @@ export function LegacyOrderDetailPage({
     if (!keepPrice) replaceSuggestedBillingLine(previous, null, 1, component);
     else if (!workspace && previous) {
       setOrderLineItems(items => {
-        const next = items.map(item => (previous.variant?.sku ? item.sku === previous.variant.sku : item.description === previous.variant?.display_name) ? {...item, source_slot: component} : item);
+        if (items.some(item => item.source_slot === component)) return items;
+        const index = items.findIndex(item => !item.source_slot && (previous.variant?.sku
+          ? item.sku === previous.variant.sku
+          : previous.variant?.display_name && item.description === previous.variant.display_name));
+        if (index < 0) return items;
+        const next = items.map((item, i) => i === index ? { ...item, source_slot: component } : item);
         orderLineItemsRef.current = next;
         return next;
       });
@@ -1268,9 +1277,10 @@ export function LegacyOrderDetailPage({
         [`${eye}_diameter`]: String(attributes.diameter || ""),
       } }));
       const fulfillment = source === "inventory" && available < 1 ? "supplier_ordered" : source;
-      commitInventorySelection(`lens_${eye}`, variant, fulfillment, 1);
+      commitInventorySelection(`lens_${eye}`, variant, fulfillment, 1, side !== "both");
       if (fulfillment === "inventory") available--;
     }
+    if (side === "both") replaceSuggestedBillingLine(null, variant, 2, "lens_both");
   };
 
   const handleLensInventoryClear = (side: "right" | "left" | "both", keepPrice = false) => {
@@ -1279,17 +1289,47 @@ export function LegacyOrderDetailPage({
       toast.error(t("orderWorkspace.consumedLens")); return;
     }
     for (const eye of sides) clearInventorySelection(`lens_${eye}`, keepPrice);
+    if (side === "both" && !keepPrice) replaceSuggestedBillingLine(null, null, 2, "lens_both");
   };
 
-  const frameBillingLines = workspace?.lines || orderLineItems;
-  const frameBillingLine = frameBillingLines.find((item: any) => item.source_slot === "frame" && (!workspace || item.source_client_key === workspace.key));
-  const handleFramePriceChange = (value: string) => {
+  const sourceBillingLines = workspace ? (workspace.lines || []).filter(item => item.source_client_key === workspace.key) : orderLineItems;
+  const sourceLine = (slot: BillingSourceSlot) => sourceBillingLines.find(item => item.source_slot === slot);
+  const sourcePrice = (slot: BillingSourceSlot) => sourceLine(slot)?.price ?? undefined;
+  const billingCurrency = workspace?.currency || workspace?.lines?.[0]?.currency || billingFormData.currency || "ILS";
+  const bothLensLine = sourceLine("lens_both");
+  const rightLensLine = sourceLine("lens_right");
+  const leftLensLine = sourceLine("lens_left");
+  const lensBillingLayout = bothLensLine ? "both" : rightLensLine || leftLensLine ? "split" : undefined;
+  const canCombineLensBilling = lensBillingLayout !== "split" || Boolean(mergeLensLines(rightLensLine, leftLensLine, true));
+  const lensPrices = {
+    right: rightLensLine?.price ?? bothLensLine?.price,
+    left: leftLensLine?.price ?? bothLensLine?.price,
+    both: bothLensLine && billingLineDisplayPrice(bothLensLine),
+  };
+  const handleLensBillingLayout = (split: boolean, explicit?: boolean) => {
+    if (explicit) setLensFrameTab(current => ({ ...current, lens: { ...current.lens, billing_layout: split ? "split" : undefined } }));
+    if (workspace?.setLensBillingLayout) workspace.setLensBillingLayout(workspace.key, split);
+    else setOrderLineItems(current => setLensBillingLayout(current, undefined, split, true));
+  };
+  const setSourcePrice = (slot: BillingSourceSlot, value: string, description: string) => {
+    if (value === "" && sourcePrice(slot) == null) return;
     const price = value === "" ? 0 : Number(value);
     if (!Number.isFinite(price) || price < 0) return;
+    if (workspace?.setPrice) workspace.setPrice(workspace.key, slot, price, description);
+    else setOrderLineItems(current => applySourcePrice(current, undefined, slot, price, description, billingCurrency));
+  };
+
+  const handleFramePriceChange = (value: string) => {
     const frame = lensFrameTab.frame;
     const description = [frame.manufacturer, frame.model, frame.color].filter(Boolean).join(" ") || t("orderWorkspace.frame");
-    if (workspace?.setPrice) workspace.setPrice(workspace.key, "frame", price, description);
-    else setOrderLineItems(current => applySourcePrice(current, "standalone", "frame", price, description, billingFormData.currency || "ILS"));
+    setSourcePrice("frame", value, description);
+  };
+
+  const handleLensPriceChange = (side: "right" | "left" | "both", value: string) => {
+    const eye = side === "both" ? "right" : side;
+    const variant = selectionFor(`lens_${eye}`)?.variant;
+    const name = variant?.display_name || lensFrameTab.lens[`${eye}_model`] || t("orderWorkspace.lenses");
+    setSourcePrice(`lens_${side}`, value, name);
   };
 
   const handleContactInventorySelect = (
@@ -2274,8 +2314,10 @@ export function LegacyOrderDetailPage({
                   lensFrameTab={lensFrameTab}
                   onLensFieldChange={handleLensFieldChange}
                   onFrameFieldChange={handleFrameFieldChange}
-                  framePrice={frameBillingLine?.price} billingCurrency={workspace?.lines?.[0]?.currency || billingFormData.currency || "ILS"}
+                  framePrice={sourcePrice("frame")} billingCurrency={billingCurrency}
                   onFramePriceChange={handleFramePriceChange}
+                  lensPrices={lensPrices} onLensPriceChange={handleLensPriceChange}
+                  lensBillingLayout={lensBillingLayout} canCombineLensBilling={canCombineLensBilling} onLensBillingLayoutChange={handleLensBillingLayout}
                   lensInventory={inventorySelections} onLensInventorySelect={handleLensInventorySelect} onLensInventoryClear={handleLensInventoryClear} onLensInventoryUnlink={side => handleLensInventoryClear(side, true)}
                   selectedFrameInventory={selectionFor("frame")}
                   onFrameInventorySelect={handleFrameInventorySelect}
@@ -2577,8 +2619,10 @@ export function LegacyOrderDetailPage({
                   lensFrameTab={lensFrameTab}
                   onLensFieldChange={handleLensFieldChange}
                   onFrameFieldChange={handleFrameFieldChange}
-                  framePrice={frameBillingLine?.price} billingCurrency={workspace?.lines?.[0]?.currency || billingFormData.currency || "ILS"}
+                  framePrice={sourcePrice("frame")} billingCurrency={billingCurrency}
                   onFramePriceChange={handleFramePriceChange}
+                  lensPrices={lensPrices} onLensPriceChange={handleLensPriceChange}
+                  lensBillingLayout={lensBillingLayout} canCombineLensBilling={canCombineLensBilling} onLensBillingLayoutChange={handleLensBillingLayout}
                   lensInventory={inventorySelections} onLensInventorySelect={handleLensInventorySelect} onLensInventoryClear={handleLensInventoryClear} onLensInventoryUnlink={side => handleLensInventoryClear(side, true)}
                   selectedFrameInventory={selectionFor("frame")}
                   onFrameInventorySelect={handleFrameInventorySelect}
@@ -2635,6 +2679,7 @@ export function LegacyOrderDetailPage({
                 setOrderLineItems={setOrderLineItemsWithLogging}
                 isEditing={isEditing}
                 handleDeleteOrderLineItem={handleDeleteOrderLineItem}
+                terminalChargeDisabled={isEditing}
               />
             </TabsContent>
           </Tabs>

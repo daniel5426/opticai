@@ -15,19 +15,19 @@ describe('Subscription settings', () => {
     const { container } = render(<SubscriptionTab />);
     await screen.findByText('₪430.00');
     expect(container.querySelector('section')?.getAttribute('dir')).toBe('rtl');
-    expect(screen.queryByRole('button', { name: 'ניהול בעלים' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'ניהול בעלים' })).toBeNull();
     getSummary.mockResolvedValue({ data: { ...summary, can_administer: true } });
     await act(async () => { window.dispatchEvent(new Event('subscription:attention')); });
-    const admin = await screen.findByRole('button', { name: 'ניהול בעלים' });
+    const admin = await screen.findByRole('link', { name: 'ניהול בעלים' });
     fireEvent.click(admin);
-    expect(openExternal).toHaveBeenCalledWith('https://prysm.co.il/admin');
+    expect(openExternal).toHaveBeenCalledWith('http://localhost:3002/he/admin');
   });
   it('uses French LTR and prevents staff billing actions', async () => {
     await i18n.changeLanguage('fr');
     getSummary.mockResolvedValue({ data: { ...summary, can_manage_billing: false } });
     const { container } = render(<SubscriptionTab />);
-    const button = await screen.findByRole('button', { name: 'Gérer la facturation' });
-    expect(button.hasAttribute('disabled')).toBe(true);
+    await screen.findByText('₪430.00');
+    expect(screen.queryByRole('link', { name: 'Gérer la facturation' })).toBeNull();
     expect(container.querySelector('section')?.getAttribute('dir')).toBe('ltr');
   });
   it('shows a restriction instead of a payment promise when suspended', async () => {

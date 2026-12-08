@@ -91,3 +91,12 @@ def test_gateway_admits_only_exact_post_for_promo_callbacks():
     assert not gateway.allowed("GET", path)
     assert not gateway.allowed("POST", path + "/other")
     assert not gateway.allowed("POST", path[:-1])
+
+
+def test_gateway_restricts_the_messaging_topup_return_to_a_read_only_exact_path():
+    path = '/api/v1/messaging/topups/return/he/clinic/' + '0' * 32
+    assert gateway.allowed('GET', path)
+    assert not gateway.allowed('POST', path)
+    assert not gateway.allowed('GET', path.replace('/he/', '/other/'))
+    assert not gateway.allowed('GET', path.replace('/clinic/', '/other/'))
+    assert not gateway.allowed('GET', path + '/reconcile')

@@ -1,6 +1,51 @@
 # Agents24 integration feedback
 
-Last Updated: 2026-11-05
+Last Updated: 2026-12-01
+
+## Production embedded follow-up admission returns HTTP 500 — 2026-12-01
+
+The Prysm campaign conversation successfully ran `prepare_campaign` and returned an inactive proposal. Two subsequent submissions to the same thread failed in Agents24 before a new turn was stored or `commit_change` was called. Request IDs are `req_XgE9QdLrEUFDn8mfbpfC74DI` and `req_QTgDupcryvT-bsrvATrLc5-z`. Prysm uses Client 0.2.27, React 0.2.33, Chat React 0.5.49, and Python SDK 0.7.30.
+
+Reproduced the call mismatch from the deployed platform revision `d63f1ea6`. The embedded message route always passes `expected_run_id` to `ThreadMessageService.submit`, including `None` for ordinary queued messages. The deployed service signature rejects the argument with `TypeError`. The local platform implementation accepts the argument and validates strict steering separately. Release the compatible router and service together, then exercise an ordinary follow-up through the published embed API, followed by an explicit approval that creates exactly one inactive draft.
+
+## Shared published Artifact drift blocks staging reports — 2026-11-24
+
+The retry at 17:04 local time used `prysm-staging` on the hosted Agents24
+platform. All four model calls succeeded. Agents24 rejected two `run_report`
+calls and one `report_catalog` call before dispatch. Support ID
+`377c288f-6b0c-4187-b48e-2395a6cd1d5e`; run
+`631a0f92-b609-4862-9dc2-4d5eba99add9`.
+
+Both environments serve the same published Clinic Tools Artifact. Staging
+served the pre-v1.0.108 `search_records` schema without the optional
+`expand_terms` field, using Python SDK 0.7.27 and CLI 0.3.35. Production
+served the v1.0.108 schema with SDK 0.7.30 and CLI 0.3.40. Agents24 observed
+the staging connection as present with a stale registration and production
+as present with the published hash. Every reporting export matched between
+manifests. The Artifact-wide hash check still blocked them on staging.
+
+The staging release workflow checked API, database, and web health without
+qualifying the exact staging relay. Prysm's availability check returned
+`false` on staging and `true` on production, but the staging BFF still
+admitted a new turn and the model attempted a non-retryable failure again.
+To reproduce, publish the newer manifest to the shared Artifact, leave a
+relay running the previous source, then submit a report through that relay.
+
+Restore staging from the matching release source. Give each environment its
+own publication target so a contract update cannot invalidate the other
+environment. Require exact-client readiness and an authenticated synthetic
+report through the normal chat route in release verification. Surface
+confirmed relay drift at submission instead of spending model calls on a
+known blocked Toolset. This diagnosis checked readiness and stored outcomes
+without changing hosted resources or rerunning a clinic report.
+
+The staging incident was resolved by deploying the tagged v1.0.108 relay to
+the same client. The published hash matched, and a dedicated synthetic
+staging report completed through chat in 28 seconds. Reattaching returned
+the same completed run and report job, and the verified CSV contained the
+expected zero-client count. Both environments still use the shared
+publication target. The locally verified readiness gate catches drift
+before a release passes or a new hosted chat starts.
 
 ## Supply acceptance resolution — 2026-11-03
 
@@ -410,3 +455,48 @@ operator arrays and says omitted content cannot be retrieved. Check whether the
 model receives the complete catalog independently of that preview. Preserve the
 safe Artifact error code in trace diagnostics so application rejection and
 handler crashes can be distinguished. No platform workaround was added.
+
+### Native tool activity in localized hosts (2026-11-18)
+
+Chat React 0.5.48 renders author-provided Hebrew and French tool labels in the
+correct direction. The native planning and deterministic fallback text remain
+English. Reproduce by rendering a running Agent model turn or a stored Tool
+without generated metadata in an RTL timeline. The public timeline has no
+locale or general label dictionary. A shared locale/label prop would let hosts
+localize native fallbacks while retaining Agent-generated text.
+
+A display sequence with multiple Agent model-turn markers can also render old
+“Planning next moves” rows beside current activity. Prysm passes only the
+trailing running marker to the SDK. The native timeline should suppress
+superseded markers when the canonical parts contain multiple model turns.
+
+### Recorded RTL report run (2026-11-18)
+
+Chat React 0.5.48, React SDK 0.2.32, Client SDK 0.2.26 and Python SDK 0.7.29.
+The recorded Hebrew activity expands a “דוח כספי” group into three operations.
+The collapsed control points right in RTL. The deferred child has a label
+without the icon or detail affordance visible on the other children. A stock
+RTL fixture reproduces the unmirrored chevron. The capture also shows the UI
+falling back to the generic group title and “Waiting for external work” while
+Prysm already displays the result and download from the first report.
+
+Local Agents24 run `241aeb68-a036-4207-9905-fc606c465bd7` had two completed
+Prysm jobs. Report 1's callback succeeded. Prysm classified the first callback
+for invocation `fe51c037-767e-4865-9912-2eef05821553` as blocked and Agents24
+still showed the invocation and run waiting during the recording. The initial
+response code was unavailable. Retrying the stored receipt with the same
+invocation and result before the deadline was accepted. The continuation then
+recorded `DELEGATION_OPERATION_CONFLICT` (failure ID
+`1184fc3f-da69-486a-b646-5aabec92f1ec`). The run completed after another
+successful invocation, while the original invocation still had status
+`waiting` and a recorded external completion. Reproduce with two deferred
+Tools in one run, allowing the first to settle and retrying the second receipt
+near the first wait's deadline. Inspect the HTTP rejection and checkpoint
+wake-up independently.
+
+Prysm supplies its own deterministic status copy. It uses the SDK's activity
+classifier, row, and group label slot, with scoped CSS to replace the SDK's
+standalone copy while preserving native Tool state. A public typed status-label
+option would remove the CSS dependency. The group wording, deferred child
+details, RTL chevrons, and continuation lifecycle belong in the shared SDK
+or runtime.

@@ -3,6 +3,7 @@ import { apiClient, AuthPayload, AuthResult, SetupRequiredPayload } from '@/lib/
 import { User, Company, Clinic } from '@/lib/db/schema-interface'
 import { ROLE_LEVELS, isRoleAtLeast } from '@/lib/role-levels'
 import { replaceBrowserSignInRoute } from './sign-in-navigation'
+import { portalHref } from './portal-navigation'
 
 export enum AuthState {
   LOADING = 'loading',
@@ -41,6 +42,7 @@ class AuthService {
   private routerHistory: any = null
   private isHandlingUnauthorized = false
   private clinicContextVersion = 0
+  private staffSessionVersion = 0
   private clinicEntryRequest: { clinicUniqueId: string; contextVersion: number; promise: Promise<Clinic | null> } | null = null
   private clinicTrustRequest: { clinicId: number; contextVersion: number; promise: Promise<boolean> } | null = null
 
@@ -92,6 +94,7 @@ class AuthService {
     this.isHandlingUnauthorized = true
     try {
       const response = await apiClient.getCurrentSession({ suppressUnauthorized: true })
+      if (response.aborted) return
       if (response.data?.user) {
         this.applySession({
           user: response.data.user,
@@ -145,6 +148,12 @@ class AuthService {
     })
     if (!response.data || response.error) {
       throw new Error(response.error || 'Google login failed')
+    }
+    if (response.data.status === 'setup_required' && window.location.protocol !== 'file:' && !window.electronAPI?.platform) {
+      const signup = portalHref('/signup')
+      if (!signup) throw new Error(String(i18n.t('authLogin.workspace.portalUnavailable')))
+      window.location.assign(signup)
+      return
     }
     this.handleAuthResult(response.data)
   }
@@ -234,7 +243,13 @@ class AuthService {
   async signInClinicUser(username: string, password?: string): Promise<User | null> {
     const clinic = this.session?.clinic || this.getStoredClinic()
     if (!clinic) return null
+    const payload = await this.authenticateClinicUser(clinic, username, password)
+    if (!payload) return null
+    this.storeAuthPayload(payload)
+    return payload.user
+  }
 
+  private async authenticateClinicUser(clinic: Clinic, username: string, password?: string): Promise<AuthPayload | null> {
     const response = await this.withClinicTrust(clinic, token => password
       ? apiClient.loginPassword(
           { identifier: username, password, clinic_id: clinic.id, device_id: this.getClinicDeviceId() },
@@ -246,14 +261,18 @@ class AuthService {
       if (response.status === 401 && response.error === 'Invalid credentials') return null
       throw new Error(response.error || 'Authentication failed')
     }
-    this.storeAuthPayload(response.data)
-    return response.data.user as User
+    return response.data
   }
 
   async signInClinicUserWithGoogle(userId: number): Promise<void> {
     const clinic = this.session?.clinic || this.getStoredClinic()
     if (!clinic) throw new Error('Missing clinic session')
+    const payload = await this.authenticateClinicGoogleUser(clinic, userId)
+    this.storeAuthPayload(payload)
+    this.setClinicSession(clinic, payload.user)
+  }
 
+  private async authenticateClinicGoogleUser(clinic: Clinic, userId: number): Promise<AuthPayload> {
     const result = await window.electronAPI.googleOAuthAuthenticate(i18n.resolvedLanguage || i18n.language)
     if (result.success === false || !result.tokens?.access_token) {
       throw new Error(result.error && i18n.exists(result.error) ? String(i18n.t(result.error)) : String(i18n.t('authLogin.google.failed')))
@@ -272,8 +291,28 @@ class AuthService {
     if (response.data.user?.id !== userId) {
       throw new Error('Google account does not match selected user')
     }
-    this.storeAuthPayload(response.data)
-    this.setClinicSession(clinic, response.data.user)
+    return response.data
+  }
+
+  async switchClinicUser(user: User, password?: string): Promise<boolean> {
+    const session = this.session
+    const clinic = session?.clinic
+    if (!clinic?.id || !session?.user || !user.id || user.id === session.user.id) return false
+
+    const contextVersion = this.clinicContextVersion
+    const staffVersion = this.staffSessionVersion
+    const payload = user.auth_provider === 'google' && !user.has_password
+      ? await this.authenticateClinicGoogleUser(clinic, user.id)
+      : await this.authenticateClinicUser(clinic, user.username, password)
+    if (!payload) return false
+    if (this.session !== session || contextVersion !== this.clinicContextVersion ||
+        staffVersion !== this.staffSessionVersion || payload.user.id !== user.id) {
+      throw new Error('Clinic or user selection changed')
+    }
+
+    apiClient.replaceSessionTokens(payload.access_token, payload.refresh_token)
+    this.applySession({ user: payload.user, clinic, company: payload.company || session.company })
+    return true
   }
 
   async completeSetup(companyData: any, clinicData: any): Promise<boolean> {
@@ -327,6 +366,7 @@ class AuthService {
   }
 
   async logoutUser(): Promise<void> {
+    this.staffSessionVersion += 1
     const clinic = this.session?.clinic || this.getStoredClinic()
     const user = this.session?.user
     const hasClinicTrust = clinic

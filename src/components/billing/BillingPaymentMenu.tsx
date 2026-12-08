@@ -31,6 +31,7 @@ interface BillingPaymentMenuProps {
   triggerClassName?: string;
   trigger?: React.ReactElement;
   status?: React.ReactNode;
+  terminal?: React.ReactNode;
 }
 
 export function BillingPaymentMenu({
@@ -52,6 +53,7 @@ export function BillingPaymentMenu({
   triggerClassName,
   trigger,
   status,
+  terminal,
 }: BillingPaymentMenuProps) {
   const { t } = useTranslation();
 
@@ -110,6 +112,8 @@ export function BillingPaymentMenu({
             </Button>
           </div>
         </div>
+
+        {terminal}
 
         {recentPayments.length > 0 && (
           <div className="mt-4 border-t pt-3">

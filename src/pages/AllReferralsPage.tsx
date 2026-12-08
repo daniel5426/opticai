@@ -1,6 +1,6 @@
 import { affectsFamily } from "@/lib/record-changes";
 import { TableExportProvider } from "@/components/table-export/context";
-import { CompanyClinicToolbarProvider } from "@/components/CompanyClinicFilter"
+import { ClinicFilterDefault } from "@/components/column-filter"
 import { useCompanyClinicFilter } from "@/hooks/client/useCompanyClinicFilter"
 import React, { useState, useEffect } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
@@ -17,7 +17,6 @@ import { parseColumnFilters, serializeColumnFilters } from "@/lib/column-filters
 
 export default function AllReferralsPage() {
   const { currentClinic } = useUser()
-  const clinicFilter = useCompanyClinicFilter()
   const search = useSearch({ from: "/referrals" })
   const navigate = useNavigate()
   const [referrals, setReferrals] = useState<Referral[]>([])
@@ -32,6 +31,7 @@ export default function AllReferralsPage() {
     [search.sort]
   )
   const columnFilters = React.useMemo(() => parseColumnFilters(search.filters), [search.filters])
+  const clinicFilter = useCompanyClinicFilter(false, columnFilters.clinic)
 
   useEffect(() => {
     updateLatestSearch(search.q)
@@ -160,7 +160,7 @@ export default function AllReferralsPage() {
 
   return (
     <TableExportProvider value={{ table: "referrals", clinicId: clinicFilter.clinicId, sort: sortToOrder(activeSort, "date_desc") }}>
-    <CompanyClinicToolbarProvider filter={{ ...clinicFilter, setValue: value => { clinicFilter.setValue(value); void navigate({ to: "/referrals", search: buildSearchState({ page: 1 }) }) } }}>
+    <ClinicFilterDefault clinicId={clinicFilter.currentClinicId}>
       <SiteHeader title="הפניות" />
       <div className="flex h-full min-h-0 flex-1 flex-col p-4 lg:p-6" dir="rtl" style={{ scrollbarWidth: "none" }}>
         <ReferralTable
@@ -214,7 +214,7 @@ export default function AllReferralsPage() {
           }}
         />
       </div>
-    </CompanyClinicToolbarProvider>
+    </ClinicFilterDefault>
     </TableExportProvider>
   )
 }

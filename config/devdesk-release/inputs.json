@@ -1,16 +1,16 @@
 {
-  "desktopPackageHash": "d147d1393f6f57c5f4ce132d57e5f00e09c6667376fd156ffea7c29541599fde",
-  "desktopLockHash": "47574e944ff3230b47b3b6e51c652b86c6bc291ec18f6481b6f4c06ed88861d7",
+  "desktopPackageHash": "8f097c4fc040be357b33c6dabb8df7f29fed6bae4b55114090c3669929413ae2",
+  "desktopLockHash": "a2786e6ea33edc7766b84ea63198bba9890307eeb7e1f5dc846d84c788703638",
   "desktopGeneratorHash": "a32247b81b8bd381b15cb346e3d0195b5b849db64ddee160a7a7b568dbff4c88",
   "version": 1,
   "registry": "https://registry.npmjs.org",
-  "packageJsonHash": "0a81f4f53a855be1562b282302126c2cc4ca8561dba80badc5c970a6404e699a",
-  "publicPackageJsonHash": "0a81f4f53a855be1562b282302126c2cc4ca8561dba80badc5c970a6404e699a",
+  "packageJsonHash": "38bc2d8a92191e870d0bda7babf1e067afc6b3b4040cda7beb5b92ad0d42c770",
+  "publicPackageJsonHash": "38bc2d8a92191e870d0bda7babf1e067afc6b3b4040cda7beb5b92ad0d42c770",
   "versionsHash": "e376db82afb2832c92404a5fab7ff2a25332f522d8330570b4192ded2dfbb7a6",
   "versions": {
     "@agents24/chat-react": "0.5.49"
   },
-  "developmentLockHash": "9f88c1bb587394bbf366aff48fcb9d6c1d6720f10382c46d82610e024efbaaa3",
-  "publicLockHash": "da6f5ad408607e453e5d8e6492a952e4bd59d738ba633acec328bb5f2f5e3db3",
+  "developmentLockHash": "776a51e02e0626337e3e131167dda6a077da71ae1dcadc2c7407844a47f0d1fd",
+  "publicLockHash": "9b762499dd28d197936e81fceeedb1a075cbeb2175a3741c6c00a1c9e3cfd930",
   "replacements": []
 }

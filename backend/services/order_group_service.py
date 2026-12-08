@@ -336,6 +336,8 @@ def save_group(db, user, payload, group_id=None, creation_key=None, *, commit=Tr
     else:
         group = get_group(db, user, group_id, lock=True)
         check_revision(group, payload.get("revision"))
+        from services.terminal_checkout import guard_group
+        guard_group(db, group.id)
     with group_write(db):
         payer_id = payload.get("payer_client_id", group.payer_client_id)
         validate_client(db, user, payer_id, group.clinic_id)
@@ -504,6 +506,8 @@ def patch_group_billing(db, user, group_id, payload):
         raise HTTPException(403, "Editing permission is required")
     group = get_group(db, user, group_id, lock=True)
     check_revision(group, payload["revision"])
+    from services.terminal_checkout import guard_group
+    guard_group(db, group.id)
     with group_write(db):
         payer = payload.get("payer_client_id", group.payer_client_id)
         if payer != group.payer_client_id:

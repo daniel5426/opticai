@@ -1,6 +1,5 @@
 import { apiClient } from "@/lib/api-client"
 import { authService } from "@/lib/auth/AuthService"
-import { useClientHistoryClinic } from "./useCompanyClinicFilter"
 import { QueryClient, QueryKey, useQuery } from "@tanstack/react-query"
 import { getAppointmentsByClient } from "@/lib/db/appointments-db"
 import { getClientById } from "@/lib/db/clients-db"
@@ -64,21 +63,17 @@ export function useClientExamDatesQuery(clientId: number | undefined, enabled = 
 }
 
 export function useClientExamsQuery(clientId: number, type: "exam" | "opticlens", enabled = true) {
-  const clinicId = useClientHistoryClinic()
   return useQuery({
     queryKey: clientQueryKeys.exams(clientId, type),
     queryFn: () => getExamsByClientId(clientId, type),
-    select: items => clinicId === undefined ? items : items.filter(item => item.clinic_id === clinicId),
     enabled: enabled && isValidClientId(clientId),
   })
 }
 
 export function useClientOrdersQuery(clientId: number, enabled = true) {
-  const clinicId = useClientHistoryClinic()
   return useQuery({
     queryKey: clientQueryKeys.orders(clientId),
     queryFn: () => getOrdersByClientId(clientId),
-    select: items => clinicId === undefined ? items : items.filter(item => item.clinic_id === clinicId),
     enabled: enabled && isValidClientId(clientId),
   })
 }
@@ -92,41 +87,33 @@ export function useClientOrdersContextQuery(clientId: number, enabled = true) {
 }
 
 export function useClientMedicalLogsQuery(clientId: number, enabled = true) {
-  const clinicId = useClientHistoryClinic()
   return useQuery({
     queryKey: clientQueryKeys.medicalLogs(clientId),
     queryFn: () => getMedicalLogsByClientId(clientId),
-    select: items => clinicId === undefined ? items : items.filter(item => item.clinic_id === clinicId),
     enabled: enabled && isValidClientId(clientId),
   })
 }
 
 export function useClientReferralsQuery(clientId: number, enabled = true) {
-  const clinicId = useClientHistoryClinic()
   return useQuery({
     queryKey: clientQueryKeys.referrals(clientId),
     queryFn: () => getReferralsByClientId(clientId),
-    select: items => clinicId === undefined ? items : items.filter(item => item.clinic_id === clinicId),
     enabled: enabled && isValidClientId(clientId),
   })
 }
 
 export function useClientAppointmentsQuery(clientId: number, enabled = true) {
-  const clinicId = useClientHistoryClinic()
   return useQuery({
     queryKey: clientQueryKeys.appointments(clientId),
     queryFn: () => getAppointmentsByClient(clientId),
-    select: items => clinicId === undefined ? items : items.filter(item => item.clinic_id === clinicId),
     enabled: enabled && isValidClientId(clientId),
   })
 }
 
 export function useClientFilesQuery(clientId: number, enabled = true) {
-  const clinicId = useClientHistoryClinic()
   return useQuery({
     queryKey: clientQueryKeys.files(clientId),
     queryFn: () => getFilesByClientId(clientId),
-    select: items => clinicId === undefined ? items : items.filter(item => item.clinic_id === clinicId),
     enabled: enabled && isValidClientId(clientId),
   })
 }

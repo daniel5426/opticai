@@ -1,5 +1,6 @@
 """Cross-clinic identity, history, lifecycle and company isolation regressions."""
 from datetime import date, datetime, timezone
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -9,7 +10,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from auth import get_current_user
+from auth import get_current_auth_session, get_current_user
 from database import Base, get_db
 from models import (Company, Clinic, User, Client, Family, OpticalExam, MedicalLog,
                     Order, ContactLensOrder, Appointment, File, Referral, OrderGroup,
@@ -45,8 +46,10 @@ def scope():
         app.include_router(module.router)
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_current_user] = lambda: user
+    session = SimpleNamespace(clinic_id=None)
+    app.dependency_overrides[get_current_auth_session] = lambda: session
     with TestClient(app) as http:
-        yield SimpleNamespace(db=db, http=http, user=user, a=a, b=b, c=c, client=client, outsider=outsider, family=family)
+        yield SimpleNamespace(db=db, http=http, user=user, session=session, a=a, b=b, c=c, client=client, outsider=outsider, family=family)
     db.close(); engine.dispose()
 
 
@@ -63,6 +66,11 @@ def test_shared_directory_and_company_history(scope):
     assert directory(s,s.a.id)==[s.client]
     assert directory(s,s.b.id)==[s.client]
     assert directory(s,None)==[s.client]
+    default_scope = s.http.get('/clients/paginated', params={'clinic_id': s.b.id})
+    checkbox_scope = s.http.get('/clients/paginated', params={'filters': json.dumps({'clinic': [str(s.b.id)]})})
+    assert default_scope.status_code == checkbox_scope.status_code == 200
+    assert [row['id'] for row in default_scope.json()['items']] == [s.client.id]
+    assert default_scope.json() == checkbox_scope.json()
     s.db.add(OpticalExam(client_id=s.client.id,clinic_id=s.a.id,test_name='Original'));s.db.commit()
     all_history=s.http.get(f'/exams/client/{s.client.id}')
     assert all_history.status_code==200 and len(all_history.json())==2
@@ -82,6 +90,11 @@ def test_family_can_have_clients_registered_elsewhere(scope):
     result=s.http.get('/families/',params={'clinic_id':s.b.id})
     assert result.status_code==200 and result.json()[0]['id']==s.family.id
     assert result.json()[0]['clients'][0]['id']==s.client.id
+    default_scope = s.http.get('/families/paginated', params={'clinic_id': s.b.id})
+    checkbox_scope = s.http.get('/families/paginated', params={'filters': json.dumps({'clinic': [str(s.b.id)]})})
+    assert default_scope.status_code == checkbox_scope.status_code == 200
+    assert [row['id'] for row in default_scope.json()['items']] == [s.family.id]
+    assert default_scope.json() == checkbox_scope.json()
 
 
 def test_legacy_recent_visit_without_admin_clinic_preserves_registration_fallback(scope):
@@ -110,6 +123,26 @@ def test_recent_visit_keeps_active_and_explicit_clinic_attribution(scope):
     assert response.status_code == 200, response.text
     assert s.db.query(RecentClientVisit).filter_by(user_id=s.user.id, client_id=s.client.id).count() == 1
     assert s.http.post(f'/clients/{s.client.id}/recent-visit', params={'clinic_id': s.c.id}).status_code == 403
+
+
+def test_recent_history_defaults_to_session_clinic_and_keeps_clinics_separate(scope):
+    s = scope
+    s.user.clinic_id = None
+    s.user.role_level = 4
+    s.session.clinic_id = s.b.id
+    s.db.commit()
+    assert s.http.post(f'/clients/{s.client.id}/recent-visit').status_code == 200
+    s.db.add(Client(company_id=s.a.company_id, clinic_id=s.a.id, first_name='Other clinic'))
+    s.db.commit()
+    other = s.db.query(Client).filter_by(first_name='Other clinic').one()
+    assert s.http.post(f'/clients/{other.id}/recent-visit', params={'clinic_id': s.a.id}).status_code == 200
+    history = s.http.get('/clients/recent').json()
+    assert [(row['clinic_id'], row['client_id']) for row in history] == [(s.b.id, s.client.id)]
+    other_history = s.http.get('/clients/recent', params={'clinic_id': s.a.id}).json()
+    assert [(row['clinic_id'], row['client_id']) for row in other_history] == [(s.a.id, other.id)]
+    assert s.http.get('/clients/recent', params={'clinic_id': s.c.id}).status_code == 403
+    s.session.clinic_id = None
+    assert s.http.get('/clients/recent').json() == []
 
 
 def test_inactive_history_readable_new_work_blocked_origin_immutable(scope):

@@ -215,9 +215,6 @@ export default function ExamLayoutEditorPage() {
   const [isEditingName, setIsEditingName] = useState(false);
   const [isDefault, setIsDefault] = useState(false);
   const [layoutType, setLayoutType] = useState<string>("global");
-  const [layoutClinicId, setLayoutClinicId] = useState<number | null>(
-    currentClinic?.id ?? null,
-  );
   const [isSaving, setIsSaving] = useState(false);
   const [selectedType, setSelectedType] = useState<CardItem["type"] | null>(
     null,
@@ -256,12 +253,6 @@ export default function ExamLayoutEditorPage() {
   }, [items]);
 
   useEffect(() => {
-    if (isNewMode) {
-      setLayoutClinicId(currentClinic?.id ?? null);
-    }
-  }, [isNewMode, currentClinic?.id]);
-
-  useEffect(() => {
     const loadLayout = async () => {
       if (isNewMode || !params.layoutId || savedLayoutId.current === Number(params.layoutId)) return;
 
@@ -269,11 +260,10 @@ export default function ExamLayoutEditorPage() {
         setLoading(true);
         const layout = await getExamLayoutById(Number(params.layoutId));
         if (layout) {
-          savedLayoutSnapshot.current = stableSaveJson({clinic_id: layout.clinic_id, name:layout.name, layout_data:layout.layout_data, is_default:layout.is_default, type:layout.type});
+          savedLayoutSnapshot.current = stableSaveJson({name:layout.name, layout_data:layout.layout_data, is_default:layout.is_default, type:layout.type});
           setLayoutName(layout.name);
           setIsDefault(layout.is_default ?? false);
           setLayoutType(layout.type || "global");
-          setLayoutClinicId(layout.clinic_id ?? null);
           const parsed = parseLayoutData(layout.layout_data || "[]");
           setItems(parsed.items);
           setSideInsetPx(parsed.sideInsetPx ?? 0);
@@ -825,9 +815,7 @@ export default function ExamLayoutEditorPage() {
 
     try {
       await saveController.run(async () => {
-      const targetClinicId = layoutClinicId ?? currentClinic?.id ?? null;
       const layoutData = {
-        ...(targetClinicId !== null ? { clinic_id: targetClinicId } : {}),
         name: layoutName,
         layout_data: serializeGridLayoutData(items, Math.ceil(getOccupiedExamColumns(items)), {
           enforceMinWidth: false,
@@ -842,7 +830,7 @@ export default function ExamLayoutEditorPage() {
       if (snapshot === savedLayoutSnapshot.current) return;
       const result =
         (isNewMode && !savedLayoutId.current) || !params.layoutId
-          ? await createExamLayout(layoutData)
+          ? await createExamLayout({ ...layoutData, clinic_id: currentClinic?.id })
           : await updateExamLayout({
               id: savedLayoutId.current || Number(params.layoutId),
               ...layoutData,

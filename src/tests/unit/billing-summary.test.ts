@@ -19,6 +19,15 @@ describe('summary edits use the existing invoice contract', () => {
   test('paid and installments preserve imported financial amounts', () => {
     expect(editBillingSummary(bill, items, 'prepayment_amount', 70, 'Adjustment')).toEqual({ billing: { ...bill, prepayment_amount: 70 }, items });
   });
+  test('applies a percentage against the current subtotal when the stored percentage is stale', () => {
+    const result = editBillingSummary({ ...bill, discount_percent: 20 }, items, 'discount_percent', 20, 'Adjustment');
+    expect(result.items).toBe(items);
+    expect(result.billing).toMatchObject({ discount_amount: 20, discount_percent: 20, total_after_discount: 80 });
+  });
+  test.each(['discount_amount', 'discount_percent'])('clears the applied discount when saving zero to %s', field => {
+    const result = editBillingSummary({ ...bill, discount_amount: 0, discount_percent: 10 }, items, field, 0, 'Adjustment');
+    expect(result.billing).toMatchObject({ discount_amount: 0, discount_percent: 0, total_after_discount: 100 });
+  });
 });
 
 

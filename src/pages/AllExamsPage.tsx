@@ -1,9 +1,9 @@
 import { affectsFamily } from "@/lib/record-changes";
 import { TableExportProvider } from "@/components/table-export/context";
-import { CompanyClinicToolbarProvider } from "@/components/CompanyClinicFilter"
+import { ClinicFilterDefault } from "@/components/column-filter"
 import { useCompanyClinicFilter } from "@/hooks/client/useCompanyClinicFilter"
 import React, { useState, useEffect, useCallback } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQueries, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { TableListPageContent } from "@/components/table-list-layout"
 import { useTranslation } from "react-i18next"
@@ -24,7 +24,6 @@ import { deferPaginationTotal } from "@/lib/deferred-pagination"
 export default function AllExamsPage() {
   const { t } = useTranslation()
   const { currentClinic, currentUser } = useUser()
-  const clinicFilter = useCompanyClinicFilter()
   const queryClient = useQueryClient()
   const search = useSearch({ from: "/exams" })
   const navigate = useNavigate()
@@ -40,14 +39,22 @@ export default function AllExamsPage() {
     [search.sort]
   )
   const columnFilters = React.useMemo(() => parseColumnFilters(search.filters), [search.filters])
-  const examTestNames = useQuery({
-    queryKey: ["exam-test-names", currentUser?.id, clinicFilter.companyId, clinicFilter.clinicId],
-    enabled: Boolean(currentClinic?.id) || clinicFilter.value === "all",
-    queryFn: async () => {
-      const response = await apiClient.getExamTestNames("exam", clinicFilter.clinicId)
-      if (response.error) throw new Error(response.error)
-      return response.data ?? []
-    },
+  const branchFilter = columnFilters.clinic
+  const clinicFilter = useCompanyClinicFilter(false, branchFilter)
+  const testNameClinicIds = Array.isArray(branchFilter) && branchFilter.every(id => /^\d+$/.test(id))
+    ? branchFilter.map(Number)
+    : [clinicFilter.clinicId]
+  const examTestNames = useQueries({
+    queries: testNameClinicIds.map(clinicId => ({
+      queryKey: ["exam-test-names", currentUser?.id, clinicFilter.companyId, clinicId],
+      enabled: Boolean(clinicFilter.companyId),
+      queryFn: async () => {
+        const response = await apiClient.getExamTestNames("exam", clinicId)
+        if (response.error) throw new Error(response.error)
+        return response.data ?? []
+      },
+    })),
+    combine: results => results.flatMap(result => result.data ?? []),
   })
 
   useEffect(() => {
@@ -170,18 +177,9 @@ export default function AllExamsPage() {
     return () => window.removeEventListener("prysm:client-records-changed", refresh)
   }, [loadData, queryClient])
 
-  const handleClinicChange = (value: string) => {
-    clinicFilter.setValue(value)
-    const { test_name: _testNameColumnFilter, ...remainingFilters } = columnFilters
-    void navigate({
-      to: "/exams",
-      search: buildSearchState({ page: 1, testName: ALL_FILTER_VALUE, filters: serializeColumnFilters(remainingFilters) }),
-    })
-  }
-
   return (
     <TableExportProvider value={{ table: "exams", clinicId: clinicFilter.clinicId, sort: sortToOrder(activeSort, "exam_date_desc") }}>
-    <CompanyClinicToolbarProvider filter={{ ...clinicFilter, setValue: handleClinicChange }}>
+    <ClinicFilterDefault clinicId={clinicFilter.currentClinicId}>
       <SiteHeader title={t("exams")} />
       <TableListPageContent>
         <ExamsTable
@@ -193,7 +191,7 @@ export default function AllExamsPage() {
           onSearchChange={handleSearchInputChange}
           serverFiltered={true}
           testNameFilter={search.testName}
-          testNameOptions={examTestNames.data ?? []}
+          testNameOptions={examTestNames}
           onTestNameFilterChange={(value) =>
             navigate({
               to: "/exams",
@@ -201,12 +199,19 @@ export default function AllExamsPage() {
             })
           }
           columnFilters={columnFilters}
-          onColumnFiltersChange={(filters) =>
-            navigate({
+          onColumnFiltersChange={(filters) => {
+            const clinicChanged = JSON.stringify(filters.clinic) !== JSON.stringify(branchFilter)
+            const next = { ...filters }
+            if (clinicChanged) delete next.test_name
+            void navigate({
               to: "/exams",
-              search: buildSearchState({ filters: serializeColumnFilters(filters), page: 1 }),
+              search: buildSearchState({
+                filters: serializeColumnFilters(next),
+                page: 1,
+                ...(clinicChanged ? { testName: ALL_FILTER_VALUE } : {}),
+              }),
             })
-          }
+          }}
           sort={activeSort}
           onSortChange={(sort) =>
             navigate({
@@ -229,7 +234,7 @@ export default function AllExamsPage() {
           }}
         />
       </TableListPageContent>
-    </CompanyClinicToolbarProvider>
+    </ClinicFilterDefault>
     </TableExportProvider>
   )
 }

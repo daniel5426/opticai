@@ -1,7 +1,7 @@
 """Optional discovery does not require agent tables or a running platform."""
 import httpx
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from agent import availability
 from EndPoints.agent import router, get_current_user
@@ -75,6 +75,46 @@ async def test_hosted_readiness_checks_the_published_relay(configured, monkeypat
     monkeypatch.setattr(runtime, 'async_client', lambda: SimpleNamespace(relay_clients=SimpleNamespace(get=get)))
     assert await availability.platform_available() is expected
     get.assert_awaited_once_with(identity)
+
+
+def test_release_health_and_chat_admission_share_relay_readiness(monkeypatch):
+    app = FastAPI()
+    app.include_router(availability.health_router)
+    bff = APIRouter(prefix='/api/agents24')
+    ready = False
+    probes = 0
+
+    async def check_platform():
+        nonlocal probes
+        probes += 1
+        return ready
+
+    @bff.post('/chat/stream')
+    @bff.post('/threads/{thread_id}/messages')
+    @bff.post('/runs/{run_id}/attach')
+    async def operation():
+        return {'accepted': True}
+
+    app.include_router(bff, dependencies=[Depends(availability.require_chat_readiness)])
+    monkeypatch.setenv('PRYSM_HOSTED_AGENT_WORKERS', '1')
+    monkeypatch.setenv('AGENTS24_ARTIFACT_TRANSPORT', 'relay')
+    monkeypatch.setattr(availability, '_readiness_cache', (0.0, False))
+    monkeypatch.setattr(availability, 'platform_available', check_platform)
+
+    with TestClient(app) as client:
+        unavailable = client.get('/health/agent')
+        assert unavailable.status_code == 503 and unavailable.json() == {'status': 'unavailable'}
+        assert unavailable.headers['Cache-Control'] == 'no-store'
+        assert client.post('/api/agents24/chat/stream').status_code == 503
+        assert client.post('/api/agents24/threads/thread/messages').status_code == 503
+        assert client.post('/api/agents24/runs/run/attach').status_code == 200
+        assert probes == 1
+
+        ready = True
+        monkeypatch.setattr(availability, '_readiness_cache', (0.0, False))
+        assert client.get('/health/agent').json() == {'status': 'ready'}
+        assert client.post('/api/agents24/chat/stream').status_code == 200
+        assert probes == 2
 
 
 def test_discovery_uses_app_auth_and_does_not_create_agent_contexts(monkeypatch):

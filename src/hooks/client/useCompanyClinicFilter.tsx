@@ -1,19 +1,18 @@
-import { createContext, useContext, useState } from "react"
+import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useUser } from "@/contexts/UserContext"
 import { apiClient } from "@/lib/api-client"
+import { type ColumnFilterValue } from "@/lib/column-filters"
 
-export const ClientHistoryClinicContext = createContext<number | undefined>(undefined)
-export const useClientHistoryClinic = () => useContext(ClientHistoryClinicContext)
-
-export function useCompanyClinicFilter(defaultAll = false) {
+export function useCompanyClinicFilter(defaultAll = false, branchFilter?: ColumnFilterValue) {
   const { currentClinic, currentUser } = useUser()
   const companyId = currentUser?.company_id ?? currentClinic?.company_id
   const [selection, setSelection] = useState<{ companyId?: number; currentClinicId?: number; value: string }>()
   const defaultValue = defaultAll ? "all" : "current"
-  const value = selection?.companyId === companyId && selection?.currentClinicId === currentClinic?.id
+  const value = selection && selection.companyId === companyId && selection.currentClinicId === currentClinic?.id
     ? selection.value : defaultValue
-  const clinicId = value === "all" ? undefined : value === "current" ? currentClinic?.id : Number(value)
+  const hasSelectedBranches = branchFilter !== undefined
+  const clinicId = hasSelectedBranches || value === "all" ? undefined : value === "current" ? currentClinic?.id : Number(value)
   const clinics = useQuery({
     queryKey: ["company-record-clinics", companyId],
     enabled: Boolean(companyId),
@@ -30,6 +29,6 @@ export function useCompanyClinicFilter(defaultAll = false) {
       return response.data ?? []
     },
   })
-  return { value, defaultValue, clinicId, companyId, clinics: clinics.data ?? [],
+  return { value, defaultValue, clinicId, companyId, currentClinicId: currentClinic?.id, hasSelectedBranches, clinics: clinics.data ?? [],
     setValue: (value: string) => setSelection({ companyId, currentClinicId: currentClinic?.id, value }) }
 }

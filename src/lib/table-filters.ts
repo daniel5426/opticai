@@ -64,11 +64,6 @@ export const USER_ROLE_FILTER_OPTIONS = [
   { value: String(ROLE_LEVELS.ceo), label: "מנכ״ל" },
 ] as const
 
-export const USER_CLINIC_SCOPE_OPTIONS = [
-  { value: ALL_FILTER_VALUE, label: "כל המרפאות" },
-  { value: "current", label: "מרפאה נוכחית" },
-] as const
-
 export const EXAM_LAYOUT_TYPE_OPTIONS = [
   { value: ALL_FILTER_VALUE, label: "כל הסוגים" },
   { value: "global", label: "כללי" },

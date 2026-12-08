@@ -14,7 +14,7 @@ import { TableFiltersBar, type TableFiltersBarSelect } from "@/components/table-
 import { TablePagination } from "@/components/table-pagination"
 import { GENDER_FILTER_OPTIONS } from "@/lib/table-filters"
 import { SortableTableHead } from "@/components/sortable-table-head"
-import { FilterableHeaderLabel, ActiveColumnFilters, ColumnFiltersProvider, useColumnFilterState } from "@/components/column-filter"
+import { FilterableHeaderLabel, ColumnFilterControl, ActiveColumnFilters, ColumnFiltersProvider, useColumnFilterState } from "@/components/column-filter"
 import { matchesColumnFilters, type ColumnFilterDefinition, type ColumnFilters } from "@/lib/column-filters"
 import { SortColumns, SortState, sortRows } from "@/lib/table-sorting"
 import { DateSearchHelper } from "@/lib/date-search-helper"
@@ -294,7 +294,7 @@ export function ClientsTable({
 
   return (
     <ColumnFiltersProvider filters={columnFilters.filters} definitions={columnDefinitions} onChange={columnFilters.setFilters}
-      headerSelects={[genderSelect]} moveClinicScope={showClinicColumn}>
+      headerSelects={[genderSelect]}>
     <div className={fillHeight ? "flex min-h-0 flex-1 flex-col gap-2.5" : "space-y-2.5"} dir={direction} style={{ scrollbarWidth: "none" }}>
       {!hideSearch && (
         <TableFiltersBar
@@ -304,6 +304,7 @@ export function ClientsTable({
           searchPlaceholder={t("companyClients.search.general")}
           filters={extraFilters}
           showColumnSelects={viewMode === "cards"}
+          inlineControls={showClinicColumn && viewMode === "cards" ? <ColumnFilterControl filterKey="clinic" showLabel /> : undefined}
           filterSummary={<ActiveColumnFilters showSelects={viewMode === "table"} />}
           hasActiveFilters={Boolean(searchQuery.trim()) || extraFiltersActive || ((!genderSelect.columnKey || viewMode === "cards") && genderFilter !== "all")}
           onReset={() => {

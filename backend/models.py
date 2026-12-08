@@ -1637,3 +1637,7 @@ class GoogleCalendarSync(Base):
     __table_args__ = (UniqueConstraint('appointment_id', 'user_id', name='uq_google_calendar_owner'),
                      Index('ix_google_calendar_pending', 'status', 'available_at'),
                      Index('ix_google_calendar_user_status', 'user_id', 'status'))
+
+
+# Register terminal-payment tables alongside the other application models.
+import terminal_payment_models  # noqa: E402,F401

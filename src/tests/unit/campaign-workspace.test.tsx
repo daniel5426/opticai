@@ -11,6 +11,24 @@ vi.mock('@/components/site-header',()=>({SiteHeader:({title}:{title:string})=><h
 import CampaignsPage from '@/pages/CampaignsPage';
 import { MessagingTopupDialog } from '@/components/settings/MessagingTopupDialog';
 import { MessagingTab } from '@/components/settings/MessagingTab';
+import { messagingTopupFromAppUrl, messagingTopupIdFromSearch } from '@/lib/messaging-topup-return';
+
+const returnedId = '0123456789abcdef0123456789abcdef';
+
+it('only accepts scoped messaging return links for the active desktop protocol', () => {
+  expect(messagingTopupFromAppUrl(`prysm://messaging/topup?id=${returnedId}`, 'prysm'))
+    .toEqual({ id: returnedId, company: false });
+  expect(messagingTopupFromAppUrl(`prysm-staging://messaging/topup/company?id=${returnedId}`, 'prysm-staging'))
+    .toEqual({ id: returnedId, company: true });
+  for (const link of [
+    `prysm-staging://messaging/topup?id=${returnedId}`,
+    `prysm://messaging:90/topup?id=${returnedId}`,
+    `prysm://other/topup?id=${returnedId}`,
+    `prysm://messaging/topup?id=${returnedId}&next=https://other.example`,
+    'prysm://messaging/topup?id=not-an-id',
+  ]) expect(messagingTopupFromAppUrl(link, 'prysm')).toBeUndefined();
+  expect(messagingTopupIdFromSearch(`topup-${'0'.repeat(32)}`)).toBe('0'.repeat(32));
+});
 const draft={id:1,revision:1,name:'Recall',clinic_id:1,subject:'Recall',filters:'[]',email_enabled:true,email_content:'Hello {first_name}',sms_enabled:false,sms_content:'',locale:'en',all_clients:true,execute_once_per_client:true,status:'draft'};
 beforeEach(()=>{mocks.search={};localStorage.removeItem('campaigns.view');mocks.role=4;mocks.open.mockReset();mocks.navigate.mockReset();mocks.request.mockReset();mocks.request.mockImplementation(async(path:string,body:unknown)=>{
  if(path==='/campaigns/catalog')return {fields:{age:{type:'number'}},operators:{number:['greater_than']},placeholders:['first_name']};
@@ -295,8 +313,10 @@ describe.each(['he','en','fr'])('campaign workspace in %s',locale=>{
   expect(submit).toBeEnabled();
   fireEvent.change(amount, { target: { value: locale === 'fr' ? '12,75' : '12.75' } });
   fireEvent.click(submit);
-  expect(await screen.findByRole('link', { name: i18n.t('campaign.continuePayment') })).toHaveAttribute('href', 'https://allpay.to/test-redirect');
-  expect(mocks.request).toHaveBeenCalledWith('/messaging/topups', expect.objectContaining({ amount_minor: 1275, locale }), undefined);
+  const link = await screen.findByRole('link', { name: i18n.t('campaign.continuePayment') });
+  expect(link).toHaveAttribute('href', 'https://allpay.to/test-redirect');
+  expect(link).toHaveAttribute('target', '_self');
+  expect(mocks.request).toHaveBeenCalledWith('/messaging/topups', expect.objectContaining({ amount_minor: 1275, locale, return_surface: 'web', return_workspace: 'clinic' }), undefined);
  });
  it('opens redirect checkout without loading hosted fields and verifies settlement',async()=>{
   const paid=vi.fn();await i18n.changeLanguage(locale);
@@ -309,11 +329,25 @@ describe.each(['he','en','fr'])('campaign workspace in %s',locale=>{
   fireEvent.click(screen.getByRole('button',{name:i18n.t('campaign.reconcile')}));
   await waitFor(()=>expect(paid).toHaveBeenCalledTimes(1));
  });
+ it.each(['paid', 'pending'])('checks authenticated settlement after returning to payments (%s)', async status => {
+  await i18n.changeLanguage(locale);
+  const normal = mocks.request.getMockImplementation()!;
+  const path = `/messaging/topups/${returnedId}/reconcile`;
+  mocks.request.mockImplementation(async (url: string, ...args: unknown[]) =>
+    url === path ? { id: returnedId, status } : normal(url, ...args));
+  render(<MessagingTab returnedTopupId={returnedId}/>);
+  await screen.findByText(i18n.t(status === 'paid' ? 'campaign.topupConfirmed' : 'campaign.paymentCheckHelp'));
+  expect(screen.getByRole('tab', { name: i18n.t('campaign.payments') })).toHaveAttribute('aria-selected', 'true');
+  expect(mocks.request).toHaveBeenCalledWith(path, {}, undefined);
+  expect(mocks.request.mock.calls.filter(([url]) => url === path)).toHaveLength(1);
+  expect(mocks.request).not.toHaveBeenCalledWith('/messaging/topups', expect.anything(), undefined);
+ });
  it('limits billing to CEOs and renders clinic usage for staff',async()=>{
-  mocks.role=2;await i18n.changeLanguage(locale);render(<MessagingTab/>);
+  mocks.role=2;await i18n.changeLanguage(locale);render(<MessagingTab returnedTopupId={returnedId}/>);
   await waitFor(()=>expect(mocks.request).toHaveBeenCalledWith(expect.stringContaining('/messaging/usage?'),undefined,undefined));
   expect(screen.queryByRole('tab',{name:i18n.t('campaign.payments')})).not.toBeInTheDocument();
   expect(screen.queryByRole('tab',{name:i18n.t('campaign.ledger')})).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox',{name:i18n.t('campaign.customTopup')})).not.toBeInTheDocument();
+  expect(mocks.request).not.toHaveBeenCalledWith(`/messaging/topups/${returnedId}/reconcile`, {}, undefined);
  });
 });

@@ -2,7 +2,8 @@ import React from "react"
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { ClientHistoryClinicContext, useCompanyClinicFilter } from "@/hooks/client/useCompanyClinicFilter"
+import { useCompanyClinicFilter } from "@/hooks/client/useCompanyClinicFilter"
+import { matchesColumnFilters } from "@/lib/column-filters"
 import { clientQueryKeys, useClientExamsQuery } from "@/hooks/client/useClientTabQueries"
 
 const mocks = vi.hoisted(() => ({
@@ -47,10 +48,13 @@ describe("company clients", () => {
 
   it("filters company history while caching the complete history and separating company keys", async () => {
     const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const scopedWrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={cache}><ClientHistoryClinicContext.Provider value={2}>{children}</ClientHistoryClinicContext.Provider></QueryClientProvider>
+    const scopedWrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={cache}>{children}</QueryClientProvider>
     const { result } = renderHook(() => useClientExamsQuery(1, "exam"), { wrapper: scopedWrapper })
-    await waitFor(() => expect(result.current.data).toHaveLength(1))
-    expect(result.current.data?.[0].id).toBe(11)
+    await waitFor(() => expect(result.current.data).toHaveLength(2))
+    const visible = result.current.data?.filter(exam => matchesColumnFilters(exam, { clinic: ["2"] }, [
+      { key: "clinic", label: "Clinic", kind: "options", getValue: row => String(row.clinic_id) },
+    ]))
+    expect(visible?.map(row => row.id)).toEqual([11])
     expect(cache.getQueryData(clientQueryKeys.exams(1, "exam"))).toHaveLength(2)
     const firstKey=clientQueryKeys.exams(1,"exam")
     mocks.user.company_id=12

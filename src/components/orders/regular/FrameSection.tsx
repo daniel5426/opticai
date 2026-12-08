@@ -1,4 +1,5 @@
 import { CatalogProductAction } from "@/components/inventory/CatalogProductAction";
+import { CatalogPriceAction } from "@/components/inventory/CatalogPriceAction";
 import { ROLE_LEVELS, isRoleAtLeast } from "@/lib/role-levels";
 import { useScanTarget, scanned, provenance } from "@/lib/scanner";
 import { ScanCardActions } from "@/components/scanner/ScanCardActions";
@@ -138,18 +139,6 @@ export function FrameSection({
   const canWriteCatalog = isEditing && !consumed && clinicId === currentClinic?.id &&
     frame.supplied_by !== SUPPLIED_BY_CUSTOMER && isRoleAtLeast(currentUser?.role_level, ROLE_LEVELS.worker);
   const linkedVariant = variants.find(item => item.id === selectedInventory?.variant_id) || selectedInventory?.variant;
-  const validPrice = price != null && Number.isFinite(price) && price >= 0;
-  const canUpdatePrice = canWriteCatalog && !!linkedVariant && validPrice &&
-    (currency || 'ILS') === linkedVariant.currency &&
-    (linkedVariant.default_retail == null || Math.abs(price! - linkedVariant.default_retail) >= 0.005);
-  const updateCatalogPrice = async () => {
-    if (!canUpdatePrice || !linkedVariant) return;
-    const response = await apiClient.updateCatalogVariant(linkedVariant.id, { default_retail: price });
-    if (response.error || !response.data) throw new Error('Catalog price update failed');
-    const updated = { ...linkedVariant, ...response.data, balance: linkedVariant.balance };
-    setVariants(previous => [...previous.filter(item => item.id !== updated.id), updated]);
-    window.dispatchEvent(new Event('supply-applied'));
-  };
   const canCreateProduct =
     canWriteCatalog && !loading && !selectedInventory &&
     canCreateFrameCatalogProduct(catalogValues) &&
@@ -202,9 +191,8 @@ export function FrameSection({
         {selectedInventory?.variant && <SelectedCatalogProduct
           variant={selectedInventory.variant}
           onClear={isEditing && !consumed ? onInventoryUnlink || onInventoryClear : undefined}
-          actions={canUpdatePrice ? <CatalogProductAction compact
-            label={t('orderWorkspace.catalogUpdatePrice', { price: price?.toFixed(2), currency: currency || 'ILS' })}
-            onAction={updateCatalogPrice}/> : undefined}/>
+          actions={canWriteCatalog && linkedVariant && <CatalogPriceAction
+            variant={linkedVariant} price={price} currency={currency} setVariants={setVariants} />}/>
         }
         {canCreateProduct && <CatalogProductAction
           label={t('orderWorkspace.catalogCreateProduct', { name: [frame.manufacturer, frame.model].filter(Boolean).join(' ') })}

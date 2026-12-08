@@ -1,9 +1,9 @@
 import { ExamLayout, ExamLayoutInstance } from './schema-interface';
 import { apiClient } from '../api-client';
 
-export async function getAllExamLayouts(clinicId?: number): Promise<ExamLayout[]> {
+export async function getAllExamLayouts(clinicId?: number, activeOnly = false): Promise<ExamLayout[]> {
   try {
-    const response = await apiClient.getExamLayouts(clinicId);
+    const response = await apiClient.getExamLayouts(clinicId, activeOnly);
       if (response.error) {
       console.error('Error getting exam layouts:', response.error);
         return [];

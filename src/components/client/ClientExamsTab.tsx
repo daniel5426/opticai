@@ -1,4 +1,5 @@
 import React from "react"
+import type { ColumnFilters } from "@/lib/column-filters"
 import { ExamsTable } from "@/components/exams-table"
 import { useParams } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
@@ -21,6 +22,7 @@ export function ClientExamsTab({ enabled = true }: ClientExamsTabProps) {
   const clientIdNum = Number(clientId)
   const queryClient = useQueryClient()
   const { currentClinic } = useUser()
+  const [columnFilters, setColumnFilters] = React.useState<ColumnFilters>({})
   const examsQuery = useClientExamsQuery(clientIdNum, "exam", enabled)
   const usersQuery = useUsersQuery(currentClinic?.id, enabled)
   const usersById = React.useMemo(() => {
@@ -58,7 +60,9 @@ export function ClientExamsTab({ enabled = true }: ClientExamsTabProps) {
   return (
     <ExamsTable 
       data={exams} 
-      clientId={clientIdNum} 
+      clientId={clientIdNum}
+      columnFilters={columnFilters}
+      onColumnFiltersChange={setColumnFilters}
       onExamDeleted={handleExamDeleted} 
       onExamDeleteFailed={handleExamDeleteFailed}
       loading={examsQuery.isLoading}

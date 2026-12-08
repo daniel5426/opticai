@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from typing import Callable, Literal, Mapping, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import String, cast, func, literal, or_
+from sqlalchemy import String, cast, false, func, literal, or_
 from sqlalchemy.sql.elements import ColumnElement
 
 ColumnFilterKind = Literal["text", "options", "lookup", "date"]
@@ -67,6 +67,13 @@ def build_column_filter_conditions(
         if column is None:
             continue
 
+        if key == "clinic":
+            if value == "__all__":
+                continue
+            if value == []:
+                conditions.append(false())
+                continue
+
         if column.kind == "text" or (column.kind == "lookup" and isinstance(value, str)):
             if not isinstance(value, str):
                 raise _invalid(f"'{key}' expects text")
@@ -106,12 +113,12 @@ def build_column_filter_conditions(
     return conditions
 
 
-def lookup_filter(id_expression, name_expression=None):
+def lookup_filter(id_expression, name_expression=None, *, id_condition=None):
     def condition(value):
         if value == "__none__":
             return id_expression.is_(None)
         if value.isdigit():
-            return id_expression == int(value)
+            return id_condition(int(value)) if id_condition is not None else id_expression == int(value)
         if name_expression is not None:
             return func.lower(func.coalesce(name_expression, "")).like(f"%{_escape_like(value.lower())}%", escape="\\")
         return id_expression == -1

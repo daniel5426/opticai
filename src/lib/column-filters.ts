@@ -22,6 +22,8 @@ export interface ColumnFilterDefinition<Row = unknown> {
   getValue?: (row: Row) => unknown
 }
 
+export const ALL_CLINICS = "__all__"
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 export function isActiveColumnFilter(value: ColumnFilterValue | undefined): boolean {
@@ -50,14 +52,16 @@ function cleanValue(value: unknown): ColumnFilterValue | undefined {
 export function cleanColumnFilters(filters: Record<string, unknown>): ColumnFilters {
   const cleaned: ColumnFilters = {}
   for (const key of Object.keys(filters).sort()) {
-    const value = cleanValue(filters[key])
+    const raw = filters[key]
+    const value = cleanValue(raw)
     if (value !== undefined) cleaned[key] = value
+    else if (key === "clinic" && Array.isArray(raw) && raw.length === 0) cleaned[key] = []
   }
   return cleaned
 }
 
 export function hasColumnFilters(filters: ColumnFilters): boolean {
-  return Object.values(filters).some(isActiveColumnFilter)
+  return filters.clinic !== undefined || Object.values(filters).some(isActiveColumnFilter)
 }
 
 /** Canonical form for URLs and API params: "" when nothing is filtered. */
@@ -106,7 +110,9 @@ export function matchesColumnFilters<Row>(
 ): boolean {
   for (const definition of definitions) {
     const filter = filters[definition.key]
-    if (!isActiveColumnFilter(filter) || !definition.getValue) continue
+    if (!definition.getValue) continue
+    if (definition.key === "clinic" && filter === ALL_CLINICS) continue
+    if (!isActiveColumnFilter(filter) && !(definition.key === "clinic" && Array.isArray(filter))) continue
     const value = definition.getValue(row)
 
     if (definition.kind === "text" && typeof filter === "string") {

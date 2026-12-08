@@ -107,6 +107,11 @@ class Settings:
     PRIVACY_VERSION: str = os.getenv("PRIVACY_VERSION", "2026-08-09")
     SUBSCRIPTION_ENFORCEMENT_MODE: str = os.getenv("SUBSCRIPTION_ENFORCEMENT_MODE", "off").strip().lower()
     API_PUBLIC_URL: str = os.getenv("API_PUBLIC_URL", "http://127.0.0.1:8000").rstrip("/")
+    CLINIC_TERMINAL_ENV: str = os.getenv("CLINIC_TERMINAL_ENV", "staging").strip().lower()
+    CLINIC_TERMINAL_ENABLED: bool = os.getenv("CLINIC_TERMINAL_ENABLED", "false").lower() == "true"
+    CLINIC_TERMINAL_REFUNDS_ENABLED: bool = os.getenv("CLINIC_TERMINAL_REFUNDS_ENABLED", "false").lower() == "true"
+    CLINIC_TERMINAL_CLINICS: str = os.getenv("CLINIC_TERMINAL_CLINICS", "")
+    CLINIC_TERMINAL_SUMIT_TEST_IDS: str = os.getenv("CLINIC_TERMINAL_SUMIT_TEST_IDS", "")
     BILLING_SUMIT_ENABLED: bool = os.getenv("BILLING_SUMIT_ENABLED", "false").lower() == "true"
     BILLING_SUMIT_TEST_MODE: bool = os.getenv("BILLING_SUMIT_TEST_MODE", "true").lower() == "true"
     BILLING_SUMIT_TEST_RECIPIENTS: str = os.getenv("BILLING_SUMIT_TEST_RECIPIENTS", "")

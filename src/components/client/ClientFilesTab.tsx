@@ -1,4 +1,5 @@
 import React from "react"
+import type { ColumnFilters } from "@/lib/column-filters"
 import { FilesTable } from "@/components/files-table"
 import { useParams } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
@@ -18,6 +19,7 @@ export function ClientFilesTab({ enabled = true }: ClientFilesTabProps) {
   const { clientId } = useParams({ from: "/clients/$clientId" })
   const clientIdNum = Number(clientId)
   const queryClient = useQueryClient()
+  const [columnFilters, setColumnFilters] = React.useState<ColumnFilters>({})
   const filesQuery = useClientFilesQuery(clientIdNum, enabled)
   const queryKey = clientQueryKeys.files(clientIdNum)
 
@@ -38,7 +40,9 @@ export function ClientFilesTab({ enabled = true }: ClientFilesTabProps) {
   return (
     <FilesTable 
       data={filesQuery.data || []} 
-      clientId={clientIdNum} 
+      clientId={clientIdNum}
+      columnFilters={columnFilters}
+      onColumnFiltersChange={setColumnFilters}
       onFileUploaded={(file) => {
         if (file) {
           syncSavedClientFile(queryClient, file)

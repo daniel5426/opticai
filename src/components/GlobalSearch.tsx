@@ -6,6 +6,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useAppLocale } from "@/localization/use-app-locale";
+import { useRecentClients } from "@/hooks/client/useRecentClients";
 import { ClientSearchDetails } from "@/components/search/ClientSearchDetails";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,6 @@ import {
 } from "lucide-react";
 import {
   Clinic,
-  RecentClientVisit,
   PrescriptionSearchResult,
   SearchClientDetails,
 } from "@/lib/db/schema-interface";
@@ -91,8 +91,8 @@ export function GlobalSearch({ onClose, inModal = false }: GlobalSearchProps) {
   const [activePanel, setActivePanel] = useState<
     "search" | "recent" | "prescription" | null
   >(null);
-  const [recentClients, setRecentClients] = useState<RecentClientVisit[]>([]);
-  const [recentLoading, setRecentLoading] = useState(false);
+  const { data: recentClients = [], isLoading: recentLoading, isError: recentError } =
+    useRecentClients(isOpen && activePanel === "recent");
   const [prescriptionKind, setPrescriptionKind] = useState<"glasses" | "contact_lens">("glasses");
   const prescriptionRequestRef = useRef(0);
   const [prescriptionResults, setPrescriptionResults] = useState<
@@ -286,22 +286,11 @@ export function GlobalSearch({ onClose, inModal = false }: GlobalSearchProps) {
     onClose?.();
   };
 
-  const openRecentPanel = async () => {
+  const openRecentPanel = () => {
     setQuery("");
     setResults([]);
     setActivePanel("recent");
     setIsOpen(true);
-    if (!currentClinic?.id) return;
-    setRecentLoading(true);
-    try {
-      const response = await apiClient.getRecentClients(currentClinic.id, 10);
-      setRecentClients(response.data || []);
-    } catch (error) {
-      console.error("Recent clients error:", error);
-      setRecentClients([]);
-    } finally {
-      setRecentLoading(false);
-    }
   };
 
   const openPrescriptionPanel = (kind: "glasses" | "contact_lens") => {
@@ -650,7 +639,7 @@ export function GlobalSearch({ onClose, inModal = false }: GlobalSearchProps) {
                   ))
                 ) : (
                   <div className="text-muted-foreground p-4 text-center text-sm">
-                    {t("noRecentClients")}
+                    {t(recentError ? "recentClientsLoadError" : "noRecentClients")}
                   </div>
                 )}
               </div>

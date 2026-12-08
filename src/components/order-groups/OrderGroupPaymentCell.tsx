@@ -1,3 +1,4 @@
+import { TerminalPaymentPanel } from "@/components/billing/TerminalPaymentPanel";
 import React, { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -129,6 +130,10 @@ export function OrderGroupPaymentCell({ group, backend = 'groups' }: { group: Or
       trigger={<button type="button" disabled={saving} aria-label={fullyPaid ? status : t('orderGroupQuickPayment', { status, balance: formatCurrency(balance) })} className="cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait">
         <Badge variant="outline" className="gap-1.5 px-2.5 py-[3px] text-[13px] leading-[18px] hover:bg-accent/70"><span>{status}</span>{!fullyPaid && <span className="tabular-nums" dir="ltr">{formatCurrency(balance)}</span>}{saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <ChevronDown className="h-3 w-3" />}</Badge>
       </button>}
+      terminal={open && billing?.id && currency === 'ILS' ? <TerminalPaymentPanel
+        key={billing.id} billingId={billing.id} amount={amount} chargeDisabled={saving || !details.data}
+        formatCurrency={formatCurrency} onPaymentChange={() => void details.refetch()}
+      /> : null}
       status={<>
         {details.isFetching && <p role="status" className="mb-2 text-sm text-muted-foreground">{t('loading')}</p>}
         {(details.isError || error) && <div role="alert" className="mb-2 text-sm text-destructive">{error || t('orderGroupPaymentHistoryError')}{details.isError && <Button size="sm" variant="ghost" onClick={() => void details.refetch()}>{t('orderGroupReload')}</Button>}</div>}

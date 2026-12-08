@@ -1457,7 +1457,7 @@ export default function ExamDetailPage({
             }
           }
         } else {
-          const layoutsTree = await getAllExamLayouts(currentClinic?.id);
+          const layoutsTree = await getAllExamLayouts(currentClinic?.id, true);
           if (cancelled) return;
           setAvailableLayouts(layoutsTree as ExamLayout[]);
 
@@ -1468,9 +1468,8 @@ export default function ExamDetailPage({
             flattened.forEach((layout) => {
               if (layout.id != null) map.set(layout.id, layout);
             });
-            const fromTree = map.get(selectedLayoutId);
-            const selectedLayout =
-              fromTree || (await getExamLayoutById(selectedLayoutId));
+            const resolvedLayout = map.get(selectedLayoutId) ?? await getExamLayoutById(selectedLayoutId);
+            const selectedLayout = resolvedLayout?.id ? map.get(resolvedLayout.id) : undefined;
             if (cancelled) return;
 
             if (selectedLayout) {
@@ -1480,7 +1479,7 @@ export default function ExamDetailPage({
               }));
 
               const layoutsToOpen = selectedLayout.is_group
-                ? collectLeafLayouts(fromTree || selectedLayout).filter(
+                ? collectLeafLayouts(selectedLayout).filter(
                     (layout) => layout.id && !layout.is_group,
                   )
                 : [selectedLayout];
@@ -1866,13 +1865,14 @@ export default function ExamDetailPage({
   };
 
   const handleRequestLayouts = useCallback(async () => {
-    if (leafLayouts.length === 0 && currentClinic?.id) {
-      const res = await apiClient.getExamLayouts(currentClinic.id);
+    const clinicId = exam?.clinic_id ?? currentClinic?.id;
+    if (leafLayouts.length === 0 && clinicId) {
+      const res = await apiClient.getExamLayouts(clinicId, true);
       if (!res.error) {
         setAvailableLayouts((res.data || []) as ExamLayout[]);
       }
     }
-  }, [leafLayouts.length, currentClinic?.id, setAvailableLayouts]);
+  }, [leafLayouts.length, exam?.clinic_id, currentClinic?.id, setAvailableLayouts]);
 
   const currentExamAdditionSources = useMemo(() => {
     const sources: AdditionAddSourceMap = {};

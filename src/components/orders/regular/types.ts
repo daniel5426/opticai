@@ -1,5 +1,6 @@
 export type OrderLens = {
   _scan_provenance?: string;
+  billing_layout?: "split";
   order_id: number;
   right_supplier?: string;
   left_supplier?: string;
@@ -21,6 +22,11 @@ export type OrderLens = {
   manufacturer?: string;
   width?: string;
 };
+
+export function lensDetailsMatch(lens: OrderLens) {
+  const fields = ["supplier", "material", "model", "coating", "color", "diameter"] as const;
+  return fields.every(field => String(lens[`right_${field}`] ?? "").trim() === String(lens[`left_${field}`] ?? "").trim());
+}
 
 export type Frame = {
   _scan_provenance?: string;

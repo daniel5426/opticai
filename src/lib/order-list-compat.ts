@@ -1,3 +1,4 @@
+import { parseColumnFilters } from './column-filters';
 import { apiClient } from './api-client';
 import { groupRequest, type OrderGroup, type OrderKind } from './order-groups';
 import type { Client, Order } from './db/schema-interface';
@@ -11,7 +12,7 @@ export interface OrderListOptions {
   kind: string;
   status: string;
   direction: 'asc' | 'desc';
-  /** Serialized column filters; applied by the order-groups backend only. */
+  /** The legacy list supports clinic selection. */
   filters?: string;
 }
 export interface OrderListPage { items: OrderGroup[]; total: number | null; hasMore?: boolean }
@@ -51,9 +52,10 @@ export async function loadOrderList(backend: OrderListBackend, options: OrderLis
   if (backend === 'groups') {
     return groupRequest<OrderListPage>(`?${clinicId === undefined ? "" : `clinic_id=${clinicId}&`}${clientId ? `client_id=${clientId}` : ''}&limit=25&offset=${(page - 1) * 25}&q=${encodeURIComponent(q)}&kind=${kind}&status=${encodeURIComponent(status)}&order=date_${direction}${filters ? `&filters=${encodeURIComponent(filters)}` : ''}`);
   }
+  const selectedClinics = parseColumnFilters(filters).clinic;
   if (!clientId) {
     const result = dataOrThrow(await apiClient.getOrdersPaginated(clinicId, {
-      limit: 25, offset: (page - 1) * 25, q, kind, status, order: `date_${direction}`, includeTotal: false,
+      limit: 25, offset: (page - 1) * 25, q, kind, status, order: `date_${direction}`, includeTotal: false, columnFilters: filters,
     }));
     return { items: result.items.map(order => legacyOrderRow(order)), total: result.total, hasMore: result.has_more };
   }
@@ -63,7 +65,8 @@ export async function loadOrderList(backend: OrderListBackend, options: OrderLis
   const owner = dataOrThrow(client);
   const rows = [...dataOrThrow(regular), ...dataOrThrow(contact).map(order => ({ ...order, __contact: true }))]
     .map(order => legacyOrderRow(order, owner))
-    .filter(row => (clinicId === undefined || row.clinic_id === clinicId) && (kind === 'all' || row.legacy_order!.kind === kind)
+    .filter(row => (clinicId === undefined || row.clinic_id === clinicId)
+      && (!Array.isArray(selectedClinics) || selectedClinics.includes(String(row.clinic_id ?? '__none__'))) && (kind === 'all' || row.legacy_order!.kind === kind)
       && (status === 'all' || row.entries[0].order.order_status === status)
       && (!q || `${owner.first_name || ''} ${owner.last_name || ''} ${row.entries[0].order.type || ''} ${row.legacy_order!.id}`.toLocaleLowerCase().includes(q.toLocaleLowerCase())))
     .sort((a, b) => (String(a.opened_date || '').localeCompare(String(b.opened_date || '')) || a.id - b.id) * (direction === 'asc' ? 1 : -1));
@@ -72,7 +75,7 @@ export async function loadOrderList(backend: OrderListBackend, options: OrderLis
 
 export async function loadLegacyOrderCount(options: OrderListOptions) {
   const result = dataOrThrow(await apiClient.getOrdersPaginated(options.clinicId, {
-    q: options.q, kind: options.kind, status: options.status, countOnly: true, includeTotal: false,
+    q: options.q, kind: options.kind, status: options.status, countOnly: true, includeTotal: false, columnFilters: options.filters,
   }));
   return result.total;
 }

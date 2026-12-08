@@ -113,7 +113,8 @@ describe.each(['he', 'en', 'fr'])('discount flow in %s', locale => {
     expect(screen.getAllByText(i18n.t('discounts.rowLabel')).length).toBeGreaterThan(0);
     fireEvent.click(screen.getAllByRole('button', { name: i18n.t('orderWorkspace.editItem') }).at(-1)!);
     expect(Number((screen.getByLabelText(i18n.t('orderGroupDiscount')) as HTMLInputElement).value)).toBe(30);
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('orderGroupRemoveItem') }));
+    const savedDiscountRow = within(screen.getByLabelText(i18n.t('orderGroupDescription')).closest('li')!);
+    fireEvent.click(savedDiscountRow.getByRole('button', { name: i18n.t('orderGroupRemoveItem') }));
     await waitFor(() => expect(persisted.items).toHaveLength(1));
     expect(persisted.bill.total_after_discount).toBe(108);
     expect(request).toHaveBeenCalledWith(expect.stringContaining('clinic_id=1'), expect.anything());

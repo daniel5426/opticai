@@ -1090,6 +1090,8 @@ export interface ExamLayout {
   updated_at?: string;
 }
 
+export type ExamLayoutActivations = Record<number, Record<number, boolean>>;
+
 export interface ExamLayoutInstance {
   id?: number;
   exam_id: number;

@@ -1,6 +1,6 @@
 import { affectsFamily } from "@/lib/record-changes";
 import { TableExportProvider } from "@/components/table-export/context";
-import { CompanyClinicToolbarProvider } from "@/components/CompanyClinicFilter"
+import { ClinicFilterDefault } from "@/components/column-filter"
 import { useCompanyClinicFilter } from "@/hooks/client/useCompanyClinicFilter"
 import React, { useEffect, useState } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
@@ -32,8 +32,6 @@ export default function ClientsPage() {
   const navigate = useNavigate()
   const { currentClinic } = useUser()
   const { direction } = useAppLocale()
-  const clinicFilter = useCompanyClinicFilter()
-  const clinicId = clinicFilter.clinicId
   const [clients, setClients] = useState<Client[]>([])
   const [families, setFamilies] = useState<Family[]>([])
   const [clientsLoading, setClientsLoading] = useState(true)
@@ -56,6 +54,8 @@ export default function ClientsPage() {
   const isFamilyMode = search.mode === "families"
   const activeSort = React.useMemo(() => parseSortSearch(search.sort, { key: "id", direction: "desc" }), [search.sort])
   const columnFilters = React.useMemo(() => parseColumnFilters(search.filters), [search.filters])
+  const clinicFilter = useCompanyClinicFilter(false, columnFilters.clinic)
+  const clinicId = clinicFilter.clinicId
   const clinicNames = React.useMemo(
     () => Object.fromEntries(clinicFilter.clinics.map((clinic) => [clinic.id, clinic.name])),
     [clinicFilter.clinics]
@@ -351,7 +351,7 @@ export default function ClientsPage() {
 
   return (
     <TableExportProvider value={isFamilyMode ? null : { table: "clients", clinicId: clinicFilter.clinicId, sort: sortToOrder(activeSort, "id_desc") }}>
-    <CompanyClinicToolbarProvider filter={{ ...clinicFilter, setValue: value => { clinicFilter.setValue(value); void navigate({ to: "/clients", search: buildSearchState({ page: 1 }) }) } }} allClients>
+    <ClinicFilterDefault clinicId={clinicFilter.currentClinicId}>
       <SiteHeader title="לקוחות" />
       <div className="flex h-full min-h-0 flex-1 flex-col p-4 lg:p-6" dir={direction} style={{ scrollbarWidth: "none" }}>
         <div className="@container/main flex min-h-0 flex-1 flex-col">
@@ -544,7 +544,7 @@ export default function ClientsPage() {
           ) : null}
         </div>
       </CustomModal>
-    </CompanyClinicToolbarProvider>
+    </ClinicFilterDefault>
     </TableExportProvider>
   )
 }

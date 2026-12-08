@@ -56,7 +56,7 @@ describe.each(['he','en','fr'])('order pricing in %s', locale => {
   const price=screen.getByLabelText(i18n.t('orderWorkspace.framePrice'));
   const slot=view.container.querySelector('[data-product-link-row]')!;
   expect(price.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(slot.querySelector('[data-selected-catalog-product]')).toHaveClass('w-full','catalog-product-surface');
+  expect(slot.querySelector('[data-selected-catalog-product]')).toHaveClass('w-full','bg-canvas','border','border-border/50');
   fireEvent.click(screen.getByRole('button',{name:i18n.t('orderWorkspace.catalogUnlink'),exact:true}));
   expect(unlink).toHaveBeenCalledOnce();expect(clear).not.toHaveBeenCalled();expect(fields).not.toHaveBeenCalled();
   expect(Number((price as HTMLInputElement).value)).toBe(101);

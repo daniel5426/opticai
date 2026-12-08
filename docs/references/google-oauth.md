@@ -39,6 +39,9 @@ website at `prysm.co.il` uses `/auth/web/google` for identity and retains its ow
 Google Identity Services origin configuration; it does not use this calendar
 code-exchange callback.
 
+The web app starts in Hebrew, including the unprefixed Google OAuth callback.
+The browser's preferred language does not affect the redirect or callback.
+
 ## Desktop
 
 Set `GOOGLE_DESKTOP_CLIENT_ID` and `GOOGLE_DESKTOP_CLIENT_SECRET` in root `.env`

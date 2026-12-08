@@ -71,11 +71,16 @@ def test_non_public_api_routes_require_auth():
         ("POST", "/api/v1/subscriptions/webhooks/allpay"),
         ("POST", "/api/v1/subscriptions/webhooks/allpay/promos/{promo_id}"),
         ("POST", "/api/v1/subscriptions/webhooks/stripe"),
+        # PayPlus proves the merchant signature before waking the transaction lookup.
+        ("GET", "/api/v1/terminal-payments/webhook/{operation_id}"),
+        ("POST", "/api/v1/terminal-payments/webhook/{operation_id}"),
         # Pairing exchanges a rate-limited, one-use code; phones use scoped bearer grants.
         ("POST", "/api/v1/scanner/pair"),
         # These capability/signed callbacks are covered by campaign callback regressions.
         ("GET", "/api/v1/messaging/unsubscribe/{token}"),
         ("POST", "/api/v1/messaging/unsubscribe/{token}"),
+        # The checkout return only opens Prysm. Reconciliation requires sign-in.
+        ("GET", "/api/v1/messaging/topups/return/{locale}/{workspace}/{topup_id}"),
         ("POST", "/api/v1/messaging/webhooks/{provider}"),
         ("GET", "/api/v1/messaging/webhooks/micropay/{secret}"),
         ("HEAD", "/api/v1/messaging/webhooks/micropay/{secret}"),

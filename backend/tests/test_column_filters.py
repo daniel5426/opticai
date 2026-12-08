@@ -5,7 +5,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import Column, Date, DateTime, Integer, MetaData, String, Table, create_engine, select
 
-from utils.column_filters import ColumnFilter, build_column_filter_conditions
+from utils.column_filters import ColumnFilter, build_column_filter_conditions, lookup_filter
 
 metadata = MetaData()
 rows = Table(
@@ -90,6 +90,14 @@ def test_derived_options_use_their_own_condition(conn):
     assert query({"group": ["open"]}) == [1, 2]
     assert query({"group": ["open", "done"]}) == [1, 2, 3]
     assert query({"group": ["unknown"]}) == [1, 2, 3]
+
+
+@pytest.mark.parametrize(("selection", "expected"), [([], []), ("__all__", [1, 2, 3]), (["1", "2"], [1, 2])])
+def test_clinic_checkbox_scope_preserves_explicit_empty_all_and_selected(conn, selection, expected):
+    conditions = build_column_filter_conditions(
+        json.dumps({"clinic": selection}), {"clinic": lookup_filter(rows.c.id)}
+    )
+    assert list(conn.scalars(select(rows.c.id).where(*conditions).order_by(rows.c.id))) == expected
 
 
 def test_unknown_keys_are_ignored(conn):

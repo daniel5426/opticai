@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { apiClient, type SubscriptionSummary } from "@/lib/api-client";
 import { getDirection, normalizeLocale } from "@/localization/locale";
+import { openPortalInNativeBrowser, portalHref } from "@/lib/auth/portal-navigation";
 
-const PORTAL_URL = "https://prysm.co.il";
 function Usage({ icon: Icon, label, value, limit }: { icon: typeof IconBuilding; label: string; value: number; limit: number | null }) {
   const percent = limit ? Math.min(100, (value / limit) * 100) : 0;
   return <div className="space-y-3 rounded-xl bg-card p-4 shadow-sm"><div className="flex items-center justify-between gap-3 text-sm"><span className="flex items-center gap-2"><Icon className="size-4 text-muted-foreground" />{label}</span><strong className="tabular-nums" dir="ltr">{value} / {limit ?? "∞"}</strong></div><Progress value={limit ? percent : 100} className="h-1.5" /></div>;
@@ -25,7 +25,9 @@ export function SubscriptionTab() {
     window.addEventListener('subscription:attention', refresh);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener('subscription:attention', refresh); };
   }, []);
-  const open = (path: string) => void window.electronAPI.openExternalAuthUrl(`${PORTAL_URL}${path}`);
+  const planHref = portalHref('/account/plan', locale ?? undefined);
+  const billingHref = portalHref('/account/billing', locale ?? undefined);
+  const adminHref = portalHref('/admin', locale ?? undefined);
   const formatDate = (value?: string | null) => value ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(value)) : "—";
   const date = subscription?.status === "trialing" ? subscription.trial_ends_at : subscription?.current_period_ends_at;
   const restricted = subscription?.access_mode === 'suspended' || subscription?.access_mode === 'billing_only';
@@ -38,6 +40,10 @@ export function SubscriptionTab() {
     {subscription?.amount_minor != null ? <p>{t('billing.monthly')}: <strong dir="ltr">₪{(subscription.amount_minor / 100).toFixed(2)}</strong></p> : null}
     <p>{t('billing.card')}: <span dir="ltr">{subscription?.payment_method ? `${subscription.payment_method.brand} •••• ${subscription.payment_method.last4}` : t('billing.noCard')}</span></p>
     {subscription?.renewal_setup_incomplete ? <p role="status">{t('billing.setupIncomplete')}</p> : null}
-    <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!subscription?.can_manage_billing} onClick={() => open('/account/plan')}>{t('billing.managePlan')}<IconExternalLink className="size-4" /></Button><Button variant="outline" disabled={!subscription?.can_manage_billing} onClick={() => open('/account/billing')}>{t('billing.manageBilling')}<IconExternalLink className="size-4" /></Button>{subscription?.can_administer ? <Button variant="outline" onClick={() => open('/admin')}>{t('billing.admin')}<IconExternalLink className="size-4" /></Button> : null}</div>
+    <div className="flex flex-wrap gap-2">
+      {subscription?.can_manage_billing && planHref && <Button asChild variant="outline"><a href={planHref} target="_blank" rel="noopener" onClick={openPortalInNativeBrowser}>{t('billing.managePlan')}<IconExternalLink className="size-4" /></a></Button>}
+      {subscription?.can_manage_billing && billingHref && <Button asChild variant="outline"><a href={billingHref} target="_blank" rel="noopener" onClick={openPortalInNativeBrowser}>{t('billing.manageBilling')}<IconExternalLink className="size-4" /></a></Button>}
+      {subscription?.can_administer && adminHref && <Button asChild variant="outline"><a href={adminHref} target="_blank" rel="noopener" onClick={openPortalInNativeBrowser}>{t('billing.admin')}<IconExternalLink className="size-4" /></a></Button>}
+    </div>
   </section>;
 }

@@ -1,7 +1,5 @@
 import { useKeyboardSave } from "@/hooks/shared/useKeyboardSave"
 import { SaveStatus } from "@/components/SaveStatus"
-import { CompanyClinicToolbarProvider } from "@/components/CompanyClinicFilter"
-import { ClientHistoryClinicContext, useCompanyClinicFilter } from "@/hooks/client/useCompanyClinicFilter"
 import React, { useState, useRef, useEffect, useCallback } from "react"
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
@@ -27,7 +25,6 @@ import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog"
 import { useUnsavedChanges } from "@/hooks/shared/useUnsavedChanges"
 import { serializeClientDraftForUnsavedChanges } from "@/lib/client-details-editor"
 import { ClientTabName, prefetchClientTab } from "@/hooks/client/useClientTabQueries"
-import { apiClient } from "@/lib/api-client"
 import { useAppLocale } from "@/localization/use-app-locale"
 
 const CLIENT_TABS: ClientTabName[] = ["details", "exams", "medical", "orders", "referrals", "appointments", "files"]
@@ -66,7 +63,6 @@ export default function ClientDetailPage() {
 
   const { updateCurrentClient, setActiveTab: setSidebarActiveTab } = useClientSidebar()
   const { currentClinic } = useUser()
-  const clinicFilter = useCompanyClinicFilter(true)
   const queryClient = useQueryClient()
   const editor = useClientDetailsEditor(clientIdNum)
   const [activeTab, setActiveTab] = useState(initialTab)
@@ -125,13 +121,6 @@ export default function ClientDetailPage() {
   }, [editor.serverClient, updateCurrentClient])
 
   useEffect(() => {
-    if (!clientIdNum || Number.isNaN(clientIdNum)) return
-    apiClient.markClientVisited(clientIdNum, currentClinic?.id).catch((error) => {
-      console.error("Error marking recent client visit:", error)
-    })
-  }, [clientIdNum, currentClinic?.id])
-
-  useEffect(() => {
     if (!editor.isEditing) {
       baselineInitializedRef.current = false
       return
@@ -184,8 +173,6 @@ export default function ClientDetailPage() {
           onTabChange: handleTabChange
         }}
       />
-      <ClientHistoryClinicContext.Provider value={clinicFilter.clinicId}>
-      <CompanyClinicToolbarProvider filter={clinicFilter}>
       <ClientSpaceLayout>
         <div className="flex h-full min-h-0 flex-1 flex-col p-2 lg:p-5" dir={direction} style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
           <Tabs
@@ -248,8 +235,6 @@ export default function ClientDetailPage() {
           </Tabs>
         </div>
       </ClientSpaceLayout>
-      </CompanyClinicToolbarProvider>
-      </ClientHistoryClinicContext.Provider>
       <UnsavedChangesDialog
         open={showUnsavedDialog}
         onConfirm={handleUnsavedConfirm}

@@ -37,6 +37,13 @@ function frameCard(props: Partial<React.ComponentProps<typeof FrameSection>> = {
   return <FrameSection clinicId={1} frame={frame} price={34} currency="ILS" isEditing
     onFrameFieldChange={vi.fn()} onInventorySelect={vi.fn()} onInventoryClear={vi.fn()} {...props}/>;
 }
+const lensVariant = { ...variant, product: { ...variant.product, category: 'spectacle_lens' as const, model: 'Custom lens' } };
+
+function lensCard(props: Partial<React.ComponentProps<typeof LensSection>> = {}) {
+  return <LensSection clinicId={1} layoutKey="lens" isEditing prices={{ right: 34, left: 34 }}
+    lens={{ order_id: 1, right_model: 'Custom lens', left_model: 'Custom lens' }}
+    onLensFieldChange={vi.fn()} onInventorySelect={vi.fn()} {...props} />;
+}
 function createLabel(name = 'Atlas A101') { return i18n.t('orderWorkspace.catalogCreateProduct', { name }); }
 function updateLabel(price = '34.00') { return i18n.t('orderWorkspace.catalogUpdatePrice', { price, currency: 'ILS' }); }
 
@@ -91,14 +98,38 @@ describe.each(['he', 'en', 'fr'])('catalog actions in %s', locale => {
 
   it('creates a lens from the product footer for both matching eyes', async () => {
     const select = vi.fn();
-    const lens = { ...variant, product: { ...variant.product, category: 'spectacle_lens' as const, model: 'Custom lens' } };
+    const lens = { ...lensVariant, default_retail: 0, currency: 'EUR' as const };
     mocks.createCatalogEntry.mockResolvedValue({ data: lens });
-    const view = mount(<LensSection clinicId={1} layoutKey="create" isEditing lens={{ order_id: 1, right_model: 'Custom lens', left_model: 'Custom lens' }} onLensFieldChange={vi.fn()} onInventorySelect={select}/>);
+    const view = mount(lensCard({ onInventorySelect: select, prices: { right: 0, left: 0 }, currency: 'EUR' }));
     const create = await screen.findByRole('button', { name: createLabel('Custom lens') });
     expect(view.container.querySelector('[data-product-link-row]')).toContainElement(create);
     fireEvent.click(create);
     await waitFor(() => expect(select).toHaveBeenCalledWith('both', lens, 'supplier_ordered'));
-    expect(mocks.createCatalogEntry).toHaveBeenCalledWith(expect.objectContaining({ category: 'spectacle_lens', product: expect.objectContaining({ model: 'Custom lens' }) }));
+    expect(mocks.createCatalogEntry).toHaveBeenCalledWith(expect.objectContaining({
+      category: 'spectacle_lens', product: expect.objectContaining({ model: 'Custom lens' }),
+      variant: expect.objectContaining({ default_retail: 0, currency: 'EUR' }),
+    }));
+  });
+
+  it('keeps different prices separate and offers a catalog update for the changed eye', async () => {
+    const onPriceChange = vi.fn();
+    const selections: InventorySelection[] = (['lens_right', 'lens_left'] as const).map(component => ({
+      ...selected, component, variant: lensVariant,
+    }));
+    mount(lensCard({ selections, prices: { right: 100, left: 34 }, onPriceChange }));
+    const leftPrice = screen.getByLabelText(`${i18n.t('orderWorkspace.lensPrice')} ${i18n.t('orderGroupLeftEye')}`);
+    expect(leftPrice).toHaveValue('34.00');
+    fireEvent.click(screen.getByRole('radio', { name: i18n.t('orderWorkspace.bothEyes') }));
+    expect(screen.getByRole('alert')).toHaveTextContent(i18n.t('orderWorkspace.lensMergeBlocked'));
+    fireEvent.change(leftPrice, { target: { value: '45.50' } });
+    expect(onPriceChange).toHaveBeenCalledWith('left', '45.50');
+    expect(mocks.updateCatalogVariant).not.toHaveBeenCalled();
+    const updated = { ...lensVariant, default_retail: 34 };
+    mocks.updateCatalogVariant.mockResolvedValue({ data: updated });
+    mocks.getInventoryVariants.mockResolvedValue({ data: { items: [updated] } });
+    fireEvent.click(screen.getByRole('button', { name: updateLabel() }));
+    await waitFor(() => expect(mocks.updateCatalogVariant).toHaveBeenCalledWith(lensVariant.id, { default_retail: 34 }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: updateLabel() })).not.toBeInTheDocument());
   });
 });
 

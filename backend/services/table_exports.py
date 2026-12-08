@@ -200,7 +200,8 @@ def legacy_order_page(db, user, request, offset=0, count_only=False):
     from EndPoints.orders import get_orders_paginated
     return get_orders_paginated(clinic_id=request.clinic_id, limit=250, offset=offset,
         order=request.sort or 'date_desc', search=request.search.strip(), kind=request.filters.get('kind'),
-        status=request.filters.get('status'), include_total=False, count_only=count_only, db=db, current_user=user)
+        status=request.filters.get('status'), include_total=False, count_only=count_only, filters=request.column_filters,
+        db=db, current_user=user)
 
 
 def legacy_order_rows(db, user, request):

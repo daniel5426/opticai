@@ -6,7 +6,7 @@ import i18n from "@/localization/i18n";
 import { fullExamsList } from './exam-field-mappings';
 import { 
   User, Company, Clinic, Client, Family, Settings, OpticalExam, Appointment, 
-  File, MedicalLog, Order, ClientOrdersContext, Billing, BillingPayment, ExamLayout, ExamLayoutInstance,
+  File, MedicalLog, Order, ClientOrdersContext, Billing, BillingPayment, ExamLayout, ExamLayoutActivations, ExamLayoutInstance,
   LookupSupplier, LookupClinic, LookupOrderType, LookupReferralType,
   LookupLensModel, LookupColor, LookupMaterial, LookupCoating,
   LookupManufacturer, LookupFrameModel, LookupContactLensType,
@@ -85,6 +85,7 @@ interface ApiResponse<T> {
 export interface SubscriptionSummary {
   status: 'pending_checkout' | 'trialing' | 'active' | 'legacy_active' | 'past_due' | 'read_only' | 'cancelled';
   access_mode: 'full' | 'billing_only' | 'read_only' | 'suspended';
+  workspace_access_mode?: SubscriptionSummary['access_mode'];
   provider?: string;
   amount_minor?: number | null;
   automatic_billing?: boolean;
@@ -133,6 +134,7 @@ class ApiClient {
   private clinicTrustToken: string | null = null;
   private clinicTrustClinicId: number | null = null;
   private refreshTokenPromise: Promise<boolean> | null = null;
+  private sessionVersion = 0;
 
   private emitTrashCreated(endpoint: string, options: RequestInit, data: any) {
     notifyRecordWrite(endpoint, options, data);
@@ -184,6 +186,7 @@ class ApiClient {
       return this.refreshTokenPromise;
     }
 
+    const sessionVersion = this.sessionVersion;
     const refreshPromise = (async (): Promise<boolean> => {
       try {
         if (!this.refreshToken && typeof localStorage !== 'undefined') {
@@ -201,7 +204,11 @@ class ApiClient {
 
         const data = await res.json();
         if (data?.access_token && data?.refresh_token) {
-          this.setSessionTokens(data.access_token, data.refresh_token);
+          if (sessionVersion !== this.sessionVersion) {
+            this.revokeSession(data.access_token);
+            return false;
+          }
+          this.storeSessionTokens(data.access_token, data.refresh_token);
           return true;
         }
         return false;
@@ -227,18 +234,25 @@ class ApiClient {
   }
 
   public async scannerFetch(path: string, options: RequestInit = {}) {
+    const sessionVersion = this.sessionVersion;
     const headers = new Headers(options.headers);
     const perform = () => {
       if (this.token) headers.set('Authorization', `Bearer ${this.token}`);
       return fetch(`${this.baseUrl}/scanner${path}`, { ...options, headers, cache: 'no-store' });
     };
     let response = await perform();
-    if (response.status === 401 && await this.refreshTokenIfPossible()) response = await perform();
+    if (response.status === 401 && sessionVersion === this.sessionVersion &&
+        !options.signal?.aborted && await this.refreshTokenIfPossible() &&
+        sessionVersion === this.sessionVersion && !options.signal?.aborted) response = await perform();
     return response;
   }
 
   public discountRequest<T>(path: string, options?: RequestInit) {
     return this.request<T>(`/discounts${path}`, options);
+  }
+
+  public terminalPaymentRequest<T>(path: string, options?: RequestInit) {
+    return this.request<T>(`/terminal-payments${path}`, options);
   }
 
   public orderGroupRequest<T>(path: string, options?: RequestInit) {
@@ -280,6 +294,7 @@ class ApiClient {
 
   public async agentFetch(path: string, options: RequestInit = {}, nativeFetch?: typeof fetch): Promise<Response> {
     if (!/^\/api\/(agents24(?:\/|$)|v1\/agent(?:\/|$))/.test(path)) throw new Error('Invalid agent request');
+    const sessionVersion = this.sessionVersion;
     const headers = new Headers(options.headers);
     const perform = () => {
       if (this.token) headers.set('Authorization', `Bearer ${this.token}`);
@@ -287,7 +302,9 @@ class ApiClient {
       return (nativeFetch || fetch)(url, { ...options, headers, redirect: 'error' });
     };
     let response = await perform();
-    if (response.status === 401 && await this.refreshTokenIfPossible()) response = await perform();
+    if (response.status === 401 && sessionVersion === this.sessionVersion &&
+        !options.signal?.aborted && await this.refreshTokenIfPossible() &&
+        sessionVersion === this.sessionVersion && !options.signal?.aborted) response = await perform();
     return response;
   }
 
@@ -296,6 +313,7 @@ class ApiClient {
     options: RequestInit = {}
   ): Promise<ApiResponse<T>> {
     const url = `${this.baseUrl}${endpoint}`;
+    const sessionVersion = this.sessionVersion;
     const suppressUnauthorized = Boolean((options as any).suppressUnauthorized);
     
     const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
@@ -326,24 +344,29 @@ class ApiClient {
         cache: (options as any)?.cache ?? 'no-store',
       };
       let response = await fetch(url, fetchOptions);
+      if (!isPublicEndpoint && sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         const emitSubscriptionError = (statusCode: number, detail: unknown) => {
-          if (typeof window !== 'undefined' && (statusCode === 402 || statusCode === 409)) {
+          if (typeof window !== 'undefined' && endpoint !== '/subscriptions/me' && (statusCode === 402 || statusCode === 409)) {
             window.dispatchEvent(new CustomEvent('subscription:attention', { detail: { status: statusCode, detail } }));
           }
         };
         if (response.status === 401) {
           const hadAuthHeader = Boolean(headers['Authorization']);
           if (hadAuthHeader && !isPublicEndpoint && !suppressUnauthorized) {
+            if (sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
             const tokenChangedDuringRequest = Boolean(this.token && this.token !== effectiveToken);
             const hasUsableToken = tokenChangedDuringRequest || (await this.refreshTokenIfPossible());
+            if (sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
             if (hasUsableToken && this.token) {
               headers['Authorization'] = `Bearer ${this.token}`;
               response = await fetch(url, fetchOptions);
+              if (sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
               if (response.ok) {
                 const data = await response.json();
+                if (sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
                 this.emitTrashCreated(endpoint, options, data);
                 return { data };
               }
@@ -375,11 +398,13 @@ class ApiClient {
       }
 
       const data = await response.json();
+      if (!isPublicEndpoint && sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
       this.emitTrashCreated(endpoint, options, data);
       return { data };
     } catch (error) {
       // A caller cancelled the request; this is not a network failure.
-      if (error instanceof DOMException && error.name === 'AbortError') {
+      if ((!isPublicEndpoint && sessionVersion !== this.sessionVersion) ||
+          (error instanceof DOMException && error.name === 'AbortError')) {
         return { error: 'aborted', aborted: true };
       }
       const fallbackBaseUrl = getFallbackApiBaseUrl(this.baseUrl);
@@ -395,6 +420,7 @@ class ApiClient {
           if (fallbackResponse.ok) {
             this.baseUrl = fallbackBaseUrl;
             const data = await fallbackResponse.json();
+            if (!isPublicEndpoint && sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
             this.emitTrashCreated(endpoint, options, data);
             return { data };
           }
@@ -416,6 +442,25 @@ class ApiClient {
   }
 
   setSessionTokens(token: string, refreshToken?: string) {
+    this.sessionVersion += 1;
+    this.refreshTokenPromise = null;
+    this.storeSessionTokens(token, refreshToken);
+  }
+
+  replaceSessionTokens(token: string, refreshToken: string) {
+    const previousToken = this.token;
+    this.setSessionTokens(token, refreshToken);
+    if (previousToken && previousToken !== token) this.revokeSession(previousToken);
+  }
+
+  private revokeSession(token: string) {
+    void fetch(`${this.baseUrl}/auth/logout`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    }).catch(() => undefined);
+  }
+
+  private storeSessionTokens(token: string, refreshToken?: string) {
     this.token = token;
     if (refreshToken) this.refreshToken = refreshToken;
     if (typeof localStorage !== 'undefined') {
@@ -425,6 +470,8 @@ class ApiClient {
   }
 
   clearToken() {
+    this.sessionVersion += 1;
+    this.refreshTokenPromise = null;
     this.token = null;
     this.refreshToken = null;
     if (typeof localStorage !== 'undefined') {
@@ -827,7 +874,7 @@ class ApiClient {
   }
 
   // Orders pagination
-  async getOrdersPaginated(clinicId?: number, options?: { limit?: number; offset?: number; order?: string; q?: string; kind?: string; status?: string; includeTotal?: boolean; countOnly?: boolean }) {
+  async getOrdersPaginated(clinicId?: number, options?: { limit?: number; offset?: number; order?: string; q?: string; kind?: string; status?: string; includeTotal?: boolean; countOnly?: boolean; columnFilters?: string }) {
     const params = new URLSearchParams();
     if (clinicId) params.append('clinic_id', clinicId.toString());
     if (options?.limit !== undefined) params.append('limit', String(options.limit));
@@ -838,6 +885,7 @@ class ApiClient {
     if (options?.status && options.status !== 'all') params.append('status', options.status);
     if (options?.includeTotal === false) params.append('include_total', 'false');
     if (options?.countOnly) params.append('count_only', 'true');
+    if (options?.columnFilters) params.append('filters', options.columnFilters);
     const qs = params.toString();
     return this.request<{ items: any[]; total: number | null; has_more: boolean }>(`/orders/paginated${qs ? `?${qs}` : ''}`);
   }
@@ -1163,9 +1211,10 @@ class ApiClient {
   }
 
   // Exam Layouts
-  async getExamLayouts(clinicId?: number) {
+  async getExamLayouts(clinicId?: number, activeOnly = false) {
     const params = new URLSearchParams();
     if (clinicId) params.append('clinic_id', clinicId.toString());
+    if (activeOnly) params.set('active_only', 'true');
     const url = `/exam-layouts/${params.toString() ? '?' + params.toString() : ''}`;
     return this.request<ExamLayout[]>(url);
   }
@@ -1197,6 +1246,17 @@ class ApiClient {
     return this.request<ExamLayout>(`/exam-layouts/${id}`, {
       method: 'PUT',
       body: JSON.stringify(layout),
+    });
+  }
+
+  async getExamLayoutActivations() {
+    return this.request<ExamLayoutActivations>('/exam-layouts/activations');
+  }
+
+  async setExamLayoutActivation(id: number, clinicId: number, active: boolean) {
+    return this.request<ExamLayout>(`/exam-layouts/${id}/activation`, {
+      method: 'PUT',
+      body: JSON.stringify({ clinic_id: clinicId, is_active: active }),
     });
   }
 

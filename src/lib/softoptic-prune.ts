@@ -37,6 +37,8 @@ const LOOKUP_TABLES = new Set([
   "optic_tv_lens_coat.csv",
   "optic_tv_frame_model.csv",
   "optic_tv_frame_manuf.csv",
+  "optic_tv_frame_supplier.csv",
+  "optic_tv_frame_color.csv",
   "optic_tv_contact_type.csv",
   "optic_tv_contact_model.csv",
   "optic_tv_contact_manuf.csv",

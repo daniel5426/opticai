@@ -9,9 +9,26 @@ from services import order_group_service  # Register legacy import/group compati
 # A typed brand becomes a lookup only once orders use it this often; the rest are typos and variants.
 FRAME_BRAND_MIN_ORDERS = 10
 
+PRODUCT_LOOKUP_FILES = {
+    LookupSupplier: "optic_tv_lens_supplier.csv",
+    LookupLensModel: "optic_tv_lens_model.csv",
+    LookupColor: "optic_tv_lens_color.csv",
+    LookupFrameModel: "optic_tv_frame_model.csv",
+    LookupFrameSupplier: "optic_tv_frame_manuf.csv",
+    LookupManufacturer: "optic_tv_frame_supplier.csv",
+    LookupFrameColor: "optic_tv_frame_color.csv",
+    LookupContactLensModel: "optic_tv_contact_model.csv",
+    LookupContactLensSupplier: "optic_tv_contact_manuf.csv",
+    LookupContactLensColor: "optic_tv_contact_color.csv",
+}
+
 
 def frame_brand_lookup_names(brand_counts: Counter) -> List[str]:
     return sorted(brand for brand, count in brand_counts.items() if brand and count >= FRAME_BRAND_MIN_ORDERS)
+
+
+def lookup_names_from_rows(rows) -> List[str]:
+    return sorted({name for row in rows if (name := clean_legacy_text(row.get("name")))})
 
 
 def migrate_lookups(db: Session, csv_dir: str, clinic_ids: List[int]):
@@ -23,19 +40,10 @@ def migrate_lookups(db: Session, csv_dir: str, clinic_ids: List[int]):
 
     print(f"[lookups] starting for clinics {target_clinic_ids}...", flush=True)
     simple_mappings: List[Tuple[str, Any]] = [
-        ("optic_tv_lens_supplier.csv", LookupSupplier),
-        ("optic_tv_lens_model.csv", LookupLensModel),
+        *((filename, model) for model, filename in PRODUCT_LOOKUP_FILES.items()),
         ("optic_tv_lens_mater.csv", LookupMaterial),
-        ("optic_tv_lens_color.csv", LookupColor),
         ("optic_tv_lens_coat.csv", LookupCoating),
-        ("optic_tv_frame_model.csv", LookupFrameModel),
-        ("optic_tv_frame_manuf.csv", LookupFrameSupplier),  # frame suppliers, despite the name
         ("optic_tv_contact_type.csv", LookupContactLensType),
-        # The contact lens order's model field reads the contact lens model lookup.
-        ("optic_tv_contact_model.csv", LookupContactLensModel),
-        # Contact lens orders store this as their lenses' supplier, not a frame brand.
-        ("optic_tv_contact_manuf.csv", LookupContactLensSupplier),
-        ("optic_tv_contact_color.csv", LookupContactLensColor),
         ("optic_tv_contact_mater.csv", LookupContactEyeMaterial),
         ("optic_tv_clean_sol.csv", LookupCleaningSolution),
         ("optic_tv_dis_sol.csv", LookupDisinfectionSolution),
@@ -43,32 +51,26 @@ def migrate_lookups(db: Session, csv_dir: str, clinic_ids: List[int]):
         ("optic_tv_order_type.csv", LookupOrderType),
         ("account_tv_memo_type.csv", LookupReferralType),
     ]
-    lookup_names: List[Tuple[Any, List[str]]] = []
+    lookup_names: Dict[Any, List[str]] = {}
     for filename, model in simple_mappings:
         rows = read_csv(csv_dir, filename)
         print(f"[lookups] {filename}: {len(rows)} rows", flush=True)
-        names = sorted(
-            {
-                clean_legacy_text(r.get("name"))
-                for r in rows
-                if clean_legacy_text(r.get("name"))
-            }
-        )
-        lookup_names.append((model, names))
-    # OpticSoft has no frame brand table; the brand is typed into the order's frame_supplier column.
-    brand_counts = Counter(clean_legacy_text(r.get("frame_supplier")) for r in read_csv_streaming(csv_dir, "optic_glasses_presc.csv"))
-    brand_names = frame_brand_lookup_names(brand_counts)
-    print(f"[lookups] optic_glasses_presc.csv frame brands: {len(brand_names)}", flush=True)
-    lookup_names.append((LookupManufacturer, brand_names))
-    # OpticSoft has no frame color table either; the orders' frame colors fill that list.
-    frame_colors = sorted({clean_legacy_text(r.get("frame_color")) for r in read_csv_streaming(csv_dir, "optic_glasses_presc.csv")} - {None})
-    print(f"[lookups] optic_glasses_presc.csv frame colors: {len(frame_colors)}", flush=True)
-    lookup_names.append((LookupFrameColor, frame_colors))
+        lookup_names[model] = lookup_names_from_rows(rows)
+    # Older exports may omit the configured frame lists. Keep the order-based fallback.
+    if not lookup_names[LookupManufacturer] or not lookup_names[LookupFrameColor]:
+        brands: Counter = Counter()
+        colors = set()
+        for row in read_csv_streaming(csv_dir, "optic_glasses_presc.csv"):
+            brands[clean_legacy_text(row.get("frame_supplier"))] += 1
+            if color := clean_legacy_text(row.get("frame_color")):
+                colors.add(color)
+        lookup_names[LookupManufacturer] = lookup_names[LookupManufacturer] or frame_brand_lookup_names(brands)
+        lookup_names[LookupFrameColor] = lookup_names[LookupFrameColor] or sorted(colors)
     # Active OpticSoft workers are the order advisors ("יועץ").
     advisor_names = sorted(set(_build_account_name_map(csv_dir, "WORK", active_only=True).values()))
     print(f"[lookups] account.csv WORK advisors: {len(advisor_names)}", flush=True)
-    lookup_names.append((LookupAdvisor, advisor_names))
-    for model, names in lookup_names:
+    lookup_names[LookupAdvisor] = advisor_names
+    for model, names in lookup_names.items():
         if not names:
             continue
         for clinic_id in target_clinic_ids:

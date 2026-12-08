@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Check, History, Pencil, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { OrderSegmented } from "@/components/orders/layout/OrderSheet";
 import { BillingLineItem, type BillingLineField } from "./BillingLineItem";
 import type { Billing, OrderLineItem } from "@/lib/db/schema-interface";
 import { useAppLocale } from "@/localization/use-app-locale";
@@ -38,7 +39,9 @@ const SummaryRow = ({
 }) => (
   <div className={cn("group/summary flex min-h-8 items-center justify-between gap-3 text-sm", className)}>
     <span className="text-muted-foreground flex min-w-0 items-center gap-1">{label}</span>
-    <span dir="ltr" className="flex shrink-0 items-center gap-1.5 tabular-nums">{children}</span>
+    <span className="ms-auto shrink-0">
+      <span dir="ltr" className="flex items-center gap-1.5 tabular-nums">{children}</span>
+    </span>
   </div>
 );
 
@@ -61,7 +64,9 @@ export function CompactBillingView({
 }: CompactBillingViewProps) {
   const { t } = useTranslation();
   const { direction } = useAppLocale();
-  const discount = Number(billing.discount_amount) || 0;
+  const subtotal = Number(billing.total_before_discount) || 0;
+  const discount = Number(billing.discount_amount)
+    || Math.round(subtotal * (Number(billing.discount_percent) || 0)) / 100;
   const itemDiscounts = Math.round(items.reduce((sum, item) => {
     if (!(Number(item.discount) > 0)) return sum;
     const before = (Number(item.price) || 0) * (Number(item.quantity) || 0);
@@ -73,7 +78,8 @@ export function CompactBillingView({
 
   const [openItemId, setOpenItemId] = React.useState<number | null>(null);
   const [summaryField, setSummaryField] = React.useState<string | null>(null);
-  const [summaryValue, setSummaryValue] = React.useState("");
+  const [summaryValue, setSummaryValue] = React.useState({ text: "", isPercent: false });
+  const [discountAsPercent, setDiscountAsPercent] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const addingItem = React.useRef(false);
   const knownIds = React.useRef<Set<number> | null>(null);
@@ -89,7 +95,10 @@ export function CompactBillingView({
   }, [items, isEditing]);
 
   React.useEffect(() => {
-    if (!isEditing) setOpenItemId(null);
+    if (!isEditing) {
+      setOpenItemId(null);
+      setSummaryField(null);
+    }
   }, [isEditing]);
 
   const closeItem = async () => {
@@ -98,19 +107,36 @@ export function CompactBillingView({
     finally { setSaving(false); }
   };
   const summaryValueView = (name: string, label: string, value?: number | null, step = "0.01", currency = true) => {
-    const editingValue = summaryField === name;
+    const editingValue = isEditing && summaryField === name;
+    const isDiscount = name === "discount_amount";
+    const isPercent = isDiscount && discountAsPercent;
+    const inputName = isPercent ? "discount_percent" : name;
+    const max = isPercent ? 100 : undefined;
+    let displayedValue = summaryValue.text;
+    if (isDiscount && isPercent !== summaryValue.isPercent && displayedValue !== "") {
+      const current = Number(displayedValue) || 0;
+      const converted = isPercent
+        ? (subtotal > 0 ? Math.min(100, current / subtotal * 100) : 0)
+        : subtotal * current / 100;
+      displayedValue = String(Math.round(converted * 100) / 100);
+    }
     const saveValue = async () => {
-      const next = Number(summaryValue);
-      if (!Number.isFinite(next) || next < 0 || (step === "1" && !Number.isInteger(next))) return;
+      const next = Number(displayedValue);
+      if (saving || disabled || !Number.isFinite(next) || next < 0 || (max != null && next > max) || (step === "1" && !Number.isInteger(next))) return;
       setSaving(true);
-      try { if (await onSummarySave?.(name, next)) setSummaryField(null); }
+      try { if (await onSummarySave?.(inputName, next)) setSummaryField(null); }
       finally { setSaving(false); }
     };
     return editingValue ? <>
-      <Input autoFocus aria-label={label} name={name} type="number" min="0" step={step} dir="ltr"
-        value={summaryValue} onChange={event => setSummaryValue(event.target.value)}
+      <Input autoFocus aria-label={isPercent ? t("orderGroupDiscountPercent") : label} name={inputName}
+        type="number" min="0" max={max} step={step} dir="ltr"
+        value={displayedValue} onChange={event => setSummaryValue({ text: event.target.value, isPercent })}
         onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); void saveValue(); } if (event.key === "Escape") { event.stopPropagation(); setSummaryField(null); } }}
-        className="h-7 px-2 text-end text-sm tabular-nums" wrapperClassName="w-24" />
+        className="h-7 px-2 text-end text-sm tabular-nums" wrapperClassName={isDiscount ? "w-20" : "w-24"} />
+      {isDiscount && <OrderSegmented dir={direction} value={isPercent ? "percent" : "amount"}
+        ariaLabel={t("orderWorkspace.discountMode")} disabled={saving || disabled} className="[&_button]:px-2"
+        options={[{ value: "amount", label: billing.currency || "ILS" }, { value: "percent", label: "%" }]}
+        onValueChange={mode => setDiscountAsPercent(mode === "percent")} />}
       <Button type="button" size="icon" variant="ghost" className="size-7" disabled={saving} aria-label={t("orderGroupSave")} onClick={() => void saveValue()}><Check className="size-3.5" /></Button>
       <Button type="button" size="icon" variant="ghost" className="size-7" disabled={saving} aria-label={t("cancel")} onClick={() => setSummaryField(null)}><X className="size-3.5" /></Button>
     </> : <>
@@ -118,7 +144,11 @@ export function CompactBillingView({
       {isEditing && onSummarySave && <Button type="button" size="icon" variant="ghost"
         className="size-7 opacity-0 group-hover/summary:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
         aria-label={t("orderWorkspace.editValue", { value: label })}
-        onClick={() => { setSummaryField(name); setSummaryValue(String(value || 0)); }}><Pencil className="size-3.5" /></Button>}
+        onClick={() => {
+          setSummaryField(name);
+          setSummaryValue({ text: String(value || 0), isPercent: false });
+          setDiscountAsPercent(false);
+        }}><Pencil className="size-3.5" /></Button>}
     </>;
   };
 
@@ -147,7 +177,7 @@ export function CompactBillingView({
                 open={openItemId === item.id}
                 onOpenChange={(open) => { if (open) setOpenItemId(item.id!); else void closeItem(); }}
                 onChange={onItemChange}
-                onDelete={async id => { setSaving(true); try { if (await onDeleteItem(id) !== false) setOpenItemId(null); } finally { setSaving(false); } }}
+                onDelete={async id => { setSaving(true); try { if (await onDeleteItem(id) !== false) setOpenItemId(current => current === id ? null : current); } finally { setSaving(false); } }}
                 formatCurrency={formatCurrency}
                 formatNumber={formatNumber}
               />
@@ -167,7 +197,7 @@ export function CompactBillingView({
         {itemDiscounts > 0 && <SummaryRow label={t("orderWorkspace.itemDiscountsIncluded")}>
           <span dir={direction}>{formatCurrency(itemDiscounts)}</span>
         </SummaryRow>}
-        <SummaryRow label={t("orderGroupDiscount")}>
+        <SummaryRow label={t("orderGroupDiscount")} className={summaryField === "discount_amount" ? "flex-wrap gap-y-1" : undefined}>
           {summaryValueView("discount_amount", t("orderGroupDiscount"), discount)}
         </SummaryRow>
         <SummaryRow label={t("orderWorkspace.total")} className="font-medium">

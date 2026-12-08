@@ -52,7 +52,7 @@ def get_families_paginated(
     if search_condition is not None:
         count_q = count_q.filter(search_condition)
     column_conditions = build_column_filter_conditions(filters, {
-        "clinic": lookup_filter(Family.clinic_id),
+        "clinic": lookup_filter(Family.clinic_id, id_condition=lambda branch: family_clinic_condition([branch])),
         "name": ColumnFilter(Family.name),
         "created_date": ColumnFilter(Family.created_date, "date"),
     })

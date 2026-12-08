@@ -1,7 +1,9 @@
+import terminalPaymentTranslations from "./terminal-payments.json";
 import googleCalendarTranslations from "./google-calendar.json";
 import printingTranslations from "./printing.json";
 import printPreviewTranslations from "./print-preview.json";
 import contactLensDiametersTranslations from "./contact-lens-diameters.json";
+import examLayoutCatalogTranslations from "./exam-layout-catalog.json";
 import layoutDurationTranslations from "./layout-duration.json";
 import scannerTranslations from "./scanner.json";
 import campaignTranslations from "./campaigns.json";
@@ -33,9 +35,10 @@ import opticplusTranslations from "./opticplus.json";
 import opticplusCardTranslations from "./opticplus-cards.json";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
-import { defaultLocale, supportedLocales } from "./locale";
+import { defaultLocale, getActiveLocale, supportedLocales } from "./locale";
 
 i18n.use(initReactI18next).init({
+  lng: getActiveLocale(),
   fallbackLng: defaultLocale,
   supportedLngs: supportedLocales,
   load: "languageOnly",
@@ -1340,6 +1343,10 @@ for (const [language, translations] of Object.entries(aiTranslations)) {
   i18n.addResourceBundle(language, "translation", { ai: translations }, true, true);
 }
 
+for (const [language, translations] of Object.entries(terminalPaymentTranslations)) {
+  i18n.addResourceBundle(language, "translation", translations, true, true);
+}
+
 for (const [language, translations] of Object.entries(orderGroupTranslations)) {
   i18n.addResourceBundle(language, "translation", translations, true, true);
 }
@@ -1438,6 +1445,10 @@ for (const [language, translations] of Object.entries(campaignTranslations)) {
 
 for (const [language, translations] of Object.entries(scannerTranslations)) {
   i18n.addResourceBundle(language, "translation", translations, true, true);
+}
+
+for (const [language, translations] of Object.entries(examLayoutCatalogTranslations)) {
+  i18n.addResourceBundle(language, "translation", { examLayoutCatalog: translations }, true, true);
 }
 
 for (const [language, translations] of Object.entries(layoutDurationTranslations)) {

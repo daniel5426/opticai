@@ -27,6 +27,7 @@ vi.mock('@/hooks/useLookupData', () => ({ useLookupData: () => ({ data: [{ id: 1
 vi.mock('@/lib/api-client', () => ({ apiClient: {
   getClient: async () => ({ data: fixtures.client }),
   getClientById: async () => ({ data: fixtures.client }),
+  markClientVisited: async () => ({ data: { success: true } }),
   getExamsByClient: async () => ({ data: [{ dominant_eye: 'L' }] }),
 } }));
 vi.mock('@/lib/order-groups', async importOriginal => ({ ...await importOriginal<object>(), groupRequest: vi.fn(async (_path: string, options?: RequestInit) => {

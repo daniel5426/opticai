@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import type { OrderLineItem } from "@/lib/db/schema-interface";
 import { isDiscountLine as discountLine } from "@/lib/discounts";
+import { billingLineDisplayPrice } from "@/lib/order-groups";
 import { OrderSegmented } from "@/components/orders/layout/OrderSheet";
 import { useAppLocale } from "@/localization/use-app-locale";
 import { cn } from "@/utils/tailwind";
@@ -45,6 +46,12 @@ export function BillingLineItem({
 }: BillingLineItemProps) {
   const { t } = useTranslation();
   const { direction } = useAppLocale();
+  const isLensPair = item.source_slot === "lens_both";
+  const priceLabel = t(isLensPair ? "orderWorkspace.lensPairPrice" : "orderGroupPrice");
+  const gross = Number(item.price || 0) * Number(item.quantity || 0);
+  const discountPercent = item.discount_percent ?? (gross > 0 ? Math.round(Number(item.discount || 0) / gross * 10000) / 100 : undefined);
+  const eye = item.source_slot === "lens_right" ? t("orderGroupRightEye")
+    : item.source_slot === "lens_left" ? t("orderGroupLeftEye") : undefined;
   const [discountMode, setDiscountMode] = React.useState<"amount" | "percent">(
     item.discount_percent != null ? "percent" : "amount",
   );
@@ -56,11 +63,7 @@ export function BillingLineItem({
     const mode = value as "amount" | "percent";
     setDiscountMode(mode);
     if (mode === "amount") onChange(id, "discount", String(item.discount || 0));
-    else {
-      const before = Number(item.price || 0) * Number(item.quantity || 0);
-      const percent = item.discount_percent ?? (before > 0 ? Number(item.discount || 0) / before * 100 : 0);
-      onChange(id, "discount_percent", String(Math.min(100, Math.max(0, percent))));
-    }
+    else onChange(id, "discount_percent", String(Math.min(100, Math.max(0, discountPercent ?? 0))));
   };
   const showPriceSummary = item.price != null && item.quantity != null && !isDiscountLine;
   const total = (
@@ -87,6 +90,7 @@ export function BillingLineItem({
       {icon}
     </Button>
   );
+  const deleteButton = iconButton(t("orderGroupRemoveItem"), <Trash2 className="size-3.5" />, () => onDelete(id), "hover:text-destructive");
 
   const handleEditorKeyDown = (event: React.KeyboardEvent<HTMLLIElement>) => {
     if (event.key !== "Enter" && event.key !== "Escape") return;
@@ -110,7 +114,7 @@ export function BillingLineItem({
       aria-label={label}
       title={label}
       placeholder=""
-      value={formatNumber(item[field] ?? (field === "discount_percent" && Number(item.price) * Number(item.quantity) > 0 ? Math.round(Number(item.discount || 0) / (Number(item.price) * Number(item.quantity)) * 10000) / 100 : undefined))}
+      value={formatNumber(field === "price" ? billingLineDisplayPrice(item) : field === "discount_percent" ? discountPercent : item[field])}
       onChange={(event) => onChange(id, field, event.target.value)}
       className={cn(quietInput, "text-center")}
       wrapperClassName={width}
@@ -125,7 +129,7 @@ export function BillingLineItem({
             value={item.description || ""} onChange={event => onChange(id, "description", event.target.value)}
             className={quietInput} wrapperClassName="min-w-0 flex-1" />
           <div className="flex shrink-0 items-center">
-            {iconButton(t("orderGroupRemoveItem"), <Trash2 className="size-3.5" />, () => onDelete(id), "hover:text-destructive")}
+            {deleteButton}
             {iconButton(t("orderWorkspace.doneEditing"), <Check className="size-3.5" />, () => onOpenChange(false))}
           </div>
         </div>
@@ -156,7 +160,7 @@ export function BillingLineItem({
               wrapperClassName="min-w-0 flex-1"
             />
             <div className="flex shrink-0 items-center">
-              {iconButton(t("orderGroupRemoveItem"), <Trash2 className="size-3.5" />, () => onDelete(id), "hover:text-destructive")}
+              {deleteButton}
               {iconButton(t("orderWorkspace.doneEditing"), <Check className="size-3.5" />, () => onOpenChange(false))}
             </div>
           </div>
@@ -168,8 +172,8 @@ export function BillingLineItem({
                 {numberField("quantity", t("orderGroupQuantity"), "1", "w-full")}
               </label>
               <label className="min-w-0 space-y-1">
-                <span className="text-muted-foreground text-xs">{t("orderGroupPrice")}</span>
-                {numberField("price", t("orderGroupPrice"), "0.01", "w-full")}
+                <span className="text-muted-foreground text-xs">{priceLabel}</span>
+                {numberField("price", priceLabel, "0.01", "w-full")}
               </label>
               <label className="min-w-0 space-y-1">
                 <span className="text-muted-foreground text-xs">{t("orderGroupTotal")}</span>
@@ -212,14 +216,18 @@ export function BillingLineItem({
   return (
     <li className="group flex items-start gap-3 py-3">
       <div className="min-w-0 flex-1 space-y-0.5">
-        {item.description?.trim() ? (
-          <p className="text-sm break-words">{item.description}</p>
+        {item.description?.trim() || eye ? (
+          <p className="text-sm break-words">
+            {item.description}{eye && !item.description?.endsWith(` · ${eye}`) && (
+              <span className="text-muted-foreground">{item.description?.trim() ? " · " : ""}{eye}</span>
+            )}
+          </p>
         ) : null}
         {isDiscountLine && <p className="text-muted-foreground text-xs">{t("discounts.rowLabel")}</p>}
         {(showPriceSummary || item.sku) ? <p className="text-muted-foreground text-xs">
           {showPriceSummary ? (
           <span className="tabular-nums">
-            {item.quantity} × {formatCurrency(item.price, item.currency)}
+            {isLensPair ? `${t("orderGroupQuantity")} ${item.quantity}` : <>{item.quantity} × {formatCurrency(item.price, item.currency)}</>}
           </span>
           ) : null}
           {item.sku ? (
@@ -241,11 +249,13 @@ export function BillingLineItem({
           {!isDiscountLine && Number(item.discount) > 0 && <span
             aria-label={t("orderWorkspace.beforeDiscount")}
             className="text-muted-foreground text-xs line-through tabular-nums"
-          >{formatCurrency(Number(item.price || 0) * Number(item.quantity || 0), item.currency)}</span>}
+          >{formatCurrency(gross, item.currency)}</span>}
           <span aria-label={t("orderWorkspace.afterDiscount")}>{total}</span>
         </div>
-        {editable &&
-          iconButton(t("orderWorkspace.editItem"), <Pencil className="size-3.5" />, () => onOpenChange(true))}
+        {editable && <>
+          {iconButton(t("orderWorkspace.editItem"), <Pencil className="size-3.5" />, () => onOpenChange(true))}
+          {deleteButton}
+        </>}
       </div>
     </li>
   );

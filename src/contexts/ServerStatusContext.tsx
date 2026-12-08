@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { AlertTriangle } from 'lucide-react';
@@ -95,37 +95,43 @@ interface ServerStatusProviderProps {
 
 export function ServerStatusProvider({ children }: ServerStatusProviderProps) {
   const { t, i18n } = useTranslation();
-  const [connectionIssue, setConnectionIssue] = useState<ConnectionIssue>(null);
+  const [health, setHealth] = useState<{ issue: ConnectionIssue; serverFailures: number }>({
+    issue: null,
+    serverFailures: 0,
+  });
   const [isChecking, setIsChecking] = useState(true);
+  const inFlight = useRef<Promise<void> | null>(null);
+  const connectionIssue = health.issue === 'server' && health.serverFailures < 2 ? null : health.issue;
   const serverDown = connectionIssue === 'server';
   const clientOffline = connectionIssue === 'client-offline';
 
-  const checkServerHealth = async (showChecking = true) => {
+  const checkServerHealth = useCallback((showChecking = true) => {
     if (showChecking) setIsChecking(true);
 
-    try {
-      setConnectionIssue(await checkServerConnection());
-    } finally {
-      if (showChecking) setIsChecking(false);
-    }
-  };
+    inFlight.current ??= checkServerConnection()
+      .then((issue) => {
+        setHealth((previous) => ({
+          issue,
+          serverFailures: issue === 'server' ? previous.serverFailures + 1 : 0,
+        }));
+      })
+      .finally(() => {
+        inFlight.current = null;
+        setIsChecking(false);
+      });
 
-  // Initial health check on mount
-  useEffect(() => {
-    checkServerHealth();
+    return inFlight.current;
   }, []);
 
-  // Silent reconnect loop while the app cannot reach the API
   useEffect(() => {
-    if (connectionIssue) {
-      const interval = setInterval(() => {
-        checkServerHealth(false);
-      }, 1000);
-      return () => clearInterval(interval);
-    }
-  }, [connectionIssue]);
+    if (!health.issue) return;
+    const retry = window.setTimeout(() => void checkServerHealth(false), 1000);
+    return () => window.clearTimeout(retry);
+  }, [health, checkServerHealth]);
 
   useEffect(() => {
+    void checkServerHealth();
+
     const handleOffline = () => {
       void checkServerHealth(false);
     };
@@ -133,25 +139,21 @@ export function ServerStatusProvider({ children }: ServerStatusProviderProps) {
       void checkServerHealth();
     };
 
-    window.addEventListener('offline', handleOffline);
-    window.addEventListener('online', handleOnline);
-    return () => {
-      window.removeEventListener('offline', handleOffline);
-      window.removeEventListener('online', handleOnline);
-    };
-  }, []);
-
-  // Listen for API client errors (network failures)
-  useEffect(() => {
-    const handleApiError = (event: CustomEvent) => {
-      if (event.detail?.isNetworkError) {
+    const handleApiError = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail?.isNetworkError) {
         void checkServerHealth(false);
       }
     };
 
-    window.addEventListener('api:network-error' as any, handleApiError);
-    return () => window.removeEventListener('api:network-error' as any, handleApiError);
-  }, []);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('api:network-error', handleApiError);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('api:network-error', handleApiError);
+    };
+  }, [checkServerHealth]);
 
   return (
     <ServerStatusContext.Provider

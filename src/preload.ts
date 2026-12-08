@@ -119,6 +119,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('app:user-logout-before-close', handler);
     return () => ipcRenderer.removeListener('app:user-logout-before-close', handler);
   },
+  onMessagingTopupReturn: (callback: (topup: { id: string; company: boolean }) => void) => {
+    let listening = true;
+    const receive = async () => {
+      const topup = await ipcRenderer.invoke('messaging-topup-return:consume').catch(() => undefined);
+      if (listening && typeof topup?.id === 'string') callback(topup);
+    };
+    const notify = () => { if (listening) void receive(); };
+    ipcRenderer.on('messaging-topup-return', notify);
+    queueMicrotask(notify);
+    return () => {
+      listening = false;
+      ipcRenderer.removeListener('messaging-topup-return', notify);
+    };
+  },
   onAuthCallbackUrl: (callback: (url: string) => void) => {
     ipcRenderer.on('auth-callback-url', (_event, url) => callback(url));
     return () => ipcRenderer.removeAllListeners('auth-callback-url');

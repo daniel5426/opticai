@@ -7,7 +7,7 @@ import { parseLayoutData, serializeGridLayoutData } from '@/pages/exam-detail/ut
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-test('layout width round trips without changing cards and old layouts remain full width', () => {
+test('layout width round trips without changing cards and old layouts can omit a width', () => {
   const items = [{ id: 'notes', type: 'notes' as const, x: 0, y: 0, w: 12 }];
   const saved = serializeGridLayoutData(items, 24, { sideInsetPx: 84, layoutWidthPx: 1200 });
   expect(parseLayoutData(saved).sideInsetPx).toBe(84);
@@ -38,6 +38,18 @@ test.each(['he', 'en', 'fr'])('either edge changes one centered width and Home r
   expect(right.getAttribute('aria-valuenow')).toBe('952');
   fireEvent.keyDown(left, { key: 'Home' });
   expect(right.getAttribute('aria-valuenow')).toBeNull();
+});
+
+test('resizing an automatic layout starts at its rendered width', async () => {
+  await i18n.changeLanguage('en');
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.hasAttribute('data-layout-width') ? 1600 : 1840;
+  });
+  const onChange = vi.fn();
+  render(<CenteredLayoutWidth onChange={onChange}>Cards</CenteredLayoutWidth>);
+  const right = screen.getByRole('separator', { name: i18n.t('examPreview.resizeRight') });
+  fireEvent.keyDown(right, { key: 'ArrowRight' });
+  expect(onChange).toHaveBeenCalledWith(1608);
 });
 
 test.each(['left', 'right'])('dragging the %s edge changes both gaps and cancellation ends the drag', async side => {

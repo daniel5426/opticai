@@ -1,6 +1,6 @@
 import { affectsFamily } from "@/lib/record-changes";
 import { TableExportProvider } from "@/components/table-export/context";
-import { CompanyClinicToolbarProvider } from "@/components/CompanyClinicFilter"
+import { ClinicFilterDefault } from "@/components/column-filter"
 import { useCompanyClinicFilter } from "@/hooks/client/useCompanyClinicFilter"
 import React, { useState, useEffect } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -25,7 +25,6 @@ import { deferPaginationTotal } from "@/lib/deferred-pagination";
 
 export default function AllAppointmentsPage() {
   const { currentClinic } = useUser();
-  const clinicFilter = useCompanyClinicFilter()
   const search = useSearch({ from: "/appointments" });
   const navigate = useNavigate();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -41,6 +40,7 @@ export default function AllAppointmentsPage() {
     [search.sort],
   );
   const columnFilters = React.useMemo(() => parseColumnFilters(search.filters), [search.filters]);
+  const clinicFilter = useCompanyClinicFilter(false, columnFilters.clinic);
 
   useEffect(() => {
     updateLatestSearch(search.q);
@@ -196,7 +196,7 @@ export default function AllAppointmentsPage() {
 
   return (
     <TableExportProvider value={{ table: "appointments", clinicId: clinicFilter.clinicId, sort: sortToOrder(activeSort, "date_desc") }}>
-    <CompanyClinicToolbarProvider filter={{ ...clinicFilter, setValue: value => { clinicFilter.setValue(value); void navigate({ to: "/appointments", search: buildSearchState({ page: 1 }) }) } }}>
+    <ClinicFilterDefault clinicId={clinicFilter.currentClinicId}>
       <SiteHeader title="תורים" />
       <div
         className="flex h-full min-h-0 flex-1 flex-col p-4 lg:p-6"
@@ -255,7 +255,7 @@ export default function AllAppointmentsPage() {
           }}
         />
       </div>
-    </CompanyClinicToolbarProvider>
+    </ClinicFilterDefault>
     </TableExportProvider>
   );
 }

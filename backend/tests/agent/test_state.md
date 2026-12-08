@@ -1,6 +1,12 @@
 # Clinic agent tests
 
-Last Updated: 2026-11-23
+Last Updated: 2026-11-24
+
+## Staging relay contract recovery — 2026-11-24
+
+`PYTHONPATH=backend backend/.venv/bin/python -m pytest -q backend/tests/agent/test_availability.py backend/tests/agent/test_shared_relay.py backend/tests/agent/test_request_authorization.py --tb=short --disable-warnings` passed all 42 tests. A stale hosted relay returns 503 for new chat turns and readiness probes. Attachment to an existing run remains available.
+
+The v1.0.108 relay was deployed to staging under its existing client ID. The dedicated synthetic clinic submitted an authenticated chat report, waited for the version 2 job, downloaded a CSV with the expected zero clients, and reattached to the original completed run. The same report job appeared on the original turn. Staging deployment `added7d4-40a0-456b-a5aa-8231647b1ee4`, run `de880664-0b74-42a4-953f-cbb313cbd70b`. The release checks and admission changes are verified locally.
 
 - November 23 browser regression: the real report tool rejected `outstanding_sum`. The report catalog now demonstrates `sum_outstanding`, and the test compiles and materializes the exact example against fixture data. `.venv-agent-dev/bin/python -m pytest -q backend/tests/agent/test_search_reports_v2.py -k 'catalog_chart or presentation or currency_charts'` passed 3 tests. Hosted report and prescription acceptance remains pending.
 

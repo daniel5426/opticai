@@ -488,6 +488,34 @@ def test_stopping_a_run_releases_queued_reservations(state):
     assert s.db.query(CampaignDelivery).one().status=='cancelled'
 
 
+def test_cancellation_releases_previous_period_reservation_but_keeps_submitting_deliveries(state):
+    from services.subscription_service import aware
+
+    s = state
+    s.db.query(Client).filter_by(company_id=s.company.id, email='b@example.com').one().send_notifications = True
+    s.db.commit()
+    run = quote_run(s)
+    current = money.current_period(s.db, s.acct)
+    start = aware(current.period_start)
+    historical = MessagingPeriod(
+        company_id=s.company.id, period_start=start - timedelta(days=31),
+        period_end=start, email_limit=1, email_held=1,
+    )
+    s.db.add(historical)
+    queued, submitting = s.db.query(CampaignDelivery).filter_by(run_id=run.id).order_by(CampaignDelivery.destination).all()
+    assert queued.allowance == 1 and submitting.cost > 0
+    queued.period_start = historical.period_start
+    current.email_held = 0
+    submitting.status = 'sending'
+    s.db.commit()
+
+    assert s.http.post(f'/campaigns/{s.c.id}/runs/{run.id}/cancel').status_code == 200
+    s.db.expire_all()
+    assert (queued.status, queued.settled, historical.email_held) == ('cancelled', True, 0)
+    assert (submitting.status, submitting.settled, current.email_held) == ('sending', False, 0)
+    assert s.acct.reserved == submitting.cost
+
+
 def test_manual_topup_uses_hosted_checkout_without_saved_card_and_reuses_request(state,monkeypatch):
     s=state;calls=[]
     monkeypatch.setattr(settings,'ALLPAY_TEST_MODE',True)
@@ -540,6 +568,60 @@ def test_custom_topup_validates_amount_and_credits_verified_payment_once(state, 
         assert reconciled.json()['status'] == 'paid'
     state.db.refresh(state.acct)
     assert state.acct.balance == balance + amount_minor * money.AGORA
+
+
+@pytest.mark.parametrize(('surface', 'workspace', 'origin'), [
+    ('web', 'clinic', 'https://clinic-app.example.test'),
+    ('web', 'company', 'https://untrusted.example.test'),
+    ('desktop', 'company', None),
+    (None, 'clinic', None),
+])
+def test_checkout_returns_to_the_initiating_app_without_crediting_it(state, monkeypatch, surface, workspace, origin):
+    monkeypatch.setattr(settings, 'API_PUBLIC_URL', 'https://staging-api.prysm.co.il')
+    monkeypatch.setattr(settings, 'BACKEND_CORS_ORIGINS', ['https://clinic-app.example.test'])
+    monkeypatch.setattr(settings, 'MESSAGING_PAYMENT_PUBLIC_URL', 'https://payments-gateway.example.test')
+    monkeypatch.setattr(settings, 'MESSAGING_ALLPAY_CHECKOUT_MODE', 'redirect')
+    monkeypatch.setattr(settings, 'MESSAGING_ALLPAY_API_LOGIN', 'messaging-login')
+    monkeypatch.setattr(settings, 'MESSAGING_ALLPAY_API_KEY', 'messaging-key')
+    requests = []
+    balance = state.acct.balance
+
+    def provider(endpoint, payload, **options):
+        requests.append((endpoint, payload))
+        return {'payment_url': 'https://allpay.to/test-checkout'}
+
+    monkeypatch.setattr(money.allpay, 'request', provider)
+    response = state.http.post('/messaging/topups', json={
+        'amount_minor': 1000, 'request_key': 'return-checkout', 'locale': 'he',
+        'return_surface': surface, 'return_workspace': workspace,
+    }, headers={'Origin': origin} if origin else {})
+    assert response.status_code == 200
+    topup_id = response.json()['id']
+    endpoint, payload = requests[0]
+    assert endpoint == 'getpayment'
+    query = f'?messaging_topup=topup-{topup_id}'
+    if surface == 'desktop':
+        path = f'/messaging/topups/return/he/company/{topup_id}'
+        assert payload['success_url'] == f'https://payments-gateway.example.test/api/v1{path}'
+        page = state.http.get(path, params={'status': 'paid', 'redirect': 'https://untrusted.example.test'})
+        assert page.status_code == 200
+        assert f'prysm-staging://messaging/topup/company?id={topup_id}' in page.text
+        assert f'https://prysm-web-staging-staging.up.railway.app/he/control-center/settings{query}' in page.text
+        assert 'dir="rtl"' in page.text and 'untrusted.example.test' not in page.text
+        assert page.headers['cache-control'] == 'no-store'
+        assert "frame-ancestors 'none'" in page.headers['content-security-policy']
+        assert state.http.get(f'/messaging/topups/return/he/company/{topup_id}x').status_code == 422
+    elif surface == 'web':
+        expected = 'https://clinic-app.example.test/he/settings' if workspace == 'clinic' else (
+            'https://prysm-web-staging-staging.up.railway.app/he/control-center/settings')
+        assert payload['success_url'] == expected + query
+    else:
+        assert payload['success_url'] == f'{settings.SITE_URL}/account/billing?messaging_topup={topup_id}'
+
+    assert len(requests) == 1
+    state.db.refresh(state.acct)
+    assert state.acct.balance == balance
+    assert state.db.get(MessagingTopup, topup_id).status == 'pending'
 
 
 def test_refund_reserves_unspent_value_and_settles_from_verified_status(state,monkeypatch):
@@ -851,7 +933,8 @@ def test_single_client_checkbox_controls_both_channels_at_preview_and_dispatch(s
 
 def test_trial_and_unanchored_managed_accounts_receive_no_allowance(state):
     s = state
-    s.sub.status = 'trialing'; s.db.commit(); money.account(s.db, s.company.id)
+    s.sub.status = 'trialing'; s.sub.trial_ends_at = now() + timedelta(days=10)
+    s.db.commit(); money.account(s.db, s.company.id)
     assert s.acct.period_start is None
     assert money.allowances(s.db, s.acct)['email']['limit'] == 0
     s.sub.status = 'legacy_active'; s.sub.current_period_starts_at = s.sub.current_period_ends_at = None
@@ -1029,10 +1112,10 @@ def test_manual_messaging_funding_does_not_enable_subscription_collection(monkey
         allpay.request('getpayment',{'order_id':'subscription'})
 
 
-def test_thousand_recipient_approval_reserves_atomically_without_per_recipient_flushes(state):
+def test_thousand_recipient_approval_and_cancel_batch_reservations(state):
     from sqlalchemy import event
     s=state
-    p=money.current_period(s.db,s.acct);p.email_limit=1000
+    p=money.current_period(s.db,s.acct);p.email_limit=750
     for index in range(999):
         destination=f'bulk-{index}@example.com'
         s.db.add(Client(company_id=s.company.id,clinic_id=s.clinic.id,first_name='Fixture',email=destination,send_notifications=True))
@@ -1046,8 +1129,23 @@ def test_thousand_recipient_approval_reserves_atomically_without_per_recipient_f
         event.remove(s.db.bind,'before_cursor_execute',count)
     assert s.db.query(CampaignDelivery).filter_by(run_id=run.id).count()==1000
     assert s.db.query(CampaignContactClaim).count()==1000
-    assert s.acct.held==1000 and s.acct.reserved==0
+    assert s.acct.held==750 and s.acct.reserved==250*money.catalog(s.db).email_rate
     assert len(statements)<80
+    balance=s.acct.balance
+    statements.clear()
+    event.listen(s.db.bind,'before_cursor_execute',count)
+    try:
+        path=f'/campaigns/{s.c.id}/runs/{run.id}/cancel'
+        assert s.http.post(path).status_code==200
+        assert s.http.post(path).status_code==200
+    finally:
+        event.remove(s.db.bind,'before_cursor_execute',count)
+    assert len(statements)<80
+    s.db.expire_all()
+    assert s.acct.balance==balance and s.acct.held==0 and s.acct.reserved==0
+    assert s.db.query(CampaignDelivery).filter_by(run_id=run.id,status='cancelled',settled=True).count()==1000
+    assert s.db.query(CampaignContactClaim).count()==0
+    assert s.db.query(MessagingLedger).filter_by(company_id=s.company.id,kind='release').count()==1000
 
 
 def test_legacy_owner_payloads_preserve_new_allowance_configuration(state, monkeypatch):

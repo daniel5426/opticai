@@ -2,7 +2,7 @@
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.responses import ORJSONResponse
 from services.agent_transport import ClinicGZipMiddleware
 from services.agent_privacy import AgentPrivacyMiddleware
@@ -12,8 +12,9 @@ import config
 from EndPoints import discounts, order_groups, auth, companies, clinics, users, clients, families, appointments, medical_logs, orders, referrals, files, settings, work_shifts, lookups, campaigns, billing, chats, email_logs, exam_layouts, exams, unified_exam_data, ai, ai_sidebar, control_center, dashboard, search, whatsapp_webhook, whatsapp, softoptic_migration, migration, migration_source_data, clinic_data_prune, clinic_holidays, clinic_reports, calendar_events, inventory, plans, subscriptions, trash, web_auth
 from EndPoints import agent as prysm_agent
 from EndPoints import messaging
-from EndPoints import table_exports
+from EndPoints import table_exports, terminal_payments
 from EndPoints import google_oauth
+from agent.availability import health_router as agent_health_router, require_chat_readiness
 from agent.config import enabled as agents24_enabled
 import httpx
 import json
@@ -43,12 +44,13 @@ async def lifespan(_app: FastAPI):
     from services.scanner_service import scanner_services
     from workers.campaign_worker import campaign_services
     from workers.table_export_worker import table_export_services
+    from workers.terminal_checkout_worker import terminal_checkout_services
     from workers.google_calendar_worker import google_calendar_services
     from agent.local_startup import local_agent_services
     from agent.hosted_services import hosted_agent_services
     from agent.runtime import close_runtime_clients
     try:
-        async with scanner_services(), campaign_services(), table_export_services(), google_calendar_services(), local_agent_services(), hosted_agent_services():
+        async with scanner_services(), campaign_services(), table_export_services(), terminal_checkout_services(), google_calendar_services(), local_agent_services(), hosted_agent_services():
             seed_initial_data()
             yield
     finally:
@@ -64,14 +66,6 @@ app = FastAPI(
 )
 
 app.add_middleware(AgentPrivacyMiddleware)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=config.settings.BACKEND_CORS_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 app.add_middleware(ClinicGZipMiddleware, minimum_size=1024)
 
@@ -104,6 +98,15 @@ async def enforce_subscription_access(request, call_next):
             return ORJSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
     return await call_next(request)
 
+# Keep CORS outside the subscription middleware so browsers can read denials.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=config.settings.BACKEND_CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 from EndPoints import admin
 app.include_router(admin.router, prefix=config.settings.API_V1_STR)
 
@@ -119,6 +122,7 @@ app.include_router(families.router, prefix=config.settings.API_V1_STR)
 app.include_router(appointments.router, prefix=config.settings.API_V1_STR)
 app.include_router(medical_logs.router, prefix=config.settings.API_V1_STR)
 app.include_router(order_groups.router, prefix=config.settings.API_V1_STR)
+app.include_router(terminal_payments.router, prefix=config.settings.API_V1_STR)
 app.include_router(orders.router, prefix=config.settings.API_V1_STR)
 app.include_router(orders.cl_router, prefix=config.settings.API_V1_STR)
 app.include_router(referrals.router, prefix=config.settings.API_V1_STR)
@@ -145,10 +149,11 @@ app.include_router(unified_exam_data.router, prefix=config.settings.API_V1_STR)
 app.include_router(ai.router, prefix=config.settings.API_V1_STR)
 app.include_router(ai_sidebar.router, prefix=config.settings.API_V1_STR)
 app.include_router(prysm_agent.router, prefix=config.settings.API_V1_STR)
+app.include_router(agent_health_router)
 app.include_router(table_exports.router, prefix=config.settings.API_V1_STR)
 if agents24_enabled():
     from agent.runtime import bff_router
-    app.include_router(bff_router())
+    app.include_router(bff_router(), dependencies=[Depends(require_chat_readiness)])
 app.include_router(control_center.router, prefix=config.settings.API_V1_STR)
 app.include_router(dashboard.router, prefix=config.settings.API_V1_STR)
 app.include_router(search.router, prefix=config.settings.API_V1_STR)

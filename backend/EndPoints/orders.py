@@ -12,6 +12,7 @@ from models import Order, Client, User, Billing, OrderLineItem, ContactLensOrder
 from currency import DEFAULT_CURRENCY, normalize_currency
 from sqlalchemy import Date, func, or_
 from schemas import OrderCreate, OrderUpdate, Order as OrderSchema, BillingCreate, BillingUpdate, Billing as BillingSchema, OrderLineItemCreate, OrderLineItemUpdate, OrderLineItem as OrderLineItemSchema, ContactLensOrderCreate, ContactLensOrderUpdate, ContactLensOrder as ContactLensOrderSchema
+from utils.column_filters import build_column_filter_conditions, lookup_filter
 from utils.table_search import build_all_terms_search_condition, search_blob, spaced_concat
 from auth import get_current_user
 from models import Clinic
@@ -111,6 +112,7 @@ def get_orders_paginated(
     status: Optional[str] = Query(None, description="Filter by order status"),
     include_total: bool = Query(True, description="Include the exact total count"),
     count_only: bool = Query(False, description="Return only the exact total count"),
+    filters: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -119,7 +121,10 @@ def get_orders_paginated(
 
     allowed_clinic_ids = get_record_clinic_ids(db, current_user, clinic_id)
 
-    order_filters = [record_filter(db, current_user, Order, clinic_id)]
+    order_filters = [
+        record_filter(db, current_user, Order, clinic_id),
+        *build_column_filter_conditions(filters, {"clinic": lookup_filter(Order.clinic_id)}),
+    ]
     order_search_condition = build_all_terms_search_condition(
         search,
         text_expressions=[
@@ -137,7 +142,10 @@ def get_orders_paginated(
             func.json_extract_path_text(Order.order_data, 'details', 'order_status') == status
         )
 
-    cl_filters = [record_filter(db, current_user, ContactLensOrder, clinic_id)]
+    cl_filters = [
+        record_filter(db, current_user, ContactLensOrder, clinic_id),
+        *build_column_filter_conditions(filters, {"clinic": lookup_filter(ContactLensOrder.clinic_id)}),
+    ]
     contact_search_condition = build_all_terms_search_condition(
         search,
         text_expressions=[

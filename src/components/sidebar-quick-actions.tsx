@@ -40,13 +40,12 @@ import { getAllExamLayouts } from "@/lib/db/exam-layouts-db";
 import { createFile } from "@/lib/db/files-db";
 import { getAllUsers } from "@/lib/db/users-db";
 import { ROLE_LEVELS, isRoleAtLeast } from "@/lib/role-levels";
-import { apiClient } from "@/lib/api-client";
+import { useRecentClients } from "@/hooks/client/useRecentClients";
 import { useAppLocale } from "@/localization/use-app-locale";
 import {
   Appointment,
   Client,
   ExamLayout,
-  RecentClientVisit,
   User,
 } from "@/lib/db/schema-interface";
 import { clientFullName } from "@/lib/client-name";
@@ -201,28 +200,9 @@ export function SidebarQuickActions({
     React.useState(false);
   const [duplicateWarning, setDuplicateWarning] =
     React.useState<DuplicateWarning | null>(null);
-  const [recentClients, setRecentClients] = React.useState<RecentClientVisit[]>([]);
-  const [recentClientsLoading, setRecentClientsLoading] = React.useState(false);
-  const [recentClientsError, setRecentClientsError] = React.useState(false);
-
-  const loadRecentClients = React.useCallback(async () => {
-    if (!currentClinic?.id) {
-      setRecentClients([]);
-      return;
-    }
-    setRecentClientsLoading(true);
-    setRecentClientsError(false);
-    try {
-      const response = await apiClient.getRecentClients(currentClinic.id, 10);
-      setRecentClients(response.data || []);
-    } catch (error) {
-      console.error("Error loading recent clients from sidebar:", error);
-      setRecentClients([]);
-      setRecentClientsError(true);
-    } finally {
-      setRecentClientsLoading(false);
-    }
-  }, [currentClinic?.id]);
+  const [recentClientsOpen, setRecentClientsOpen] = React.useState(false);
+  const { data: recentClients = [], isLoading: recentClientsLoading, isError: recentClientsError } =
+    useRecentClients(recentClientsOpen);
 
   const resetAppointmentDrafts = React.useCallback(() => {
     setSelectedAppointmentClient(null);
@@ -565,7 +545,7 @@ export function SidebarQuickActions({
           <ScannerHistoryButton />
           <DropdownMenu
             dir={direction}
-            onOpenChange={(open) => open && void loadRecentClients()}
+            onOpenChange={setRecentClientsOpen}
           >
             <DropdownMenuTrigger asChild>
               <QuickActionButton
@@ -779,7 +759,6 @@ export function SidebarQuickActions({
       examLayouts,
       isExamLayoutsLoading,
       loadExamLayouts,
-      loadRecentClients,
       navigate,
       openClientPicker,
       recentClients,

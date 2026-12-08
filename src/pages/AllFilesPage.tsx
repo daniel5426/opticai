@@ -1,6 +1,6 @@
 import { affectsFamily } from "@/lib/record-changes";
 import { TableExportProvider } from "@/components/table-export/context";
-import { CompanyClinicToolbarProvider } from "@/components/CompanyClinicFilter"
+import { ClinicFilterDefault } from "@/components/column-filter"
 import { useCompanyClinicFilter } from "@/hooks/client/useCompanyClinicFilter"
 import React, { useState, useEffect } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -25,7 +25,6 @@ import { deferPaginationTotal } from "@/lib/deferred-pagination";
 
 export default function AllFilesPage() {
   const { currentClinic } = useUser();
-  const clinicFilter = useCompanyClinicFilter()
   const search = useSearch({ from: "/files" });
   const navigate = useNavigate();
   const [files, setFiles] = useState<File[]>([]);
@@ -42,6 +41,7 @@ export default function AllFilesPage() {
     [search.sort],
   );
   const columnFilters = React.useMemo(() => parseColumnFilters(search.filters), [search.filters]);
+  const clinicFilter = useCompanyClinicFilter(false, columnFilters.clinic);
 
   useEffect(() => {
     updateLatestSearch(search.q);
@@ -186,7 +186,7 @@ export default function AllFilesPage() {
 
   return (
     <TableExportProvider value={{ table: "files", clinicId: clinicFilter.clinicId, sort: sortToOrder(activeSort, "upload_date_desc") }}>
-    <CompanyClinicToolbarProvider filter={{ ...clinicFilter, setValue: value => { clinicFilter.setValue(value); void navigate({ to: "/files", search: buildSearchState({ page: 1 }) }) } }}>
+    <ClinicFilterDefault clinicId={clinicFilter.currentClinicId}>
       <SiteHeader title="מסמכים" />
       <div
         className="flex h-full min-h-0 flex-1 flex-col p-4 lg:p-6"
@@ -239,7 +239,7 @@ export default function AllFilesPage() {
           }}
         />
       </div>
-    </CompanyClinicToolbarProvider>
+    </ClinicFilterDefault>
     </TableExportProvider>
   );
 }

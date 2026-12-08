@@ -7,10 +7,10 @@ from typing import List, Optional
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from database import get_db
-from models import Client, Family, Clinic, User, OpticalExam, Appointment, Order, Referral, File, MedicalLog, ContactLensOrder, ExamLayoutInstance, CampaignClientExecution, RecentClientVisit, PrescriptionSearchIndex
+from models import AuthSession, Client, Family, Clinic, User, OpticalExam, Appointment, Order, Referral, File, MedicalLog, ContactLensOrder, ExamLayoutInstance, CampaignClientExecution, RecentClientVisit, PrescriptionSearchIndex
 from schemas import ClientCreate, ClientUpdate, Client as ClientSchema, ClientOrdersContext, ClientMergeRequest, ClientMergeResult
 from sqlalchemy import and_, func, or_
-from auth import get_current_user
+from auth import get_current_auth_session, get_current_user
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions
 from utils.table_search import build_all_terms_search_condition, search_blob
 from utils.storage import upload_base64_image
@@ -19,6 +19,7 @@ from security.scope import (
     assert_clinic_scope,
     get_record_clinic_ids,
     client_scope_conditions,
+    client_clinic_condition,
     assert_record_scope,
     normalize_record_clinic,
     get_scoped_client,
@@ -85,7 +86,7 @@ def client_list_query(db, current_user, clinic_id, search, gender, order, filter
     if search_condition is not None:
         base = base.filter(search_condition)
     base = base.filter(*build_column_filter_conditions(filters, {
-        "clinic": lookup_filter(Client.clinic_id),
+        "clinic": lookup_filter(Client.clinic_id, id_condition=lambda branch: client_clinic_condition([branch])),
         "id": ColumnFilter(Client.id),
         "first_name": ColumnFilter(Client.first_name),
         "last_name": ColumnFilter(Client.last_name),
@@ -218,15 +219,17 @@ def get_recent_clients(
     limit: int = Query(10, ge=1, le=50),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    session: AuthSession = Depends(get_current_auth_session),
 ):
-    allowed_clinic_ids = get_record_clinic_ids(db, current_user, clinic_id)
-    if not allowed_clinic_ids:
+    clinic_id = clinic_id if clinic_id is not None else (session.clinic_id or current_user.clinic_id)
+    if clinic_id is None:
         return []
+    assert_clinic_scope(db, current_user, clinic_id, allow_maintenance=True)
     rows = (
         db.query(RecentClientVisit, Client)
         .join(Client, Client.id == RecentClientVisit.client_id)
         .filter(RecentClientVisit.user_id == current_user.id, Client.company_id == resolve_company_id(db, current_user))
-        .filter(RecentClientVisit.clinic_id.in_(allowed_clinic_ids))
+        .filter(RecentClientVisit.clinic_id == clinic_id)
         .filter(Client.merged_into_client_id.is_(None))
         .order_by(RecentClientVisit.visited_at.desc())
         .limit(limit)
@@ -468,6 +471,7 @@ def mark_recent_client_visit(
     clinic_id: Optional[int] = Query(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    session: AuthSession = Depends(get_current_auth_session),
 ):
     client = get_scoped_client(db, current_user, client_id)
     if client.merged_into_client_id:
@@ -475,12 +479,13 @@ def mark_recent_client_visit(
 
     # Published desktops omit clinic_id, including company admins with no
     # assigned clinic. Retain their original registration-clinic fallback.
-    visit_clinic_id = clinic_id if clinic_id is not None else (current_user.clinic_id or client.clinic_id)
+    visit_clinic_id = clinic_id if clinic_id is not None else (session.clinic_id or current_user.clinic_id or client.clinic_id)
+    visit_clinic_id = normalize_clinic_id_for_company(db, current_user, visit_clinic_id)
     stmt = (
         pg_insert(RecentClientVisit)
         .values(
             user_id=current_user.id,
-            clinic_id=normalize_record_clinic(db, current_user, visit_clinic_id),
+            clinic_id=visit_clinic_id,
             client_id=client.id,
             visited_at=func.now(),
         )

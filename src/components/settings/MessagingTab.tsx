@@ -16,7 +16,7 @@ import { CampaignHint } from '@/components/campaigns/campaign-form-controls';
 import { CircleAlert, Info, Plus, Wallet, Mail, MessageSquare } from 'lucide-react';
 
 type LedgerRow={id:string;kind:string;amount:number;created_at:string};
-export function MessagingTab({company=false}:{company?:boolean}) {
+export function MessagingTab({ company = false, returnedTopupId }: { company?: boolean; returnedTopupId?: string }) {
   const {t,i18n}=useTranslation();const {direction}=useAppLocale();const {currentClinic}=useUser();
   const locale=i18n.language.split('-')[0];const tr=(k:string)=>t(`campaign.${k}`);
   const [summary,setSummary]=React.useState<MessagingSummary|null>(null);
@@ -25,7 +25,8 @@ export function MessagingTab({company=false}:{company?:boolean}) {
   const [choosing, setChoosing] = React.useState(false);
   const [customTopup, setCustomTopup] = React.useState('');
   const customTopupId = React.useId();
-  const [checkout,setCheckout]=React.useState<Topup|null>(null);
+  const [checkout, setCheckout] = React.useState<{ payment: Topup; sameTab?: boolean } | null>(null);
+  const [returnCheck, setReturnCheck] = React.useState<{ id: string; status: 'paid' | 'pending' } | null>(null);
   const [payments,setPayments]=React.useState<Topup[]>([]);const [ledger,setLedger]=React.useState<LedgerRow[]>([]);
   const [error,setError]=React.useState(false);const [busy,setBusy]=React.useState(false);const [page,setPage]=React.useState(0);
   const [threshold,setThreshold]=React.useState('');
@@ -43,8 +44,52 @@ export function MessagingTab({company=false}:{company?:boolean}) {
     } catch{setError(true);}
   },[company,currentClinic?.id,query,page,range]);
   React.useEffect(()=>{void refresh();const timer=window.setInterval(()=>void refresh(),30000);return()=>window.clearInterval(timer);},[refresh]);
+  const refreshRef = React.useRef(refresh);
+  refreshRef.current = refresh;
+  React.useEffect(() => {
+    if (!returnedTopupId || !summary?.can_pay) return;
+    let active = true;
+    setTab('payments');
+    setCheckout(null);
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await campaignApi<Topup>(`/messaging/topups/${returnedTopupId}/reconcile`, {});
+        if (active) setReturnCheck({ id: returnedTopupId, status: result.status === 'paid' ? 'paid' : 'pending' });
+      } catch {
+        if (active) setReturnCheck({ id: returnedTopupId, status: 'pending' });
+      }
+      if (active) void refreshRef.current();
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [returnedTopupId, summary?.can_pay]);
   const act=async(fn:()=>Promise<void>)=>{setBusy(true);try{await fn();await refresh();}catch{toast.error(tr('error'));}finally{setBusy(false);}};
-  const topup=(amount:number)=>void act(async()=>{if(topupIntent.current?.amount!==amount)topupIntent.current={amount,key:crypto.randomUUID()};const row=await campaignApi<Topup>('/messaging/topups',{amount_minor:amount,request_key:topupIntent.current.key,locale});setChoosing(false);setTab('payments');if(row.payment_url){topupIntent.current=null;setCheckout(row);}else if(['failed','expired'].includes(row.status)){topupIntent.current=null;toast.error(tr('payment_failed'));}else toast.info(tr('payment_pending'));});
+  const topup = (amount: number) => void act(async () => {
+    if (topupIntent.current?.amount !== amount) topupIntent.current = { amount, key: crypto.randomUUID() };
+    const row = await campaignApi<Topup>('/messaging/topups', {
+      amount_minor: amount,
+      request_key: topupIntent.current.key,
+      locale,
+      return_surface: window.electronAPI?.onMessagingTopupReturn ? 'desktop' : 'web',
+      return_workspace: company ? 'company' : 'clinic',
+    });
+    setChoosing(false);
+    setTab('payments');
+    if (row.payment_url) {
+      topupIntent.current = null;
+      setCheckout({ payment: row, sameTab: true });
+    } else if (['failed', 'expired'].includes(row.status)) {
+      topupIntent.current = null;
+      toast.error(tr('payment_failed'));
+    } else {
+      toast.info(tr('payment_pending'));
+    }
+  });
+  const returnIsPaid = payments.some(payment => payment.id === returnedTopupId && payment.status === 'paid');
+  const checkedStatus = returnCheck && returnCheck.id === returnedTopupId ? returnCheck.status : 'checking';
+  const returnStatus = returnIsPaid ? 'paid' : checkedStatus;
   const [shekels, agorot = ''] = customTopup.trim().split(/[.,]/);
   const customMinor = /^\d+(?:[.,]\d{0,2})?$/.test(customTopup.trim())
     ? Number(shekels) * 100 + Number(agorot.padEnd(2, '0'))
@@ -128,7 +173,11 @@ export function MessagingTab({company=false}:{company?:boolean}) {
         <Table elevated={false}><TableHeader><TableRow>{['created_at','clinic','channel','status','cost'].map(k=><TableHead key={k}>{tr(k)}</TableHead>)}</TableRow></TableHeader><TableBody>{usage.items.map(row=><TableRow key={row.id}><TableCell>{new Date(row.created_at).toLocaleString(locale)}</TableCell><TableCell>{summary?.clinics.find(c=>c.id===row.clinic_id)?.name||row.clinic_id}</TableCell><TableCell>{tr(row.channel)}</TableCell><TableCell>{tr(row.status)}</TableCell><TableCell>{money(row.cost,locale)}</TableCell></TableRow>)}{!usage.items.length&&<TableRow><TableCell colSpan={5}>{tr('noActivity')}</TableCell></TableRow>}</TableBody></Table>
         {usage.total > 25 && <div className="flex justify-between"><Button variant="ghost" disabled={!page} onClick={()=>setPage(p=>p-1)}>‹</Button><span className="text-sm tabular-nums">{page+1} / {Math.max(1,Math.ceil(usage.total/25))}</span><Button variant="ghost" disabled={(page+1)*25>=usage.total} onClick={()=>setPage(p=>p+1)}>›</Button></div>}
       </TabsContent>
-      <TabsContent value="payments" className="space-y-3">{summary?.can_pay && <Button onClick={() => setChoosing(true)}>{tr('topup')}<Plus className="size-4" /></Button>}<Table elevated={false}><TableHeader><TableRow>{['created_at','cost','status','actions'].map(k=><TableHead key={k}>{tr(k)}</TableHead>)}</TableRow></TableHeader><TableBody>{payments.map(p=><TableRow key={p.id}><TableCell>{new Date(p.created_at).toLocaleString(locale)}</TableCell><TableCell>{money(p.amount_minor*10000,locale)}</TableCell><TableCell>{tr(p.status)}</TableCell><TableCell><div className="flex gap-2">{p.status==='pending'&&p.payment_url&&<Button variant="outline" onClick={()=>setCheckout(p)}>{tr('continuePayment')}</Button>}{p.receipt_url&&<a href={p.receipt_url} target="_blank" rel="noreferrer" className="underline underline-offset-4">{tr('receipt')}</a>}<Button variant="ghost" disabled={busy} onClick={()=>void act(async()=>{await campaignApi(`/messaging/topups/${p.id}/reconcile`,{});})}>{tr('reconcile')}</Button></div></TableCell></TableRow>)}{!payments.length && <TableRow><TableCell colSpan={4}>{tr('noPayments')}</TableCell></TableRow>}</TableBody></Table></TabsContent>
+      <TabsContent value="payments" className="space-y-3">
+        {returnedTopupId && summary?.can_pay && <p role="status" className="text-sm text-muted-foreground">
+          {tr(returnStatus === 'paid' ? 'topupConfirmed' : returnStatus === 'checking' ? 'topupChecking' : 'paymentCheckHelp')}
+        </p>}
+        {summary?.can_pay && <Button onClick={() => setChoosing(true)}>{tr('topup')}<Plus className="size-4" /></Button>}<Table elevated={false}><TableHeader><TableRow>{['created_at','cost','status','actions'].map(k=><TableHead key={k}>{tr(k)}</TableHead>)}</TableRow></TableHeader><TableBody>{payments.map(p=><TableRow key={p.id}><TableCell>{new Date(p.created_at).toLocaleString(locale)}</TableCell><TableCell>{money(p.amount_minor*10000,locale)}</TableCell><TableCell>{tr(p.status)}</TableCell><TableCell><div className="flex gap-2">{p.status==='pending'&&p.payment_url&&<Button variant="outline" onClick={()=>setCheckout({ payment: p })}>{tr('continuePayment')}</Button>}{p.receipt_url&&<a href={p.receipt_url} target="_blank" rel="noreferrer" className="underline underline-offset-4">{tr('receipt')}</a>}<Button variant="ghost" disabled={busy} onClick={()=>void act(async()=>{await campaignApi(`/messaging/topups/${p.id}/reconcile`,{});})}>{tr('reconcile')}</Button></div></TableCell></TableRow>)}{!payments.length && <TableRow><TableCell colSpan={4}>{tr('noPayments')}</TableCell></TableRow>}</TableBody></Table></TabsContent>
       <TabsContent value="ledger"><Table elevated={false}><TableHeader><TableRow>{['created_at','status','cost'].map(k=><TableHead key={k}>{tr(k)}</TableHead>)}</TableRow></TableHeader><TableBody>{ledger.map(r=><TableRow key={r.id}><TableCell>{new Date(r.created_at).toLocaleString(locale)}</TableCell><TableCell>{tr(r.kind)}</TableCell><TableCell>{money(r.amount,locale)}</TableCell></TableRow>)}{!ledger.length && <TableRow><TableCell colSpan={3}>{tr('noEntries')}</TableCell></TableRow>}</TableBody></Table></TabsContent>
       <TabsContent value="settings" className="min-w-0 space-y-4">
         {summary?.can_pay&&<div className="flex flex-wrap items-end gap-3">
@@ -166,7 +215,7 @@ export function MessagingTab({company=false}:{company?:boolean}) {
           </div>
       </DialogContent>
     </Dialog>}
-    {checkout&&<MessagingTopupDialog key={checkout.id} payment={checkout} onClose={()=>setCheckout(null)} onPaid={()=>{setCheckout(null);void refresh();}}/>}
+    {checkout&&<MessagingTopupDialog key={checkout.payment.id} payment={checkout.payment} sameTab={checkout.sameTab} onClose={()=>setCheckout(null)} onPaid={()=>{setCheckout(null);void refresh();}}/>}
   </section>;
 }
 function ClinicSettings({value,canManage,canBudget,save}:{value:ClinicMessaging;canManage:boolean;canBudget:boolean;save:(value:unknown)=>Promise<void>}){

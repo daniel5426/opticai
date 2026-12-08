@@ -161,3 +161,4 @@ jobs:
           retry_health https://staging-api.prysm.co.il/health
           retry_health https://staging-api.prysm.co.il/health/database
           retry_health https://prysm-web-staging-staging.up.railway.app/health
+          retry_health https://staging-api.prysm.co.il/health/agent

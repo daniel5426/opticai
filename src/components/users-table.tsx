@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ROLE_LEVELS, getRoleBadgeVariant, getRoleLabel, isRoleAtLeast } from "@/lib/role-levels"
 import { TableFiltersBar } from "@/components/table-filters-bar"
 import { TablePagination } from "@/components/table-pagination"
-import { ALL_FILTER_VALUE, USER_CLINIC_SCOPE_OPTIONS, USER_ROLE_FILTER_OPTIONS } from "@/lib/table-filters"
+import { ALL_FILTER_VALUE, USER_ROLE_FILTER_OPTIONS } from "@/lib/table-filters"
 import { SortableTableHead } from "@/components/sortable-table-head"
 import { ActiveColumnFilters, ColumnFiltersProvider, useColumnFilterState } from "@/components/column-filter"
 import { matchesColumnFilters, type ColumnFilterDefinition, type ColumnFilters } from "@/lib/column-filters"
@@ -46,12 +46,8 @@ interface UsersTableProps {
     hasMore?: boolean
     setPage: (p: number) => void
   }
-  companyId?: number
-  currentClinicId?: number
   roleFilter?: string
   onRoleFilterChange?: (value: string) => void
-  clinicScopeFilter?: string
-  onClinicScopeFilterChange?: (value: string) => void
   sort?: SortState
   onSortChange?: (sort: SortState) => void
   columnFilters?: ColumnFilters
@@ -101,12 +97,8 @@ export function UsersTable({
   onEditUser,
   loading = false,
   pagination,
-  companyId,
-  currentClinicId,
   roleFilter: externalRoleFilter,
   onRoleFilterChange,
-  clinicScopeFilter: externalClinicScopeFilter,
-  onClinicScopeFilterChange,
   sort,
   onSortChange
 }: UsersTableProps) {
@@ -117,11 +109,9 @@ export function UsersTable({
   const [localSort, setLocalSort] = React.useState<SortState | undefined>()
   const [isDeleteModalOpen, setIsDeleteModalOpen] = React.useState(false)
   const [userToDelete, setUserToDelete] = React.useState<User | null>(null)
-  const [clinicScope, setClinicScope] = React.useState<string>(ALL_FILTER_VALUE)
 
   const searchQuery = externalSearchQuery !== undefined ? externalSearchQuery : internalSearchQuery
   const roleFilter = externalRoleFilter ?? selectedRole
-  const clinicScopeFilter = externalClinicScopeFilter ?? clinicScope
   const activeSort = sort ?? localSort
   const handleSortChange = onSortChange ?? setLocalSort
 
@@ -154,20 +144,8 @@ export function UsersTable({
     setSelectedRole(value)
   }
 
-  const handleClinicScopeFilterChange = (value: string) => {
-    if (onClinicScopeFilterChange) {
-      onClinicScopeFilterChange(value)
-      return
-    }
-    setClinicScope(value)
-  }
-
   const filteredData = React.useMemo(() => {
     let result = data
-
-    if (!serverFiltered && clinicScopeFilter === "current" && currentClinicId) {
-      result = result.filter((u) => u.clinic_id === currentClinicId)
-    }
 
     if (!serverFiltered && roleFilter !== ALL_FILTER_VALUE) {
       result = result.filter((u) => u.role_level === Number(roleFilter))
@@ -189,7 +167,7 @@ export function UsersTable({
       )
     }
     return result
-  }, [clinicScopeFilter, currentClinicId, data, roleFilter, searchQuery, serverFiltered, columnFilters.filters])
+  }, [data, roleFilter, searchQuery, serverFiltered, columnFilters.filters])
 
   const displayData = React.useMemo(() => {
     return onSortChange ? filteredData : sortRows(filteredData, activeSort, sortColumns)
@@ -264,23 +242,6 @@ export function UsersTable({
       })),
       widthClassName: "w-[150px]"
     },
-    ...(companyId && currentClinicId
-      ? [
-          {
-            key: "clinic-scope",
-            columnKey: "clinic",
-            showInColumn: true,
-            value: clinicScopeFilter,
-            onChange: handleClinicScopeFilterChange,
-            placeholder: t("companyClients.clinic"),
-            options: USER_CLINIC_SCOPE_OPTIONS.map(option => ({
-              ...option,
-              label: t(option.value === ALL_FILTER_VALUE ? "companyClients.allClinics" : "companyClients.currentClinic"),
-            })),
-            widthClassName: "w-[170px]"
-          }
-        ]
-      : [])
   ]
 
   return (

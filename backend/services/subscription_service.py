@@ -79,14 +79,18 @@ def access_mode(subscription: Subscription, now: Optional[datetime] = None) -> s
     return "read_only"
 
 
-def enforce_workspace(db: Session, company_id: int, *, write: bool = False, subscription=_UNLOADED) -> None:
-    if subscription is _UNLOADED:
-        subscription = get_subscription(db, company_id)
+def workspace_access_mode(subscription: Subscription | None) -> str:
     enforced = settings.SUBSCRIPTION_ENFORCEMENT_MODE == "enforce" or bool(
         subscription and (subscription.provider == "allpay" or subscription.access_override))
     if not enforced:
-        return
-    mode = access_mode(subscription) if subscription else "billing_only"
+        return "full"
+    return access_mode(subscription) if subscription else "billing_only"
+
+
+def enforce_workspace(db: Session, company_id: int, *, write: bool = False, subscription=_UNLOADED) -> None:
+    if subscription is _UNLOADED:
+        subscription = get_subscription(db, company_id)
+    mode = workspace_access_mode(subscription)
     if mode in {"billing_only", "suspended"} or write and mode != "full":
         raise HTTPException(402, detail={"code": "subscription_required" if mode == "billing_only" else "account_" + mode,
             "access_mode": mode, "billing_url": f"{settings.SITE_URL}/account/billing"})
@@ -119,6 +123,7 @@ def subscription_response(db: Session, subscription: Subscription) -> dict:
                 company_id=subscription.company_id, status="paid", token_pending=True).first() is not None)),
         "status": subscription.status,
         "access_mode": access_mode(subscription),
+        "workspace_access_mode": workspace_access_mode(subscription),
         "plan_code": subscription.plan_code,
         "pending_plan_code": subscription.pending_plan_code,
         "usage": current_usage,

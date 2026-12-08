@@ -8,6 +8,7 @@ import { parse as parseCsv } from "csv-parse/sync";
 import http from "http";
 import https from "https";
 import { installAgentTransport } from './lib/agent-native-transport';
+import { messagingTopupFromAppUrl } from './lib/messaging-topup-return';
 
 // Load the appropriate .env file based on environment
 if (process.env.NODE_ENV === 'production') {
@@ -54,12 +55,24 @@ const isWindows = process.platform === 'win32';
 let mainWindow: BrowserWindow | null = null; // Store reference to the main window
 const APP_PROFILE_NAME = process.env.APP_PROFILE_NAME || 'Prysm';
 const AUTH_PROTOCOL = process.env.AUTH_PROTOCOL || 'prysm';
+let pendingMessagingTopup: ReturnType<typeof messagingTopupFromAppUrl>;
 const APP_USER_LOGOUT_BEFORE_CLOSE_CHANNEL = 'app:user-logout-before-close';
 const APP_USER_LOGOUT_BEFORE_CLOSE_DONE_CHANNEL = 'app:user-logout-before-close:done';
 let allowWindowCloseAfterUserLogout = false;
 let windowCloseLogoutInProgress = false;
 
-function forwardAuthCallbackUrl(url: string) {
+function forwardAppCallbackUrl(url: string) {
+  const topup = messagingTopupFromAppUrl(url, AUTH_PROTOCOL);
+  if (topup) {
+    pendingMessagingTopup = topup;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('messaging-topup-return');
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+    return;
+  }
   if (!url.startsWith(`${AUTH_PROTOCOL}://auth/callback`)) return;
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('auth-callback-url', url);
@@ -70,7 +83,7 @@ function forwardAuthCallbackUrl(url: string) {
 
 app.on('open-url', (event, url) => {
   event.preventDefault();
-  forwardAuthCallbackUrl(url);
+  forwardAppCallbackUrl(url);
 });
 
 function hasPersistedBrowserState(dirPath: string): boolean {
@@ -135,9 +148,11 @@ if (!singleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', (_event, argv) => {
-    const callbackUrl = argv.find(arg => arg.startsWith(`${AUTH_PROTOCOL}://auth/callback`));
-    if (callbackUrl) forwardAuthCallbackUrl(callbackUrl);
+    const callbackUrl = argv.find(arg => arg.startsWith(`${AUTH_PROTOCOL}://`));
+    if (callbackUrl) forwardAppCallbackUrl(callbackUrl);
   });
+  const initialCallback = process.argv.find(arg => arg.startsWith(`${AUTH_PROTOCOL}://messaging/`));
+  if (initialCallback) forwardAppCallbackUrl(initialCallback);
 }
 
 app.setAsDefaultProtocolClient(AUTH_PROTOCOL);
@@ -1549,6 +1564,14 @@ async function uploadSoftOpticBundle(payload: { apiBaseUrl: string; jobId: strin
 }
 
 function setupIpcHandlers() {
+  ipcMain.handle('messaging-topup-return:consume', event => {
+    if (!mainWindow || event.sender !== mainWindow.webContents ||
+        event.senderFrame !== mainWindow.webContents.mainFrame) return;
+    const topup = pendingMessagingTopup;
+    pendingMessagingTopup = undefined;
+    return topup;
+  });
+
   // Generic DB Handler for all database operations - DEPRECATED
   // This has been replaced with direct API calls using apiClient
   ipcMain.handle('db-operation', async (_, methodName: string, ...args: any[]) => {

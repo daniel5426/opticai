@@ -7,6 +7,7 @@ import {
   IconClock,
   IconPlayerPlay,
   IconPlayerStop,
+  IconLock,
   IconX,
 } from "@tabler/icons-react"
 import { useLocation } from "@tanstack/react-router"
@@ -23,7 +24,11 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuPortal,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -33,10 +38,15 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { Badge } from "@/components/ui/badge"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { User } from "@/lib/db/schema-interface"
 import { ROLE_LEVELS, getRoleBadgeVariant, isRoleAtLeast } from "@/lib/role-levels"
 import { useUser } from "@/contexts/UserContext"
+import { useNavigationGuard } from "@/contexts/NavigationGuardContext"
+import { authService, ClinicTrustRequiredError } from "@/lib/auth/AuthService"
 import { apiClient } from "@/lib/api-client"
 import { 
   createWorkShift, 
@@ -59,9 +69,30 @@ export function NavUser({
   const direction = getDirection(locale)
   const { isMobile } = useSidebar()
   const { currentClinic, logoutUser, logoutClinic } = useUser()
+  const { runGuard } = useNavigationGuard()
   const location = useLocation()
+  const [menuOpen, setMenuOpen] = React.useState(false)
+  const [switchMenuOpen, setSwitchMenuOpen] = React.useState(false)
+  const [switchTarget, setSwitchTarget] = React.useState<User | null>(null)
+  const [password, setPassword] = React.useState("")
+  const [clinicPin, setClinicPin] = React.useState("")
+  const [needsClinicPin, setNeedsClinicPin] = React.useState(false)
+  const [switchError, setSwitchError] = React.useState("")
+  const [switching, setSwitching] = React.useState(false)
   const profileTrigger = React.useRef<HTMLButtonElement>(null)
   const handingOff = React.useRef(false)
+  const clinicId = currentClinic?.id
+  const profiles = useQuery({
+    queryKey: ["clinic-login-profiles", currentClinic?.company_id, clinicId],
+    enabled: menuOpen && switchMenuOpen && !!clinicId,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => {
+      const response = await apiClient.getUsersByClinicPublic(clinicId!)
+      if (response.error) throw new Error(response.error)
+      return response.data ?? []
+    },
+  })
   const [showProfileModal, setShowProfileModal] = React.useState(false)
   const [currentTime, setCurrentTime] = React.useState(new Date())
   const queryClient = useQueryClient()
@@ -92,8 +123,55 @@ export function NavUser({
     return null
   }
 
-  const handleLogoutUser = () => {
-    logoutUser()
+  const closeSwitchDialog = () => {
+    setSwitchTarget(null)
+    setPassword("")
+    setClinicPin("")
+    setNeedsClinicPin(false)
+    setSwitchError("")
+  }
+
+  const switchProfile = async (user: User, secret?: string, pin?: string) => {
+    if (switching) return
+    setSwitching(true)
+    setSwitchError("")
+    try {
+      if (pin && currentClinic) {
+        const verified = await authService.createClinicTrustSession(currentClinic.unique_id, pin)
+        if (!verified) throw new ClinicTrustRequiredError()
+        setNeedsClinicPin(false)
+        setClinicPin("")
+      }
+      if (await authService.switchClinicUser(user, secret)) {
+        closeSwitchDialog()
+      } else {
+        setPassword("")
+        if (secret) setSwitchError("authLogin.invalidPassword")
+        else toast.error(t("authLogin.failed"))
+      }
+    } catch (error) {
+      if (error instanceof ClinicTrustRequiredError) {
+        setSwitchTarget(user)
+        setNeedsClinicPin(true)
+      } else if (pin && error instanceof Error && error.message === "Invalid clinic credentials") {
+        setSwitchError("authLogin.invalidClinicPin")
+      } else {
+        const key = needsClinicPin ? "authLogin.clinicVerificationFailed" : "authLogin.failed"
+        if (switchTarget || pin) setSwitchError(key)
+        else toast.error(t(key))
+      }
+    } finally {
+      setSwitching(false)
+    }
+  }
+
+  const selectProfile = (user: User) => {
+    const usesPassword = !!user.has_password
+    handingOff.current = !!usesPassword
+    runGuard(() => {
+      if (usesPassword) setSwitchTarget(user)
+      else void switchProfile(user)
+    })
   }
 
   const handleLogoutClinic = async () => {
@@ -213,12 +291,19 @@ export function NavUser({
   const showClinicLogoutOptions =
     !isRoleAtLeast(currentUser.role_level, ROLE_LEVELS.ceo) ||
     (!!currentClinic && !isControlCenterRoute)
+  const eligibleProfiles = (profiles.data ?? []).filter(user =>
+    user.id !== currentUser.id && user.is_active !== false &&
+    (user.has_password || user.auth_provider === "google" || !isRoleAtLeast(user.role_level, ROLE_LEVELS.ceo))
+  )
 
   return (
     <>
       <SidebarMenu dir={direction}>
         <SidebarMenuItem dir={direction}>
-          <DropdownMenu dir={direction}>
+          <DropdownMenu dir={direction} open={menuOpen} onOpenChange={open => {
+            setMenuOpen(open)
+            if (!open) setSwitchMenuOpen(false)
+          }}>
             <DropdownMenuTrigger asChild>
               <SidebarMenuButton
                 ref={profileTrigger}
@@ -357,20 +442,52 @@ export function NavUser({
               <DropdownMenuGroup>
                 {showClinicLogoutOptions ? (
                   <>
-                    <DropdownMenuItem
-                      className="flex justify-between items-center"
-                      onClick={handleLogoutUser}
-                      dir={direction}
-                    >
-                      <span>התנתקות משתמש</span>
-                      <IconLogout className="mr-2" />
-                    </DropdownMenuItem>
+                    {clinicId ? (
+                      <DropdownMenuSub open={switchMenuOpen} onOpenChange={setSwitchMenuOpen}>
+                        <DropdownMenuSubTrigger disabled={switching}>
+                          <span>{t("authLogin.switchUser")}</span>
+                        </DropdownMenuSubTrigger>
+                        <DropdownMenuPortal>
+                          <DropdownMenuSubContent dir={direction} className="w-56 max-w-[calc(100vw-1rem)]">
+                            <DropdownMenuGroup className="max-h-[min(18rem,50vh)] overflow-y-auto">
+                              {profiles.isLoading && <DropdownMenuItem disabled>{t("loading")}</DropdownMenuItem>}
+                              {profiles.isError && (
+                                <DropdownMenuItem onSelect={event => {
+                                  event.preventDefault()
+                                  void profiles.refetch()
+                                }}>{t("authLogin.retryProfiles")}</DropdownMenuItem>
+                              )}
+                              {profiles.isSuccess && eligibleProfiles.length === 0 && (
+                                <DropdownMenuItem disabled>{t("authLogin.noOtherProfiles")}</DropdownMenuItem>
+                              )}
+                              {eligibleProfiles.map(user => (
+                                <DropdownMenuItem key={user.id} onSelect={() => selectProfile(user)}>
+                                  <span className="min-w-0 flex-1 truncate">{user.full_name?.trim() || user.username}</span>
+                                  {user.has_password && <IconLock aria-hidden="true" />}
+                                </DropdownMenuItem>
+                              ))}
+                            </DropdownMenuGroup>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={() => runGuard(logoutUser)}>
+                              <span className="flex-1">{t("authLogin.logOutUser")}</span>
+                              <IconLogout aria-hidden="true" />
+                            </DropdownMenuItem>
+                          </DropdownMenuSubContent>
+                        </DropdownMenuPortal>
+                      </DropdownMenuSub>
+                    ) : (
+                      <DropdownMenuItem onSelect={() => runGuard(logoutUser)}>
+                        <span className="flex-1">{t("authLogin.logOutUser")}</span>
+                        <IconLogout aria-hidden="true" />
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem
                       className="flex justify-between items-center text-red-600 hover:text-red-700"
-                      onClick={handleLogoutClinic}
+                      disabled={switching}
+                      onSelect={() => runGuard(() => void handleLogoutClinic())}
                       dir={direction}
                     >
-                      <span>התנתקות מרפאה</span>
+                      <span>{t("authLogin.logOutClinic")}</span>
                       <IconLogout className="mr-2" />
                     </DropdownMenuItem>
                   </>
@@ -389,6 +506,43 @@ export function NavUser({
           </DropdownMenu>
         </SidebarMenuItem>
       </SidebarMenu>
+
+      <Dialog open={!!switchTarget} onOpenChange={open => {
+        if (!open && !switching) closeSwitchDialog()
+      }}>
+        <DialogContent dir={direction} className="sm:max-w-sm" onCloseAutoFocus={event => {
+          event.preventDefault()
+          profileTrigger.current?.focus()
+        }}>
+          {switchTarget && (
+            <form className="space-y-4" onSubmit={event => {
+              event.preventDefault()
+              void switchProfile(switchTarget, password || undefined, needsClinicPin ? clinicPin : undefined)
+            }}>
+              <DialogHeader>
+                <DialogTitle>{t(needsClinicPin ? "authLogin.clinicVerificationTitle" : "authLogin.switchUser")}</DialogTitle>
+                <DialogDescription>{needsClinicPin
+                  ? t("authLogin.clinicVerificationDescription")
+                  : t("authLogin.switchPasswordDescription", { name: switchTarget.full_name?.trim() || switchTarget.username })}</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-2">
+                <Label htmlFor="profile-switch-secret">{t(needsClinicPin ? "authLogin.clinicPin" : "authLogin.password")}</Label>
+                <Input key={String(needsClinicPin)} id="profile-switch-secret" type="password" dir="ltr"
+                  autoComplete={needsClinicPin ? "off" : "current-password"}
+                  value={needsClinicPin ? clinicPin : password} disabled={switching} required
+                  onChange={event => needsClinicPin ? setClinicPin(event.target.value) : setPassword(event.target.value)} />
+                {switchError && <p role="alert" className="text-sm text-destructive">{t(switchError)}</p>}
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={closeSwitchDialog} disabled={switching}>{t("authLogin.cancel")}</Button>
+                <Button type="submit" disabled={switching || !(needsClinicPin ? clinicPin : password)} aria-busy={switching}>
+                  {t(switching ? "loading" : "authLogin.continue")}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={showProfileModal} onOpenChange={setShowProfileModal}>
         <DialogContent dir={direction} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"

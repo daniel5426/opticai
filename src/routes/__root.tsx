@@ -2,7 +2,7 @@ import { ScannerProvider } from "@/components/scanner/ScannerProvider";
 import React from "react";
 import BaseLayout from "@/layouts/BaseLayout";
 import { Outlet, createRootRoute, useRouterState } from "@tanstack/react-router";
-import { UserProvider } from "@/contexts/UserContext";
+import { UserProvider, useUser } from "@/contexts/UserContext";
 import { ServerStatusProvider } from "@/contexts/ServerStatusContext";
 
 export const RootRoute = createRootRoute({
@@ -15,9 +15,7 @@ function Root() {
   });
   const content = (
     <UserProvider>
-      <ScannerProvider><BaseLayout>
-        <Outlet />
-      </BaseLayout></ScannerProvider>
+      <StaffWorkspace />
     </UserProvider>
   );
   // The synthetic gallery must remain inspectable when the clinic API is offline.
@@ -26,5 +24,16 @@ function Root() {
     <ServerStatusProvider>
       {content}
     </ServerStatusProvider>
+  );
+}
+
+function StaffWorkspace() {
+  const { currentClinic, currentUser } = useUser();
+  // Reset page drafts and scanner bindings when the staff or clinic changes.
+  const scope = JSON.stringify([currentUser?.company_id, currentClinic?.id, currentUser?.id]);
+  return (
+    <ScannerProvider key={scope}>
+      <BaseLayout><Outlet /></BaseLayout>
+    </ScannerProvider>
   );
 }

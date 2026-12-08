@@ -1,3 +1,5 @@
+import { useSearch } from "@tanstack/react-router";
+import { messagingTopupIdFromSearch } from "@/lib/messaging-topup-return";
 import { GoogleCalendarIntegration } from "@/components/settings/GoogleCalendarIntegration";
 import { campaignsEnabled } from "@/lib/feature-flags";
 import { MessagingTab } from "@/components/settings/MessagingTab";
@@ -35,6 +37,12 @@ import { useTranslation } from "react-i18next"
 import { useAppLocale } from "@/localization/use-app-locale"
 
 export default function ControlCenterSettingsPage() {
+  const { messaging_topup } = useSearch({ from: "/control-center/settings" });
+  const returnedTopupId = messagingTopupIdFromSearch(messaging_topup);
+  const [section, setSection] = useState(campaignsEnabled && returnedTopupId ? "messaging" : "company-profile");
+  useEffect(() => {
+    if (campaignsEnabled && returnedTopupId) setSection("messaging");
+  }, [returnedTopupId]);
   const { t } = useTranslation()
   const { direction } = useAppLocale()
   const { currentUser, setCurrentUser } = useUser()
@@ -381,7 +389,7 @@ export default function ControlCenterSettingsPage() {
 
         <div className="flex-1 overflow-hidden">
           <div className="max-w-[950px] mx-auto h-full">
-            <Tabs defaultValue="company-profile" className="h-full flex" orientation="vertical">
+            <Tabs value={section} onValueChange={setSection} className="h-full flex" orientation="vertical">
               <div className="flex h-full gap-6 p-6">
                 <div className="flex-1 overflow-y-auto pr-2 pb-8" style={{scrollbarWidth: 'none'}}>
                   
@@ -870,7 +878,7 @@ export default function ControlCenterSettingsPage() {
                     <AboutTab />
                   </TabsContent>
 
-                  {campaignsEnabled && <TabsContent value="messaging" className="space-y-6 mt-0"><MessagingTab company /></TabsContent>}
+                  {campaignsEnabled && <TabsContent value="messaging" className="space-y-6 mt-0"><MessagingTab company returnedTopupId={returnedTopupId} /></TabsContent>}
                   <TabsContent value="subscription" className="space-y-6 mt-0">
                     <SubscriptionTab />
                   </TabsContent>

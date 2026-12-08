@@ -1,3 +1,4 @@
+import { ClinicFilterDefault } from "@/components/column-filter"
 import React, { useState, useEffect } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { SiteHeader } from "@/components/site-header"
@@ -33,6 +34,7 @@ export default function AllUsersPage() {
   const { startSearchRequest, updateLatestSearch } = useLatestTableSearchRequest(searchInput)
   const activeSort = React.useMemo(() => parseSortSearch(search.sort, { key: "id", direction: "desc" }), [search.sort])
   const columnFilters = React.useMemo(() => parseColumnFilters(search.filters), [search.filters])
+  const defaultClinicId = search.clinicScope === "current" ? currentClinic?.id : undefined
 
   useEffect(() => {
     updateLatestSearch(search.q)
@@ -97,7 +99,7 @@ export default function AllUsersPage() {
         order: sortToOrder(activeSort, "id_desc"),
         q: search.q || undefined,
         roleLevel: search.role !== ALL_FILTER_VALUE ? Number(search.role) : undefined,
-        clinic_id: search.clinicScope === "current" && currentClinic?.id ? currentClinic.id : undefined,
+        clinic_id: columnFilters.clinic === undefined ? defaultClinicId : undefined,
         columnFilters: search.filters || undefined,
         includeTotal: false
       }
@@ -198,6 +200,7 @@ export default function AllUsersPage() {
           <div className="flex flex-col gap-2 md:gap-0">
             <ListPageHeader title="כל המשתמשים" description="משתמשים, תפקידים והרשאות במרפאה" />
 
+            <ClinicFilterDefault clinicId={defaultClinicId}>
             <UsersTable
               data={users}
               onUserDeleted={handleUserDeleted}
@@ -217,13 +220,6 @@ export default function AllUsersPage() {
                   search: buildSearchState({ role: value, page: 1 })
                 })
               }
-              clinicScopeFilter={search.clinicScope}
-              onClinicScopeFilterChange={(value) =>
-                navigate({
-                  to: "/users",
-                  search: buildSearchState({ clinicScope: value, page: 1 })
-                })
-              }
               columnFilters={columnFilters}
               onColumnFiltersChange={(filters) =>
                 navigate({
@@ -241,8 +237,6 @@ export default function AllUsersPage() {
                   })
                 })
               }
-              companyId={currentUser?.company_id}
-              currentClinicId={currentClinic?.id}
               hideNewButton={false}
               pagination={{
                 page: search.page,
@@ -256,6 +250,7 @@ export default function AllUsersPage() {
                   })
               }}
             />
+            </ClinicFilterDefault>
 
             <div className="h-12"></div>
           </div>

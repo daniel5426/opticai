@@ -1,4 +1,5 @@
 import React from "react"
+import type { ColumnFilters } from "@/lib/column-filters"
 import { useParams } from "@tanstack/react-router"
 import { AppointmentsTable } from "@/components/appointments-table"
 import { useQueryClient } from "@tanstack/react-query"
@@ -18,6 +19,7 @@ export function ClientAppointmentsTab({ enabled = true }: ClientAppointmentsTabP
   const { clientId } = useParams({ from: "/clients/$clientId" })
   const clientIdNum = Number(clientId)
   const queryClient = useQueryClient()
+  const [columnFilters, setColumnFilters] = React.useState<ColumnFilters>({})
   const appointmentsQuery = useClientAppointmentsQuery(clientIdNum, enabled)
   const queryKey = clientQueryKeys.appointments(clientIdNum)
 
@@ -43,7 +45,9 @@ export function ClientAppointmentsTab({ enabled = true }: ClientAppointmentsTabP
     <div className="flex min-h-0 flex-1 flex-col" style={{scrollbarWidth: 'none'}}>
       <AppointmentsTable 
         data={appointmentsQuery.data || []} 
-        clientId={clientIdNum} 
+        clientId={clientIdNum}
+        columnFilters={columnFilters}
+        onColumnFiltersChange={setColumnFilters}
         onAppointmentChange={handleAppointmentChange} 
         onAppointmentDeleted={handleAppointmentDeleted}
         onAppointmentDeleteFailed={handleAppointmentDeleteFailed}

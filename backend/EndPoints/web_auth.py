@@ -24,7 +24,7 @@ from models import AuthActionToken, Clinic, Company, PendingCompanySetup, Subscr
 from services.default_exam_layouts import ensure_default_exam_layouts_for_clinic
 from services.lookup_defaults import seed_default_lookup_values_for_clinic
 from services.plan_catalog import require_plan
-from services.subscription_service import create_pending_subscription, ensure_legacy_subscription
+from services.subscription_service import access_mode, create_pending_subscription, ensure_legacy_subscription
 from services.transactional_email import send_email
 
 
@@ -485,7 +485,7 @@ def google_identity(payload: WebGoogleRequest, request: Request, db: Session = D
             "status": "authenticated",
             "account_state": (
                 "pending_checkout"
-                if subscription.status == "pending_checkout"
+                if (user.role_level or 1) >= CEO_LEVEL and access_mode(subscription) == "billing_only"
                 else "account"
             ),
         }

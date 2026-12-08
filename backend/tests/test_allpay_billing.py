@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from jose import jwt
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -105,6 +106,25 @@ def test_missing_subscription_never_grants_legacy(state):
         ensure_legacy_subscription(state.db, state.second.company_id)
     assert error.value.status_code == 402
     assert state.db.query(Subscription).count() == 1
+
+
+def test_pending_workspace_returns_browser_readable_payment_required(state, monkeypatch):
+    import database
+    from main import app
+
+    state.sub.status = "pending_checkout"
+    state.db.commit()
+    monkeypatch.setattr(database, "SessionLocal", sessionmaker(bind=state.db.get_bind()))
+    monkeypatch.setattr(settings, "SUBSCRIPTION_ENFORCEMENT_MODE", "off")
+    origin = next(origin for origin in settings.BACKEND_CORS_ORIGINS if origin != "*")
+    token = jwt.encode({"company_id": state.sub.company_id}, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    response = TestClient(app).get(f"{settings.API_V1_STR}/clients/", headers={
+        "Authorization": f"Bearer {token}", "Origin": origin,
+    })
+    assert response.status_code == 402
+    assert response.json()["detail"]["code"] == "subscription_required"
+    assert response.headers["access-control-allow-origin"] == origin
+    assert state.client.get("/subscriptions/me").json()["workspace_access_mode"] == "billing_only"
 
 
 def test_owner_permissions_do_not_follow_email_or_role(state):

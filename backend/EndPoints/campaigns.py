@@ -134,21 +134,21 @@ def deliveries(campaign_id: int, run_id: str, offset: int = Query(0, ge=0), user
         for d in query.order_by(CampaignDelivery.id).offset(offset).limit(50)]}
 
 
-def cancel_pending(db, campaign_id, run_id=None):
+def cancel_pending(db, acct, campaign_id, run_id=None):
     query = db.query(CampaignDelivery).filter_by(campaign_id=campaign_id, status='queued')
     if run_id: query = query.filter_by(run_id=run_id)
-    for delivery in query.with_for_update().all():
-        delivery.status = 'cancelled'
-        money.settle_delivery(db, delivery, False)
-        engine.finish_run(db, delivery.run_id)
+    deliveries = query.with_for_update().populate_existing().all()
+    money.cancel_queued_deliveries(db, acct, deliveries)
+    for ended_run_id in {delivery.run_id for delivery in deliveries}:
+        engine.finish_run(db, ended_run_id)
 
 
 @router.post('/{campaign_id}/runs/{run_id}/cancel')
 def cancel(campaign_id: int, run_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     engine.manager(user)
     get_scoped_campaign(db, user, campaign_id)
-    money.account(db, user.company_id)
-    cancel_pending(db, campaign_id, run_id)
+    acct = money.account(db, user.company_id)
+    cancel_pending(db, acct, campaign_id, run_id)
     db.commit()
     return {'cancelled': True}
 
@@ -157,11 +157,11 @@ def cancel(campaign_id: int, run_id: str, user: User = Depends(get_current_user)
 def pause(campaign_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     engine.manager(user)
     c = get_scoped_campaign(db, user, campaign_id)
-    money.account(db, user.company_id)
+    acct = money.account(db, user.company_id)
     d = engine.details(db, c)
     d.status, d.next_run, c.active = 'paused', None, False
     d.revision += 1
-    cancel_pending(db, campaign_id)
+    cancel_pending(db, acct, campaign_id)
     db.commit()
     return engine.serialize(db, c)
 
@@ -199,11 +199,11 @@ def schedule(campaign_id: int, payload: ScheduleRequest, user: User = Depends(ge
 def archive(campaign_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     engine.manager(user)
     c = get_scoped_campaign(db, user, campaign_id)
-    money.account(db, user.company_id)
+    acct = money.account(db, user.company_id)
     d = engine.details(db, c)
     d.status, d.next_run, c.active = 'archived', None, False
     d.revision += 1
-    cancel_pending(db, campaign_id)
+    cancel_pending(db, acct, campaign_id)
     db.commit()
     return {'archived': True}
 

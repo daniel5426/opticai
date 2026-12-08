@@ -2,6 +2,7 @@ import os
 import sys
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
+from time import time
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -11,7 +12,7 @@ os.environ.setdefault('PRYSM_AGENT_SERVICES_MANAGED','1')
 from test_inventory_v1 import _session_factory, _seed
 from database import get_db
 from auth import get_current_user, get_current_auth_session
-from models import User, AuthSession, CatalogProduct, CatalogVariant
+from models import Clinic, User, AuthSession, CatalogProduct, CatalogVariant
 from scanner_models import ScannerScan, ScannerPairing, ScannerDevice, ScannerEvent
 from EndPoints.scanner import router
 from config import settings
@@ -60,6 +61,32 @@ def test_pair_delivery_history_and_duplicate(scanner):
     history=c.get('/scanner/history',params={'clinic_id':ids['clinic']}).json();assert len(history['items'])==1
     r=c.get(f"/scanner/variants/{ids['variant']}?clinic_id={ids['clinic']}");assert r.status_code==200,r.text
     assert len(r.json()['items'])==1
+
+
+def test_recent_scans_are_separate_for_clinics_in_the_same_company(scanner):
+    client, factory, ids = scanner
+    now = time()
+    with factory() as db:
+        db.get(User, ids['worker']).role_level = 4
+        other = Clinic(company_id=ids['company'], name='Other', unique_id='history-other')
+        db.add(other)
+        db.flush()
+        other_id = other.id
+        for clinic_id, scan_id in ((ids['clinic'], 'first'), (other_id, 'second')):
+            device = ScannerDevice(id=scan_id, company_id=ids['company'], clinic_id=clinic_id,
+                                   name=scan_id, secret_hash=scan_id)
+            db.add(device)
+            db.flush()
+            db.add(ScannerScan(id=scan_id, device_id=device.id, request_id=scan_id,
+                               company_id=ids['company'], clinic_id=clinic_id, user_id=ids['worker'],
+                               lease='lease', context='context', barcode='0012345678905',
+                               variant_id=ids['variant'], source='reader', created_at=now))
+        db.commit()
+
+    for clinic_id, expected_id in ((ids['clinic'], 'first'), (other_id, 'second')):
+        result = client.get('/scanner/history', params={'clinic_id': clinic_id})
+        assert result.status_code == 200
+        assert [item['id'] for item in result.json()['items']] == [expected_id]
 
 def test_desktop_scan_includes_fresh_details_without_sharing_them_in_phone_events(scanner):
     c,f,ids=scanner;d,b,h,_=setup(c,ids)
