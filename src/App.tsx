@@ -80,7 +80,7 @@ export default function App() {
 
   useEffect(() => {
     if (!window.electronAPI) return;
-    return keepModifiedLinkClicksInApp((href) => router.history.push(href));
+    return keepModifiedLinkClicksInApp();
   }, []);
 
   useEffect(() => {
