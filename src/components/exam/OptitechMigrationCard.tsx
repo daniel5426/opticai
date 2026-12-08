@@ -19,13 +19,13 @@ export function OptitechMigrationCard({ type, data, onChange, isEditing, readBin
   const glassesTest = data.source_section === OPTITECH_GLASSES_TEST_SECTION;
   const fields = optitechFieldNames(data).filter(field => !glassesTest || !OPTITECH_GLASSES_TEST_FIELDS.has(field));
   return (
-    <Card className="examcard w-full py-3" dir={i18n.dir()}>
+    <Card className="examcard w-fit min-w-72 max-w-full py-3" dir={i18n.dir()}>
       <CardContent className="px-4">
         <h3 className="mb-1 text-center font-medium text-muted-foreground">{t(glassesTest ? "optitech.glassesTest.title" : `optitech.cards.${type}`)}</h3>
         {glassesTest
           ? <div className={fields.length ? "mb-3" : ""}><OptitechGlassesTestBox data={data} onChange={onChange} isEditing={isEditing} /></div>
           : typeof data.source_section === 'string' && <p className="mb-3 text-center text-xs text-muted-foreground">{t(`optitech.sections.${data.source_section}`)}</p>}
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(6rem,1fr)] items-center gap-x-3 gap-y-2">
+        <div className="grid grid-cols-[auto_minmax(0,14rem)] items-center gap-x-4 gap-y-2">
           {fields.map(field => {
             const binding = data.bindings?.[field];
             const value = binding
