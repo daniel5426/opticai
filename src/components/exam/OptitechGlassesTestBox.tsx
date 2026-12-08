@@ -151,7 +151,7 @@ export function OptitechGlassesTestBox({ data, onChange, isEditing }: Props) {
 
   return (
     <div className="mx-auto w-fit max-w-full space-y-2 overflow-x-auto">
-      {table(RX_COLUMNS, "w-[33rem]")}
+      {table(RX_COLUMNS, "w-[38rem]")}
       {table(NEAR_COLUMNS, "w-[38rem]")}
     </div>
   );
