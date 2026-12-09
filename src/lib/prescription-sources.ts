@@ -1,10 +1,8 @@
 import { getExamPageData, getExamsByClientId } from "@/lib/db/exams-db";
-import { getContactLensOrderById, getOrderById, getOrdersByClientId } from "@/lib/db/orders-db";
-import type { ClientOrdersContext, OpticalExam, Order } from "@/lib/db/schema-interface";
-import { findExamComponentData } from "@/lib/exam-component-data";
+import { getOrdersByClientId } from "@/lib/db/orders-db";
+import type { OpticalExam, Order } from "@/lib/db/schema-interface";
 import {
   extractAdditionAddSourcesFromExamPageData,
-  getAdditionAddTypeOptions,
   isSphAddType,
   sphWithAddition,
   type AdditionAddSourceMap,
@@ -195,30 +193,4 @@ export function orderCardFill(source: Order, kind: PrescriptionKind): Record<str
     Object.assign(values, sphWithAddition(values, block.add_type, { r_ad: add("r"), l_ad: add("l") }, true) || {});
   }
   return values;
-}
-
-export type LatestSource = "order" | "exam";
-
-/**
- * Which of a client's latest order and latest exam, per kind of order, has no prescription to start a new order from.
- * A source the client does not have is left out: the menu already offers it disabled.
- */
-export async function latestSourcesWithoutPrescription(
-  context: ClientOrdersContext,
-): Promise<Record<PrescriptionKind, Partial<Record<LatestSource, boolean>>>> {
-  const [regularOrder, contactOrder, examPage] = await Promise.all([
-    context.latest_regular_order_id ? getOrderById(context.latest_regular_order_id) : null,
-    context.latest_contact_order_id ? getContactLensOrderById(context.latest_contact_order_id) : null,
-    context.latest_exam_id ? getExamPageData(context.latest_exam_id) : null,
-  ]);
-  const examAddition = getAdditionAddTypeOptions((context.latest_exam_add_sources || {}) as AdditionAddSourceMap).length > 0;
-  const examCard = (kind: PrescriptionKind) => (examPage ? findExamComponentData(examPage, EXAM_CARD[kind]) : undefined);
-  const result: Record<PrescriptionKind, Partial<Record<LatestSource, boolean>>> = { glasses: {}, contact: {} };
-  if (regularOrder) result.glasses.order = isEmptyPrescription(orderPrescription(regularOrder, "glasses"), "glasses");
-  if (contactOrder) result.contact.order = isEmptyPrescription(orderPrescription(contactOrder as unknown as Order, "contact"), "contact");
-  if (examPage) {
-    result.glasses.exam = isEmptyPrescription(examCard("glasses"), "glasses") && !examAddition;
-    result.contact.exam = isEmptyPrescription(examCard("contact"), "contact");
-  }
-  return result;
 }

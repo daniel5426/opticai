@@ -257,8 +257,7 @@ export function LegacyOrderDetailPage({
     examIdFromSearch: string | null = null,
     importSourceId: string | null = null,
     importSourceType: string | null = null,
-    addTypeFromSearch: string | null = null,
-    pullOlderFromSearch = false;
+    addTypeFromSearch: string | null = null;
   try {
     const search = useSearch({ from: "/clients/$clientId/orders/$orderId" });
     searchTypeParam = search?.type as string | undefined;
@@ -266,7 +265,6 @@ export function LegacyOrderDetailPage({
     importSourceId = (search?.importSourceId as string | undefined) ?? null;
     importSourceType = (search?.importSourceType as string | undefined) ?? null;
     addTypeFromSearch = (search?.addType as string | undefined) ?? null;
-    pullOlderFromSearch = Boolean(search?.pullOlder);
   } catch {
     try {
       const search = useSearch({ from: "/clients/$clientId/orders/new" });
@@ -276,7 +274,6 @@ export function LegacyOrderDetailPage({
       importSourceType =
         (search?.importSourceType as string | undefined) ?? null;
       addTypeFromSearch = (search?.addType as string | undefined) ?? null;
-      pullOlderFromSearch = Boolean(search?.pullOlder);
     } catch {
       searchTypeParam = undefined;
       examIdFromSearch = null;
@@ -286,7 +283,6 @@ export function LegacyOrderDetailPage({
     }
   }
   if (workspace && workspace.key !== "initial") {
-    pullOlderFromSearch = false;
     importSourceId = null;
     importSourceType = null;
     examIdFromSearch = null;
@@ -2284,14 +2280,6 @@ export function LegacyOrderDetailPage({
   useEffect(() => {
     if (workspace && !loading) workspace.onChange(workspace.key, getSerializedState());
   }, [workspace?.key, workspace?.onChange, loading, getSerializedState]);
-
-  // A new order opened to take its prescription from an earlier order or exam starts on that list.
-  const openedOlderSource = useRef(false);
-  useEffect(() => {
-    if (!isNewMode || loading || !pullOlderFromSearch || openedOlderSource.current) return;
-    openedOlderSource.current = true;
-    setIsOlderSourceOpen(true);
-  }, [isNewMode, loading, pullOlderFromSearch]);
 
   const olderSourceModal = isOlderSourceOpen && clientId ? (
     <OrderPrescriptionSourceModal
