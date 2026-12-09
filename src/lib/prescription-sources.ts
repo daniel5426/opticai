@@ -35,6 +35,8 @@ const parse = (value: unknown): Record<string, any> => {
   }
 };
 
+const eyes = (fields: string[]) => fields.flatMap((field) => [`r_${field}`, `l_${field}`]);
+
 const hasPowers = (block: Record<string, any>) => ["r_sph", "l_sph", "r_cyl", "l_cyl", "r_bc", "l_bc"].some((field) => filled(block[field]));
 
 export const isContactOrder = (order: Order) => Boolean((order as any).__contact);
@@ -104,23 +106,41 @@ function withExamGlassesType(prescription: Record<string, any>, roles: string[])
   return types.size === 1 && type && !filled(prescription.add_type) ? { ...prescription, add_type: type } : prescription;
 }
 
-/** The client's recent exams that filled the prescription card of a kind, newest first. */
-export async function loadExamPrescriptions(clientId: number, kind: PrescriptionKind): Promise<ExamPrescription[]> {
+// The fields that make a prescription: without any of them on either eye, it is empty.
+const PRESCRIPTION_FIELDS: Record<PrescriptionKind, string[]> = {
+  glasses: eyes(["sph", "cyl", "ax", "ad", "pris"]),
+  contact: eyes(["bc", "diam", "sph", "cyl", "ax", "read_ad"]),
+};
+
+/** Whether a prescription card has none of its powers (Sph, Cyl, Ax, ADD, Prism…) on either eye. */
+export const isEmptyPrescription = (block: Record<string, any> | null | undefined, kind: PrescriptionKind) =>
+  !PRESCRIPTION_FIELDS[kind].some((field) => filled(block?.[field]));
+
+// An exam's prescription card when it has one but left it empty.
+const emptyExamPrescription = (examData: Record<string, any>, kind: PrescriptionKind): Record<string, any> | null => {
+  const key = Object.keys(examData || {}).find((name) => name.startsWith(EXAM_CARD[kind]) && examData[name] && typeof examData[name] === "object");
+  return key ? examData[key] : null;
+};
+
+/**
+ * The client's recent exams that filled the prescription card of a kind, newest first.
+ * With `includeEmpty`, exams whose card was left empty are listed too, with that empty card.
+ */
+export async function loadExamPrescriptions(clientId: number, kind: PrescriptionKind, { includeEmpty = false } = {}): Promise<ExamPrescription[]> {
   const exams = (await getExamsByClientId(clientId)).filter((exam) => exam.id).slice(0, EXAMS_TO_READ);
   const pages = await Promise.all(exams.map((exam) => getExamPageData(exam.id!)));
   return exams.flatMap((exam, index) => {
-    for (const row of pages[index]?.instances || []) {
-      const prescription = examPrescription(row?.exam_data || {}, kind);
-      if (!prescription) continue;
-      const roles: string[] = kind === "glasses" ? (pages[index]?.instances || []).flatMap((entry: any) => optitechExamGlassesRoles(entry?.exam_data)) : [];
-      return [{
-        exam,
-        prescription: withExamGlassesType(prescription, roles),
-        additions: extractAdditionAddSourcesFromExamPageData(pages[index]),
-        typeName: glassesTypeName([...new Set(roles)]),
-      }];
-    }
-    return [];
+    const instances: any[] = pages[index]?.instances || [];
+    const card = (read: typeof examPrescription) => instances.map((row) => read(row?.exam_data || {}, kind)).find(Boolean);
+    const prescription = card(examPrescription) || (includeEmpty ? card(emptyExamPrescription) : null);
+    if (!prescription) return [];
+    const roles: string[] = kind === "glasses" ? instances.flatMap((entry: any) => optitechExamGlassesRoles(entry?.exam_data)) : [];
+    return [{
+      exam,
+      prescription: withExamGlassesType(prescription, roles),
+      additions: extractAdditionAddSourcesFromExamPageData(pages[index]),
+      typeName: glassesTypeName([...new Set(roles)]),
+    }];
   });
 }
 
@@ -148,7 +168,6 @@ export function withAddition(source: Order, type: AdditionAddType, additions: Ad
   } as unknown as Order;
 }
 
-const eyes = (fields: string[]) => fields.flatMap((field) => [`r_${field}`, `l_${field}`]);
 // The fields an order's prescription card holds, so a fill replaces the whole card.
 const ORDER_CARD_FIELDS: Record<PrescriptionKind, string[]> = {
   glasses: [...eyes(["sph", "cyl", "ax", "pris", "base", "ad", "pd_far", "pd_close", "high"]), "comb_pd_far", "comb_pd_close", "comb_high"],

@@ -11,6 +11,7 @@ import { formatIsoDate } from "@/lib/iso-date";
 import { contactOrderLenses } from "@/lib/old-contact-lenses-source";
 import { importedExamName, importedOrderName } from "@/lib/opticplus-cards";
 import {
+  isEmptyPrescription,
   loadExamPrescriptions,
   loadOrders,
   orderGlassesTypeName,
@@ -56,7 +57,13 @@ interface Row {
   additions?: AdditionAddSourceMap;
   /** The addition chosen until the user picks one: the one for the glasses type the exam prescribed. */
   defaultAddition?: AdditionAddType;
+  /** It has no prescription to fill the card with. */
+  empty: boolean;
 }
+
+/** Whether a row offers no prescription: none in its card, and no exam addition to take one from. */
+export const rowHasNoPrescription = (kind: PrescriptionKind, source: Order, additions?: AdditionAddSourceMap) =>
+  isEmptyPrescription(orderPrescription(source, kind), kind) && !(additions && getAdditionAddTypeOptions(additions).length);
 
 const formatPower = (value: unknown) => {
   const number = Number(value);
@@ -144,7 +151,7 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
   useEffect(() => {
     if (!isOpen || !clientId || source !== "exams" || exams) return;
     let cancelled = false;
-    void loadExamPrescriptions(clientId, kind).then((rows) => !cancelled && setExams(rows)).catch(() => !cancelled && setExams([]));
+    void loadExamPrescriptions(clientId, kind, { includeEmpty: true }).then((rows) => !cancelled && setExams(rows)).catch(() => !cancelled && setExams([]));
     return () => {
       cancelled = true;
     };
@@ -160,6 +167,7 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
         title: withTypeName(importedOrderName(t, order.type) || t("prescriptionSourceOrder"), kind === "glasses" ? orderGlassesTypeName(order) : ""),
         summary: prescriptionSummary(orderPrescription(order, kind)),
         source: order,
+        empty: rowHasNoPrescription(kind, order),
       })) ?? null;
     }
     return exams?.map(({ exam, prescription, additions, typeName }) => ({
@@ -170,6 +178,7 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
       source: prescriptionAsOrder(prescription, kind),
       additions: kind === "glasses" ? additions : undefined,
       defaultAddition: kind === "glasses" ? defaultAdditionFor(prescription, additions) : undefined,
+      empty: rowHasNoPrescription(kind, prescriptionAsOrder(prescription, kind), kind === "glasses" ? additions : undefined),
     })) ?? null;
   }, [source, orders, exams, kind, t, examTabLabel]);
   // The row asking which ADD to take before it fills the card.
@@ -252,7 +261,14 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
                 className="focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-start focus-visible:ring-2 focus-visible:outline-none"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">{row.title}</div>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-sm font-medium">{row.title}</span>
+                    {row.empty && (
+                      <span className="bg-muted text-muted-foreground shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium">
+                        {t(source === "orders" ? "prescriptionSourceOrderEmpty" : "prescriptionSourceExamEmpty")}
+                      </span>
+                    )}
+                  </div>
                   {row.summary && (
                     <div className="text-muted-foreground truncate text-xs tabular-nums" dir="ltr" style={{ textAlign: direction === "rtl" ? "right" : "left" }}>
                       {row.summary}
