@@ -78,6 +78,7 @@ import { StatisticsSidebar } from "./HomePage/StatisticsSidebar";
 import { MonthView } from "./HomePage/MonthView";
 import { WeekDayView } from "./HomePage/WeekDayView";
 import { AppointmentModal } from "./HomePage/AppointmentModal";
+import { durationAfterLayoutChange, findAppointmentConflict } from "@/lib/appointment-duration";
 import { EventModal } from "./HomePage/EventModal";
 import { useAppointmentBlocks } from "./HomePage/useAppointmentBlocks";
 import { useDragAndResize } from "./HomePage/useDragAndResize";
@@ -954,6 +955,15 @@ export default function HomePage() {
     }
   }, [t]);
 
+  const formConflict = useMemo(
+    () => findAppointmentConflict(formData, appointments, editingAppointment?.id, APPOINTMENT_DURATION),
+    [formData, appointments, editingAppointment?.id, APPOINTMENT_DURATION],
+  );
+  const newClientConflict = useMemo(
+    () => findAppointmentConflict(newClientFormData, appointments, undefined, APPOINTMENT_DURATION),
+    [newClientFormData, appointments, APPOINTMENT_DURATION],
+  );
+
   const handleExamLayoutChange = useCallback(
     (layoutId: number | null) => {
       const layout = activeExamLayouts.find((item) => item.id === layoutId);
@@ -961,7 +971,13 @@ export default function HomePage() {
         ...prev,
         exam_layout_id: layout?.id || null,
         exam_name: layout?.name || prev.exam_name || "",
-        duration: layout?.appointment_duration || APPOINTMENT_DURATION,
+        duration: durationAfterLayoutChange(
+          prev.duration,
+          prev.exam_layout_id,
+          layout?.id,
+          activeExamLayouts,
+          APPOINTMENT_DURATION,
+        ),
       }));
     },
     [activeExamLayouts, APPOINTMENT_DURATION],
@@ -974,7 +990,13 @@ export default function HomePage() {
         ...prev,
         exam_layout_id: layout?.id || null,
         exam_name: layout?.name || prev.exam_name,
-        duration: layout?.appointment_duration || APPOINTMENT_DURATION,
+        duration: durationAfterLayoutChange(
+          prev.duration,
+          prev.exam_layout_id,
+          layout?.id,
+          activeExamLayouts,
+          APPOINTMENT_DURATION,
+        ),
       }));
     },
     [activeExamLayouts, APPOINTMENT_DURATION],
@@ -1355,6 +1377,7 @@ export default function HomePage() {
           editingAppointment={editingAppointment}
           selectedClient={selectedClient}
           formData={formData}
+          conflict={isCreateModalOpen ? formConflict : null}
           users={users}
           examLayouts={activeExamLayouts}
           saving={saving}
@@ -1478,6 +1501,7 @@ export default function HomePage() {
           isOpen={isNewClientAppointmentOpen}
           onClose={closeAllDialogs}
           formData={newClientFormData}
+          conflict={isNewClientAppointmentOpen ? newClientConflict : null}
           users={users}
           examLayouts={activeExamLayouts}
           saving={isSavingNewClientAppointment}

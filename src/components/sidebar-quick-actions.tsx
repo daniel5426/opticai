@@ -16,6 +16,8 @@ import { useTranslation } from "react-i18next";
 import { AppointmentFormFields } from "@/components/appointments/appointment-form-fields";
 import { flattenActiveExamLayouts } from "@/components/appointments/exam-layouts";
 import { NewClientAppointmentModal } from "@/components/appointments/new-client-appointment-modal";
+import { durationAfterLayoutChange } from "@/lib/appointment-duration";
+import { useAppointmentConflict } from "@/hooks/useAppointmentConflict";
 import { ClientSelectModal } from "@/components/ClientSelectModal";
 import { ClientWarningModal } from "@/components/ClientWarningModal";
 import { Button } from "@/components/ui/button";
@@ -213,6 +215,19 @@ export function SidebarQuickActions({
       createNewClientAppointmentDraft(currentUser?.id, appointmentDuration),
     );
   }, [appointmentDuration, currentUser?.id]);
+
+  const existingConflict = useAppointmentConflict(
+    isExistingAppointmentOpen ? appointmentDraft : null,
+    currentClinic?.id,
+    undefined,
+    appointmentDuration,
+  );
+  const newClientConflict = useAppointmentConflict(
+    isNewClientAppointmentOpen ? newClientAppointmentDraft : null,
+    currentClinic?.id,
+    undefined,
+    appointmentDuration,
+  );
 
   React.useEffect(() => {
     if (!isExistingAppointmentOpen && !isNewClientAppointmentOpen) return;
@@ -829,7 +844,13 @@ export function SidebarQuickActions({
                   ...current,
                   exam_layout_id: layout?.id || null,
                   exam_name: layout?.name || current.exam_name || "",
-                  duration: layout?.appointment_duration || appointmentDuration,
+                  duration: durationAfterLayoutChange(
+                    current.duration,
+                    current.exam_layout_id,
+                    layout?.id,
+                    examLayouts,
+                    appointmentDuration,
+                  ),
                 }));
                 return;
               }
@@ -840,6 +861,7 @@ export function SidebarQuickActions({
             }}
             autoDefaultToCurrentUser
             idPrefix="sidebar-existing-appointment"
+            conflict={existingConflict}
           />
         </div>
         <div className="mt-4 flex justify-start gap-2" dir={direction}>
@@ -884,7 +906,13 @@ export function SidebarQuickActions({
               ...current,
               exam_layout_id: layout?.id || null,
               exam_name: layout?.name || current.exam_name || "",
-              duration: layout?.appointment_duration || appointmentDuration,
+              duration: durationAfterLayoutChange(
+                current.duration,
+                current.exam_layout_id,
+                layout?.id,
+                examLayouts,
+                appointmentDuration,
+              ),
             }));
             return;
           }
@@ -895,6 +923,7 @@ export function SidebarQuickActions({
         }}
         onSave={() => void saveNewClientAppointment()}
         idPrefix="sidebar-new-client-appointment"
+        conflict={newClientConflict}
       />
 
       <ClientWarningModal

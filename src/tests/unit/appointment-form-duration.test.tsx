@@ -1,0 +1,56 @@
+import React from "react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import i18n from "@/localization/i18n";
+import {
+  AppointmentFormFields,
+  AppointmentFormValues,
+} from "@/components/appointments/appointment-form-fields";
+
+vi.mock("@/contexts/UserContext", () => ({
+  useUser: () => ({ currentUser: { id: 5 }, currentClinic: { id: 1 } }),
+}));
+vi.mock("@/lib/db/users-db", () => ({ getAllUsers: async () => [], getUsersByClinic: async () => [] }));
+
+afterEach(() => {
+  cleanup();
+});
+
+const users = [{ id: 5, username: "dana", full_name: "Dana Levi", role_level: 1 }] as never[];
+const formData: AppointmentFormValues = {
+  date: "2026-12-10",
+  time: "09:30",
+  duration: 45,
+  user_id: 5,
+  exam_layout_id: null,
+  exam_name: "",
+  note: "",
+};
+
+describe.each(["he", "en", "fr"])("appointment form duration in %s", (locale) => {
+  test("shows the saved duration and reports a changed value", async () => {
+    await i18n.changeLanguage(locale);
+    const onChange = vi.fn();
+    render(<AppointmentFormFields formData={formData} users={users} examLayouts={[]} onChange={onChange} />);
+    const input = screen.getByLabelText(i18n.t("appointmentDurationLabel")) as HTMLInputElement;
+    expect(input.value).toBe("45");
+    fireEvent.change(input, { target: { value: "60" } });
+    expect(onChange).toHaveBeenCalledWith("duration", 60);
+  });
+
+  test("says when the chosen time is taken", async () => {
+    await i18n.changeLanguage(locale);
+    render(
+      <AppointmentFormFields
+        formData={formData}
+        users={users}
+        examLayouts={[]}
+        onChange={vi.fn()}
+        conflict={{ id: 7, client_id: 1, user_id: 5, date: "2026-12-10", time: "10:00", duration: 45 }}
+      />,
+    );
+    expect(screen.getByRole("alert").textContent).toBe(
+      i18n.t("appointmentSlotTaken", { user: "Dana Levi", start: "10:00", end: "10:45" }),
+    );
+  });
+});
