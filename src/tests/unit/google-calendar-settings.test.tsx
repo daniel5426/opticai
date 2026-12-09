@@ -4,10 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/localization/i18n';
 import { GoogleCalendarIntegration, type CalendarStatus } from '@/components/settings/GoogleCalendarIntegration';
 const mocks = vi.hoisted(() => ({ request: vi.fn(), setUser: vi.fn(), authenticate: vi.fn() }));
-vi.mock('@/lib/api-client', () => ({ apiClient: { googleCalendarRequest: mocks.request } }));
+const routing = { clinics: [{ id: 1, name: 'Synthetic branch', synced: false }], workers: [], routes: {}, can_include_workers: false, per_branch: true };
+// Branch routing has its own requests; status requests go to the per-test mock.
+vi.mock('@/lib/api-client', () => ({ apiClient: { googleCalendarRequest: (action: string, ...rest: unknown[]) =>
+  action === 'routing' ? Promise.resolve(routing) : action === 'calendars' ? Promise.resolve([]) : mocks.request(action, ...rest) } }));
 vi.mock('@/contexts/UserContext', () => ({ useUser: () => ({ currentUser: { id: 1 }, setCurrentUser: mocks.setUser }) }));
 const disconnected: CalendarStatus = { connected: false, email: null, enabled: false, pending: 0, failed: 0, reconnect: 0 };
 const connected: CalendarStatus = { ...disconnected, connected: true, email: 'synthetic@example.com' };
+// What the API returns for a new connection: both directions on, no branch synced yet.
+const newConnection: CalendarStatus = { ...connected, enabled: true, import_enabled: true, per_branch: true, synced_branches: 0 };
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.request.mockResolvedValue(disconnected);
@@ -20,7 +25,7 @@ for (const locale of ['he', 'en', 'fr']) {
     beforeEach(async () => { await i18n.changeLanguage(locale); });
     it('enables connection and saves only OAuth tokens through the authenticated API', async () => {
       mocks.authenticate.mockResolvedValue({ tokens: { access_token: 'marker', refresh_token: 'refresh-marker' } });
-      mocks.request.mockResolvedValueOnce(disconnected).mockResolvedValueOnce(connected);
+      mocks.request.mockResolvedValueOnce(disconnected).mockResolvedValueOnce(newConnection);
       const { container } = render(<GoogleCalendarIntegration />);
       const button = await screen.findByRole('button', { name: i18n.t('googleCalendar.connect') });
       expect(button).toBeEnabled();
@@ -30,6 +35,21 @@ for (const locale of ['he', 'en', 'fr']) {
       expect(mocks.request).toHaveBeenLastCalledWith('connect', { access_token: 'marker', refresh_token: 'refresh-marker' });
       expect(mocks.setUser).not.toHaveBeenCalled();
       expect(screen.getByText(i18n.t('googleCalendar.dataHint'))).toBeVisible();
+      expect(screen.getByRole('switch', { name: i18n.t('googleCalendar.autoSync') })).toBeChecked();
+      expect(screen.getByRole('switch', { name: i18n.t('googleCalendar.importEdits') })).toBeChecked();
+      expect(screen.getByText(i18n.t('googleCalendar.pickBranch'))).toBeVisible();
+      expect(await screen.findByRole('combobox', { name: 'Synthetic branch' })).toHaveTextContent(i18n.t('googleCalendar.notSynced'));
+    });
+    it('offers older connections a move to one calendar per branch', async () => {
+      const legacy = { ...connected, enabled: true, per_branch: false, synced_branches: 1 };
+      mocks.request.mockResolvedValueOnce(legacy).mockResolvedValueOnce({ ...legacy, per_branch: true, synced_branches: 0 });
+      render(<GoogleCalendarIntegration />);
+      expect(await screen.findByText(i18n.t('googleCalendar.legacyAllBranches'))).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: i18n.t('googleCalendar.switchToBranches') }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: i18n.t('googleCalendar.switchToBranches') }));
+      await screen.findByText(i18n.t('googleCalendar.pickBranch'));
+      expect(mocks.request).toHaveBeenLastCalledWith('preferences', { per_branch: true });
     });
     it('offers manual sync, automatic sync and a visible reconnect state', async () => {
       mocks.request.mockResolvedValue({ ...connected, enabled: true, reconnect: 1 });

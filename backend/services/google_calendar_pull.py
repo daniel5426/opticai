@@ -7,13 +7,14 @@ import requests
 from fastapi import HTTPException
 from sqlalchemy import func, or_
 
-from models import Appointment, Client, Clinic, GoogleCalendarSync, User
+from models import Appointment, CalendarEvent, Client, Clinic, GoogleCalendarSync, User
 from services.appointment_schedule import find_conflict
-from services.google_calendar import CalendarError, calendar_request, enqueue, events_url, now, route_for, eligible, token_key_id
+from services.google_calendar import CalendarError, calendar_request, dedicated_calendars, enqueue, events_url, now, route_for, eligible, token_key_id
 from services.subscription_service import enforce_workspace
 
 CLINIC_TIME = ZoneInfo('Asia/Jerusalem')
-POLL_INTERVAL = timedelta(minutes=1)
+# Google changes reach Prysm within this interval; Prysm changes reach Google within seconds.
+POLL_INTERVAL = timedelta(seconds=20)
 CURSOR_OVERLAP = timedelta(seconds=15)
 MAX_LOOKBACK = timedelta(days=30)
 POLL_LEASE = timedelta(minutes=10)
@@ -136,8 +137,47 @@ def read_event(db, user_id, lease, calendar_id, event_id, etag):
     return response.json()
 
 
-def scan_calendar(db, user_id, lease, calendar_id, since):
-    params = {'updatedMin': since.isoformat(), 'fields': 'items(id,etag,status),nextPageToken', 'maxResults': 2500}
+IMPORT_FIELDS = 'id,etag,status,summary,updated,start,end,recurrence,recurringEventId,eventType,extendedProperties'
+
+
+def import_event(db, user_id, lease, calendar_id, clinic_id, event):
+    """Mirror an entry added in a branch's Google calendar (for example on a phone) as a calendar entry."""
+    if (event.get('extendedProperties') or {}).get('private', {}).get('prysmAppointmentId'):
+        return  # Prysm wrote this event for an appointment.
+    owner = current_owner(db, user_id, lease)
+    if not owner:
+        return
+    company_id = owner.company_id
+    row = db.query(CalendarEvent).filter_by(google_user_id=user_id, google_calendar_id=calendar_id,
+        google_event_id=event['id']).with_for_update().first()
+    target = None if event.get('status') == 'cancelled' else schedule(event)
+    if target is None:
+        if row is not None and event.get('status') == 'cancelled':
+            db.delete(row)
+        return
+    day, at, duration = target
+    if row is None and day < datetime.now(CLINIC_TIME).date():
+        return  # Only upcoming entries are imported.
+    clinic = db.query(Clinic).filter_by(id=clinic_id, company_id=company_id, is_active=True).first()
+    if not clinic:
+        return
+    try:
+        enforce_workspace(db, company_id, write=True)
+    except HTTPException:
+        raise CalendarError('workspace_unavailable') from None
+    text = (event.get('summary') or '').strip()[:500] or 'Google Calendar'
+    if row is None:
+        db.add(CalendarEvent(company_id=company_id, clinic_id=clinic_id, user_id=user_id, date=day, time=at,
+            duration=duration, text=text, google_user_id=user_id, google_calendar_id=calendar_id, google_event_id=event['id']))
+    elif (row.date, row.time, row.duration, row.text) != (day, at, duration, text):
+        row.date, row.time, row.duration, row.text = day, at, duration, text
+
+
+def scan_calendar(db, user_id, lease, calendar_id, since, import_clinic_id=None):
+    fields = IMPORT_FIELDS if import_clinic_id else 'id,etag,status'
+    params = {'updatedMin': since.isoformat(), 'fields': f'items({fields}),nextPageToken', 'maxResults': 2500}
+    if import_clinic_id:
+        params['showDeleted'] = 'true'
     for _ in range(20):
         owner = current_owner(db, user_id, lease)
         if not owner:
@@ -149,11 +189,13 @@ def scan_calendar(db, user_id, lease, calendar_id, since):
         db.commit()  # Release the credential lock before taking clinic locks.
         changes = {event['id']: event['etag'] for event in page.get('items', [])
             if event.get('id') and event.get('etag') and event.get('status') != 'cancelled'}
+        mapped_ids = set()
         if changes:
             candidates = mapped(db, user_id).filter(
                 GoogleCalendarSync.calendar_id == calendar_id, GoogleCalendarSync.event_id.in_(changes)).with_entities(
                 GoogleCalendarSync.id, GoogleCalendarSync.event_id, GoogleCalendarSync.remote_etag,
                 Appointment.id, Appointment.clinic_id).all()
+            mapped_ids = {candidate[1] for candidate in candidates}
             for candidate in candidates:
                 _, event_id, etag, _, clinic_id = candidate
                 if changes[event_id] == etag or clinic_id is None:
@@ -161,6 +203,11 @@ def scan_calendar(db, user_id, lease, calendar_id, since):
                 event = read_event(db, user_id, lease, calendar_id, event_id, etag)
                 if event:
                     apply_edit(db, user_id, lease, calendar_id, candidate, event, since)
+                    db.commit()
+        if import_clinic_id:
+            for event in page.get('items', []):
+                if event.get('id') and event['id'] not in mapped_ids:
+                    import_event(db, user_id, lease, calendar_id, import_clinic_id, event)
                     db.commit()
         if not page.get('nextPageToken'):
             return
@@ -179,13 +226,14 @@ def run_pull_once(db):
     since = max(utc(owner.google_calendar_pull_since) or started, started - MAX_LOOKBACK)
     lease = started + POLL_LEASE
     owner.google_calendar_pull_at = lease
+    branch_calendars = dedicated_calendars(owner)
     db.commit()
-    destinations = mapped(db, user_id).with_entities(
-        GoogleCalendarSync.calendar_id).distinct().all()
+    destinations = {calendar_id for (calendar_id,) in mapped(db, user_id).with_entities(
+        GoogleCalendarSync.calendar_id).distinct().all()} | set(branch_calendars)
     error = None
-    for (calendar_id,) in destinations:
+    for calendar_id in sorted(destinations):
         try:
-            scan_calendar(db, user_id, lease, calendar_id, since)
+            scan_calendar(db, user_id, lease, calendar_id, since, branch_calendars.get(calendar_id))
         except (CalendarError, requests.RequestException, KeyError, TypeError, ValueError) as failure:
             db.rollback()
             error = 'reconnect' if isinstance(failure, CalendarError) and failure.reconnect else error or 'failed'

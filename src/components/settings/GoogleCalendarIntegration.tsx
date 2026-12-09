@@ -1,7 +1,7 @@
 import { GoogleCalendarRouting } from './GoogleCalendarRouting';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconAlertCircle, IconArrowDown, IconArrowUp, IconCalendarEvent, IconCheck, IconClock, IconLoader2, IconPlug, IconRefresh, IconShieldLock } from '@tabler/icons-react';
+import { IconAlertCircle, IconArrowDown, IconArrowUp, IconBuildingStore, IconCalendarEvent, IconCheck, IconClock, IconInfoCircle, IconLoader2, IconPlug, IconRefresh, IconShieldLock } from '@tabler/icons-react';
 import { useUser } from '@/contexts/UserContext';
 import { useAppLocale } from '@/localization/use-app-locale';
 import { apiClient } from '@/lib/api-client';
@@ -23,6 +23,8 @@ export interface CalendarStatus {
   import_enabled?: boolean;
   import_failed?: boolean;
   import_rejected?: number;
+  per_branch?: boolean;
+  synced_branches?: number;
 }
 
 type Action = 'connect' | 'disconnect' | 'sync' | 'preferences';
@@ -48,11 +50,14 @@ export function GoogleCalendarIntegration() {
   const [status, setStatus] = useState<CalendarStatus | null>(null);
   const [action, setAction] = useState<Action | null>(null);
   const [disconnectOpen, setDisconnectOpen] = useState(false);
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [routingVersion, setRoutingVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
   const revision = useRef(0);
   const titleId = useId();
   const busy = action !== null;
+  const refreshStatus = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     if (!currentUser?.id) return;
     let active = true;
@@ -67,12 +72,13 @@ export function GoogleCalendarIntegration() {
         }
       } catch { if (active && requestedRevision === revision.current && !inFlight.current) setError('googleCalendar.failed'); }
     };
+    refreshStatus.current = load;
     void load();
     const timer = setInterval(() => { if (!inFlight.current) void load(); }, 10000);
     return () => { active = false; clearInterval(timer); };
   }, [currentUser?.id]);
 
-  const act = async (action: Action, preferences?: { enabled?: boolean; import_enabled?: boolean }) => {
+  const act = async (action: Action, preferences?: { enabled?: boolean; import_enabled?: boolean; per_branch?: boolean }) => {
     if (inFlight.current || !currentUser) return;
     inFlight.current = true;
     revision.current += 1;
@@ -92,6 +98,7 @@ export function GoogleCalendarIntegration() {
       // Calendar status is independent of the profile. Replacing the user
       // would reinitialize Settings and discard its local drafts.
       setStatus(value);
+      if (action === 'connect' || preferences?.per_branch) setRoutingVersion(version => version + 1);
     } catch (failure) {
       const key = failure instanceof Error && failure.message.startsWith('googleCalendar.') ? failure.message : 'googleCalendar.failed';
       setError(key);
@@ -163,12 +170,41 @@ export function GoogleCalendarIntegration() {
               description={t(status.enabled ? 'googleCalendar.importHint' : 'googleCalendar.enableAutoSync')} icon={IconArrowDown}
               checked={status.import_enabled} disabled={busy || reconnect || !status.enabled} onChange={value => void act('preferences', { import_enabled: value })} />}
           </div>
-          {!reconnect && (status.pending > 0 || !hasSyncIssue) && <div role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        </section>
+        <section className="space-y-2.5" aria-labelledby={`${titleId}-branches`}>
+          <div className="space-y-0.5">
+            <h4 id={`${titleId}-branches`} className="flex items-center gap-2 text-sm font-semibold">
+              <IconBuildingStore className="size-4 text-muted-foreground" stroke={1.75} aria-hidden />{t('googleCalendar.branches')}
+            </h4>
+            <p className="text-xs leading-relaxed text-muted-foreground">{t('googleCalendar.branchesSummary')}</p>
+          </div>
+          {status.per_branch === false && <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-primary/5 px-3 py-2.5 text-sm">
+            <IconInfoCircle className="size-4 shrink-0 text-primary" aria-hidden />
+            <p className="min-w-0 flex-1 basis-56">{t('googleCalendar.legacyAllBranches')}</p>
+            <Dialog open={switchOpen} onOpenChange={setSwitchOpen}>
+              <DialogTrigger asChild><Button size="sm" variant="outline" disabled={busy || reconnect}>{t('googleCalendar.switchToBranches')}</Button></DialogTrigger>
+              <DialogContent dir={direction} className="sm:max-w-sm">
+                <DialogHeader>
+                  <DialogTitle>{t('googleCalendar.switchToBranches')}</DialogTitle>
+                  <DialogDescription>{t('googleCalendar.switchToBranchesHint')}</DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <DialogClose asChild><Button variant="outline">{t('googleCalendar.cancel')}</Button></DialogClose>
+                  <Button disabled={busy} onClick={() => { setSwitchOpen(false); void act('preferences', { per_branch: true }); }}>{t('googleCalendar.switchToBranches')}</Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </div>}
+          {status.per_branch && status.synced_branches === 0 && <div className="flex items-start gap-2.5 rounded-lg bg-amber-500/10 px-3 py-2.5 text-sm text-amber-900 dark:text-amber-200">
+            <IconInfoCircle className="mt-0.5 size-4 shrink-0" aria-hidden /><p>{t('googleCalendar.pickBranch')}</p>
+          </div>}
+          <GoogleCalendarRouting key={`${currentUser?.id}:${status.email}:${routingVersion}`} disabled={busy || reconnect}
+            onChanged={() => void refreshStatus.current()} />
+          {!reconnect && (status.pending > 0 || !hasSyncIssue) && status.synced_branches !== 0 && <div role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {status.pending > 0 ? <IconClock className="size-3.5" aria-hidden /> : <IconCheck className="size-3.5" aria-hidden />}
             {t(status.pending > 0 ? 'googleCalendar.pending' : 'googleCalendar.ready', { count: status.pending })}
           </div>}
         </section>
-        <GoogleCalendarRouting key={`${currentUser?.id}:${status.email}`} disabled={busy || reconnect} />
       </>}
       {status && <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2 border-t border-border/70 pt-3.5">
         <div className="flex min-w-0 flex-1 basis-60 items-start gap-2 text-xs leading-relaxed text-muted-foreground">

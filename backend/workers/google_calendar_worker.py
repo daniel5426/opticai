@@ -18,7 +18,7 @@ def loop(stop, run, work_delay=0):
         except Exception:
             logger.warning('google_calendar_worker_unavailable')
             worked = False
-        stop.wait(work_delay if worked else 5)
+        stop.wait(work_delay if worked else 2)
 
 
 @asynccontextmanager
