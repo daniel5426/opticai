@@ -78,7 +78,8 @@ import { StatisticsSidebar } from "./HomePage/StatisticsSidebar";
 import { MonthView } from "./HomePage/MonthView";
 import { WeekDayView } from "./HomePage/WeekDayView";
 import { AppointmentModal } from "./HomePage/AppointmentModal";
-import { durationAfterLayoutChange, findAppointmentConflict } from "@/lib/appointment-duration";
+import { durationAfterLayoutChange, findAppointmentConflict, startAfterBusy } from "@/lib/appointment-duration";
+import { clientFullName } from "@/lib/client-name";
 import { EventModal } from "./HomePage/EventModal";
 import { useAppointmentBlocks } from "./HomePage/useAppointmentBlocks";
 import { useDragAndResize } from "./HomePage/useDragAndResize";
@@ -777,14 +778,22 @@ export default function HomePage() {
   );
 
   const handleTimeSlotClick = useCallback(
-    (date: Date, time: string, event?: React.MouseEvent) => {
+    (date: Date, clickedTime: string, event?: React.MouseEvent, cellMinutes = 15) => {
       event?.preventDefault();
       event?.stopPropagation();
       setAppointmentMenu(null);
       if (movingAppointment) {
-        moveAppointmentToSlot(movingAppointment, date, time);
+        moveAppointmentToSlot(movingAppointment, date, clickedTime);
         return;
       }
+      // A click on a cell that already holds something starts right after it.
+      const dateStr = format(date, "yyyy-MM-dd");
+      const time = startAfterBusy(
+        clickedTime,
+        cellMinutes,
+        [...(appointmentsByDate.get(dateStr) || []), ...(eventsByDate.get(dateStr) || [])],
+        APPOINTMENT_DURATION,
+      );
       prepareSlotAppointmentData(date, time);
       setSlotMenu({
         x: event?.clientX ?? window.innerWidth / 2,
@@ -793,7 +802,14 @@ export default function HomePage() {
         time,
       });
     },
-    [movingAppointment, moveAppointmentToSlot, prepareSlotAppointmentData],
+    [
+      movingAppointment,
+      moveAppointmentToSlot,
+      prepareSlotAppointmentData,
+      appointmentsByDate,
+      eventsByDate,
+      APPOINTMENT_DURATION,
+    ],
   );
 
   const closeAllDialogs = useCallback(() => {
@@ -955,13 +971,24 @@ export default function HomePage() {
     }
   }, [t]);
 
+  const withClientName = useCallback(
+    (appointment: Appointment | null) =>
+      appointment && {
+        ...appointment,
+        client_full_name:
+          appointment.client_full_name ||
+          clientFullName(clientsMap.get(appointment.client_id)) ||
+          undefined,
+      },
+    [clientsMap],
+  );
   const formConflict = useMemo(
-    () => findAppointmentConflict(formData, appointments, editingAppointment?.id, APPOINTMENT_DURATION),
-    [formData, appointments, editingAppointment?.id, APPOINTMENT_DURATION],
+    () => withClientName(findAppointmentConflict(formData, appointments, editingAppointment?.id, APPOINTMENT_DURATION)),
+    [formData, appointments, editingAppointment?.id, APPOINTMENT_DURATION, withClientName],
   );
   const newClientConflict = useMemo(
-    () => findAppointmentConflict(newClientFormData, appointments, undefined, APPOINTMENT_DURATION),
-    [newClientFormData, appointments, APPOINTMENT_DURATION],
+    () => withClientName(findAppointmentConflict(newClientFormData, appointments, undefined, APPOINTMENT_DURATION)),
+    [newClientFormData, appointments, APPOINTMENT_DURATION, withClientName],
   );
 
   const handleExamLayoutChange = useCallback(

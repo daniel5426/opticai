@@ -3,6 +3,7 @@ import {
   durationAfterLayoutChange,
   findAppointmentConflict,
   layoutDefaultDuration,
+  startAfterBusy,
 } from "@/lib/appointment-duration";
 import { Appointment, ExamLayout } from "@/lib/db/schema-interface";
 
@@ -58,5 +59,30 @@ describe("appointment time conflicts", () => {
     expect(findAppointmentConflict({ ...candidate, user_id: 9 }, booked)).toBeNull();
     expect(findAppointmentConflict({ ...candidate, user_id: 5, date: "2026-12-11" }, booked)).toBeNull();
     expect(findAppointmentConflict({ ...candidate, user_id: 5 }, booked, 7)).toBeNull();
+  });
+});
+
+describe("new appointment start when clicking a calendar cell", () => {
+  const busy = [
+    { time: "10:00", duration: 30 },
+    { time: "11:15", duration: 30 },
+    { time: "11:45", duration: 20 },
+  ];
+
+  test("an empty cell keeps the clicked time", () => {
+    expect(startAfterBusy("09:00", 60, busy)).toBe("09:00");
+  });
+
+  test("a cell with an appointment starts when it ends", () => {
+    expect(startAfterBusy("10:00", 60, busy)).toBe("10:30");
+  });
+
+  test("an appointment later in the cell, followed by back-to-back ones, is skipped past", () => {
+    expect(startAfterBusy("11:00", 60, busy)).toBe("12:05");
+  });
+
+  test("a quarter cell only looks at its own fifteen minutes", () => {
+    expect(startAfterBusy("11:00", 15, busy)).toBe("11:00");
+    expect(startAfterBusy("10:15", 15, busy)).toBe("10:30");
   });
 });

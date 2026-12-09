@@ -54,3 +54,40 @@ export function findAppointmentConflict(
     }) || null
   );
 }
+
+/**
+ * Where a new appointment starts when the user clicks a calendar cell: at the clicked
+ * time, or, if the cell already holds appointments or events, right after them.
+ */
+export function startAfterBusy(
+  time: string,
+  cellMinutes: number,
+  busy: Array<{ time?: string; duration?: number }>,
+  fallbackDuration = 30,
+): string {
+  const start = minutes(time);
+  if (start === null) return time;
+  const ranges = busy
+    .map((item) => {
+      const from = minutes(item.time);
+      return from === null ? null : [from, from + (item.duration || fallbackDuration)];
+    })
+    .filter((range): range is number[] => range !== null);
+  const cellEnd = start + Math.max(1, cellMinutes);
+  let next = start;
+  for (const [from, to] of ranges) {
+    if (from < cellEnd && to > start) next = Math.max(next, to);
+  }
+  // Skip past anything that begins exactly where the last one ends.
+  for (let moved = true; moved; ) {
+    moved = false;
+    for (const [from, to] of ranges) {
+      if (from <= next && to > next) {
+        next = to;
+        moved = true;
+      }
+    }
+  }
+  if (next >= 24 * 60) return time;
+  return `${String(Math.floor(next / 60)).padStart(2, "0")}:${String(next % 60).padStart(2, "0")}`;
+}

@@ -172,17 +172,16 @@ export function AppointmentFormFields({
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
-            {t("appointmentSlotTaken", {
-              user:
-                (() => {
-                  const user = users.find((item) => item.id === conflict.user_id);
-                  return user?.full_name || user?.username;
-                })() ||
-                conflict.examiner_name ||
-                t("appointmentOverlapExaminer"),
-              start: conflict.time,
-              end: clockAfter(conflict.time, conflict.duration || 30),
-            })}
+            {conflict.client_full_name
+              ? t("appointmentSlotTaken", {
+                  client: conflict.client_full_name,
+                  start: conflict.time,
+                  end: clockAfter(conflict.time, conflict.duration || 30),
+                })
+              : t("appointmentSlotTakenNoName", {
+                  start: conflict.time,
+                  end: clockAfter(conflict.time, conflict.duration || 30),
+                })}
           </span>
         </div>
       ) : null}

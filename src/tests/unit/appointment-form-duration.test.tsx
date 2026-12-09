@@ -38,7 +38,7 @@ describe.each(["he", "en", "fr"])("appointment form duration in %s", (locale) =>
     expect(onChange).toHaveBeenCalledWith("duration", 60);
   });
 
-  test("says when the chosen time is taken", async () => {
+  test("says when the chosen time is taken, naming the booked client", async () => {
     await i18n.changeLanguage(locale);
     render(
       <AppointmentFormFields
@@ -46,11 +46,20 @@ describe.each(["he", "en", "fr"])("appointment form duration in %s", (locale) =>
         users={users}
         examLayouts={[]}
         onChange={vi.fn()}
-        conflict={{ id: 7, client_id: 1, user_id: 5, date: "2026-12-10", time: "10:00", duration: 45 }}
+        conflict={{
+          id: 7,
+          client_id: 1,
+          client_full_name: "Barak Tamar",
+          user_id: 5,
+          date: "2026-12-10",
+          time: "10:00",
+          duration: 45,
+        }}
       />,
     );
-    expect(screen.getByRole("alert").textContent).toBe(
-      i18n.t("appointmentSlotTaken", { user: "Dana Levi", start: "10:00", end: "10:45" }),
-    );
+    const text = screen.getByRole("alert").textContent;
+    expect(text).toBe(i18n.t("appointmentSlotTaken", { client: "Barak Tamar", start: "10:00", end: "10:45" }));
+    expect(text).toContain("Barak Tamar");
+    expect(text).not.toContain("Dana Levi");
   });
 });

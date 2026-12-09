@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { findAppointmentConflict } from "@/lib/appointment-duration";
-import { getAppointmentsByDateRange } from "@/lib/db/appointments-db";
-import { Appointment } from "@/lib/db/schema-interface";
+import { apiClient } from "@/lib/api-client";
+import { clientFullName } from "@/lib/client-name";
+import { Appointment, Client } from "@/lib/db/schema-interface";
 
 type Candidate = Pick<Appointment, "date" | "time" | "duration" | "user_id">;
 
@@ -23,9 +24,18 @@ export function useAppointmentConflict(
     setDayAppointments([]);
     if (!day || !clinicId) return;
     let cancelled = false;
-    void getAppointmentsByDateRange(clinicId, day, day).then((rows) => {
-      if (!cancelled) setDayAppointments(rows);
-    });
+    void apiClient
+      .getDashboardHome(clinicId, day, day)
+      .then((response) => {
+        const data = (response as { data?: { appointments?: Appointment[]; clients?: Client[] } }).data;
+        const names = new Map((data?.clients || []).map((client) => [client.id, clientFullName(client)]));
+        const rows = (data?.appointments || []).map((row) => ({
+          ...row,
+          client_full_name: row.client_full_name || names.get(row.client_id) || undefined,
+        }));
+        if (!cancelled) setDayAppointments(rows);
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
