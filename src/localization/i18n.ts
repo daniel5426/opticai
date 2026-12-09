@@ -777,7 +777,7 @@ i18n.use(initReactI18next).init({
         appointmentOverlapExaminer: "הבודק",
         appointmentOverlapWith: "לא ניתן לקבוע את התור: כבר קיים תור של {{user}} בשעות {{start}}–{{end}} עם {{client}}. בחרו שעה אחרת או בודק אחר.",
         appointmentDurationLabel: "משך (דקות)",
-        appointmentSlotTaken: "הזמן שנבחר לא פנוי: כבר קיים תור של {{user}} בשעות {{start}}–{{end}}.",
+        appointmentSlotTaken: "הזמן שנבחר לא פנוי: כבר קיים תור של {{user}} בשעות \u2066{{start}}–{{end}}\u2069.",
         appointmentOverlapAt: "לא ניתן לקבוע את התור: כבר קיים תור של {{user}} בשעות {{start}}–{{end}}. בחרו שעה אחרת או בודק אחר.",
         moreAppointments: "נוספים",
         exam: "בדיקה",
