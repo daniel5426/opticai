@@ -187,3 +187,10 @@ it('a new order from a latest exam with a prescription only reports the import',
   await waitFor(() => expect(toastSpy.info).toHaveBeenCalledWith('נתונים יובאו בהצלחה'));
   expect(emptyNotice()).toBeUndefined();
 });
+
+it('a new order opened to pull an older prescription starts on the pull dialog', async () => {
+  await i18n.changeLanguage('he');
+  fixture.search = { pullOlder: '1' };
+  wrap(<LegacyOrderDetailPage mode="new" clientId="1" workspace={workspace()} />);
+  expect(await screen.findByText(i18n.t('prescriptionSourceGlasses'))).toBeVisible();
+});

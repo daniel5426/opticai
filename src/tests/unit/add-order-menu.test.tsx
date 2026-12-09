@@ -6,7 +6,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import i18n from '@/localization/i18n';
 import { AddOrderMenu } from '@/components/order-groups/AddOrderMenu';
 
-const fixture = vi.hoisted(() => ({ navigate: vi.fn(), context: vi.fn(), info: vi.fn(), error: vi.fn() }));
+const fixture = vi.hoisted(() => ({ navigate: vi.fn(), context: vi.fn(), info: vi.fn(), error: vi.fn(), empty: vi.fn() }));
+vi.mock('@/lib/prescription-sources', () => ({ latestSourcesWithoutPrescription: fixture.empty }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => fixture.navigate }));
 vi.mock('@/lib/api-client', () => ({ apiClient: { getClientOrdersContext: fixture.context } }));
 vi.mock('sonner', () => ({ toast: { info: fixture.info, error: fixture.error } }));
@@ -22,12 +23,13 @@ async function openKind(kind: 'regular' | 'contact') {
   await user.click(screen.getByRole('button', { name: i18n.t('orderGroupAddOrder') }));
   const trigger = await screen.findByRole('menuitem', { name: i18n.t(kind === 'regular' ? 'orderGroupGlasses' : 'orderGroupContact') });
   await user.hover(trigger);
-  await screen.findByRole('menuitem', { name: i18n.t('orderGroupLastOrder') });
+  await screen.findByRole('menuitem', { name: new RegExp(i18n.t('orderGroupLastOrder')) });
   return { user, trigger };
 }
 beforeEach(() => {
   vi.clearAllMocks();
   fixture.context.mockResolvedValue({ data: latest });
+  fixture.empty.mockResolvedValue({ glasses: { order: false, exam: false }, contact: { order: false, exam: false } });
 });
 afterEach(cleanup);
 
@@ -62,15 +64,39 @@ describe.each(['he', 'en', 'fr'])('%s add order menu', locale => {
   });
 });
 
-it('keeps import selection through the global client picker and looks up that client', async () => {
+it('without a client, picks the client first and then offers that client\'s sources', async () => {
   mount();
-  const { user } = await openKind('contact');
-  expect(fixture.context).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('menuitem', { name: i18n.t('orderGroupLastOrder') }));
-  expect(fixture.navigate).not.toHaveBeenCalled();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: i18n.t('orderGroupAddOrder') }));
+  expect(screen.queryByRole('menuitem')).toBeNull();
   await user.click(await screen.findByText('Choose client'));
   await waitFor(() => expect(fixture.context).toHaveBeenCalledWith(42));
+  const trigger = await screen.findByRole('menuitem', { name: i18n.t('orderGroupContact') });
+  await user.hover(trigger);
+  const item = await screen.findByRole('menuitem', { name: i18n.t('orderGroupLastOrder') });
+  await waitFor(() => expect(item).not.toHaveAttribute('data-disabled'));
+  fireEvent.click(item);
+  await waitFor(() => expect(fixture.navigate).toHaveBeenCalled());
   expect(fixture.navigate.mock.calls[0][0]).toMatchObject({ params: { clientId: '42' }, search: { type: 'contact', importSourceId: '22', importSourceType: 'order-prescription' } });
+});
+
+it('says which latest source has no prescription and offers to pull from an older one', async () => {
+  await i18n.changeLanguage('he');
+  fixture.empty.mockResolvedValue({ glasses: { order: true, exam: false }, contact: { order: false, exam: true } });
+  mount(7);
+  await openKind('regular');
+  const order = screen.getByRole('menuitem', { name: /הזמנה אחרונה/ });
+  await waitFor(() => expect(order).toHaveTextContent('אין מרשם בהזמנה'));
+  expect(screen.getByRole('menuitem', { name: /בדיקה אחרונה/ })).not.toHaveTextContent('אין מרשם');
+  fireEvent.click(screen.getByRole('menuitem', { name: 'משוך מהזמנה או בדיקה ישנה יותר' }));
+  await waitFor(() => expect(fixture.navigate).toHaveBeenCalledWith({ to: '/clients/$clientId/orders/new', params: { clientId: '7' }, search: { pullOlder: '1' } }));
+});
+
+it('offers no older pull when the latest sources have a prescription', async () => {
+  mount(7);
+  await openKind('regular');
+  await waitFor(() => expect(fixture.empty).toHaveBeenCalled());
+  expect(screen.queryByRole('menuitem', { name: i18n.t('orderImportPullOlder') })).toBeNull();
 });
 
 it('disables unavailable sources while keeping an empty order available', async () => {
@@ -83,13 +109,17 @@ it('disables unavailable sources while keeping an empty order available', async 
   expect(fixture.navigate).toHaveBeenCalled();
 });
 
-it.each(['missing', 'error'])('does not navigate to an empty order when the global source is %s', async mode => {
+it.each(['missing', 'error'])('a client picked first with a %s source cannot import it', async mode => {
   fixture.context.mockResolvedValue(mode === 'error' ? { error: 'Unavailable' } : { data: { ...latest, latest_contact_order_id: null } });
   mount();
-  const { user } = await openKind('contact');
-  fireEvent.click(screen.getByRole('menuitem', { name: i18n.t('orderGroupLastOrder') }));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: i18n.t('orderGroupAddOrder') }));
   await user.click(await screen.findByText('Choose client'));
-  await waitFor(() => expect(mode === 'error' ? fixture.error : fixture.info).toHaveBeenCalled());
+  await user.hover(await screen.findByRole('menuitem', { name: i18n.t('orderGroupContact') }));
+  const item = await screen.findByRole('menuitem', { name: i18n.t('orderGroupLastOrder') });
+  await waitFor(() => expect(fixture.context).toHaveBeenCalled());
+  await waitFor(() => expect(item).toHaveAttribute('data-disabled'));
+  fireEvent.click(item);
   expect(fixture.navigate).not.toHaveBeenCalled();
 });
 
