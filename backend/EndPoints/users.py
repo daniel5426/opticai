@@ -526,12 +526,15 @@ def get_users_by_clinic_public(
     if not clinic:
         raise HTTPException(status_code=404, detail="Clinic not found")
     
-    # Get users for this clinic and CEOs belonging to the same company
+    # Get users for this clinic and CEOs belonging to the same company.
+    # This list is the login screen, so inactive users (who cannot sign in,
+    # e.g. examiners kept from an import) are left out.
     users = db.query(User).filter(
         (User.clinic_id == clinic_id)
-        | ((User.role_level >= CEO_LEVEL) & (User.company_id == clinic.company_id))
+        | ((User.role_level >= CEO_LEVEL) & (User.company_id == clinic.company_id)),
+        User.is_active.is_not(False),
     ).all()
-    
+
     # Convert to UserPublic schema with has_password field
     public_users = []
     for user in users:
