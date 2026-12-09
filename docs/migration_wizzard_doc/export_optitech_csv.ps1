@@ -241,6 +241,8 @@ try {
             $where = " WHERE [$($clientDependentColumns[$table])] IN ($clientIdSql)"
         } elseif ($table -eq "tblCrdFrpsLines") {
             $where = " WHERE [FrpId] IN (SELECT [FrpId] FROM [tblCrdFrps] WHERE [PerId] IN ($clientIdSql))"
+        } elseif ($table -eq "tblCrdBuysCatNums") {
+            $where = " WHERE [BuyId] IN (SELECT [BuyId] FROM [tblCrdBuys] WHERE [PerId] IN ($clientIdSql))"
         }
         $orderBy = if ($table -eq "tblPerData") { " ORDER BY [PerId] ASC" } else { "" }
         $command = $connection.CreateCommand()

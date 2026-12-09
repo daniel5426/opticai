@@ -184,22 +184,24 @@ def validate_optitech_client_selection(
                 raw = row.get(column)
                 if raw not in (None, "") and int(float(raw)) not in selected:
                     raise RuntimeError(f"{table} contains a client outside the selected import set")
-    frp_clients: dict[int, int] = {}
-    frps_path = next((path for path in (tables_dir / "tblCrdFrps.csv", tables_dir / "tblCrdFrps.tsv") if path.exists()), None)
-    if frps_path:
-        delimiter = "\t" if frps_path.suffix.lower() == ".tsv" else ","
-        with frps_path.open("r", newline="", encoding="utf-8-sig") as handle:
-            for row in csv.DictReader(handle, delimiter=delimiter):
-                if row.get("FrpId") not in (None, "") and row.get("PerId") not in (None, ""):
-                    frp_clients[int(float(row["FrpId"]))] = int(float(row["PerId"]))
-    lines_path = next((path for path in (tables_dir / "tblCrdFrpsLines.csv", tables_dir / "tblCrdFrpsLines.tsv") if path.exists()), None)
-    if lines_path:
-        delimiter = "\t" if lines_path.suffix.lower() == ".tsv" else ","
-        with lines_path.open("r", newline="", encoding="utf-8-sig") as handle:
-            for row in csv.DictReader(handle, delimiter=delimiter):
-                frp_id = int(float(row["FrpId"])) if row.get("FrpId") not in (None, "") else None
-                if frp_id not in frp_clients or frp_clients[frp_id] not in selected:
-                    raise RuntimeError("tblCrdFrpsLines contains an unresolved or out-of-scope FrpId")
+    # Rows that belong to an exported parent row rather than to a client directly.
+    for parent_table, key, child_table in (("tblCrdFrps", "FrpId", "tblCrdFrpsLines"), ("tblCrdBuys", "BuyId", "tblCrdBuysCatNums")):
+        parent_clients: dict[int, int] = {}
+        parent_path = next((path for path in (tables_dir / f"{parent_table}.csv", tables_dir / f"{parent_table}.tsv") if path.exists()), None)
+        if parent_path:
+            delimiter = "\t" if parent_path.suffix.lower() == ".tsv" else ","
+            with parent_path.open("r", newline="", encoding="utf-8-sig") as handle:
+                for row in csv.DictReader(handle, delimiter=delimiter):
+                    if row.get(key) not in (None, "") and row.get("PerId") not in (None, ""):
+                        parent_clients[int(float(row[key]))] = int(float(row["PerId"]))
+        child_path = next((path for path in (tables_dir / f"{child_table}.csv", tables_dir / f"{child_table}.tsv") if path.exists()), None)
+        if child_path:
+            delimiter = "\t" if child_path.suffix.lower() == ".tsv" else ","
+            with child_path.open("r", newline="", encoding="utf-8-sig") as handle:
+                for row in csv.DictReader(handle, delimiter=delimiter):
+                    parent_id = int(float(row[key])) if row.get(key) not in (None, "") else None
+                    if parent_id not in parent_clients or parent_clients[parent_id] not in selected:
+                        raise RuntimeError(f"{child_table} contains an unresolved or out-of-scope {key}")
     return selected
 
 

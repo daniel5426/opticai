@@ -23,6 +23,7 @@ typedef struct { char *name; int index; } SelectedColumn;
 typedef struct {
   GHashTable *values;
   GHashTable *frp_values;
+  GHashTable *buy_values;
   size_t count;
 } ClientIds;
 
@@ -151,18 +152,26 @@ static int export_table(MdbHandle *mdb, const ExportPlan *plan, const char *outp
   char **values = g_malloc0(table->num_cols * sizeof(char *)); int *lengths = g_malloc0(table->num_cols * sizeof(int));
   for (unsigned int i = 0; i < table->num_cols; i++) { values[i] = g_malloc0(BIND_SIZE); if (mdb_bind_column(table, i + 1, values[i], &lengths[i]) == -1) { fclose(csv); return -1; } }
   for (int i = 0; i < selected_count; i++) { if (i) fputc(',', csv); csv_value(csv, selected[i].name, (int)strlen(selected[i].name)); } fputs("\r\n", csv);
+  /* "@FrpId"/"@BuyId": rows belong to an exported tblCrdFrps/tblCrdBuys row, not directly to a client. */
   const int related_frp = plan->client_column && !strcmp(plan->client_column, "@FrpId");
-  int client_index = plan->client_column ? find_column(selected, selected_count, related_frp ? "FrpId" : plan->client_column) : -1;
+  const int related_buy = plan->client_column && !strcmp(plan->client_column, "@BuyId");
+  GHashTable *related_values = related_frp ? ids->frp_values : related_buy ? ids->buy_values : NULL;
+  int client_index = plan->client_column ? find_column(selected, selected_count, related_values ? plan->client_column + 1 : plan->client_column) : -1;
   int frp_index = !strcmp(plan->table, "tblCrdFrps") ? find_column(selected, selected_count, "FrpId") : -1;
+  int buy_index = !strcmp(plan->table, "tblCrdBuys") ? find_column(selected, selected_count, "BuyId") : -1;
   long rows = 0;
   while (mdb_fetch_row(table)) {
     if (!strcmp(plan->table, "tblPerData")) {
       long id = strtol(values[selected[0].index], NULL, 10);
       if (client_limit > 0 && (int)ids->count >= client_limit) break;
       ids_add(ids, id);
-    } else if (related_frp && client_index >= 0 && !related_id_has(ids->frp_values, strtol(values[selected[client_index].index], NULL, 10))) continue;
+    } else if (related_values) {
+      /* Kept only when its parent row was exported; never compared with client ids. */
+      if (client_index >= 0 && !related_id_has(related_values, strtol(values[selected[client_index].index], NULL, 10))) continue;
+    }
     else if (client_index >= 0 && !ids_has(ids, strtol(values[selected[client_index].index], NULL, 10))) continue;
     if (frp_index >= 0) related_id_add(ids->frp_values, strtol(values[selected[frp_index].index], NULL, 10));
+    if (buy_index >= 0) related_id_add(ids->buy_values, strtol(values[selected[buy_index].index], NULL, 10));
     for (int i = 0; i < selected_count; i++) { if (i) fputc(',', csv); int index = selected[i].index; csv_value(csv, values[index], lengths[index]); } fputs("\r\n", csv); rows++;
   }
   fclose(csv);
@@ -201,10 +210,11 @@ int main(int argc, char **argv) {
   ClientIds ids = {
     .values = g_hash_table_new(g_direct_hash, g_direct_equal),
     .frp_values = g_hash_table_new(g_direct_hash, g_direct_equal),
+    .buy_values = g_hash_table_new(g_direct_hash, g_direct_equal),
     .count = 0,
   };
-  if (write_schema_inventory(mdb, output) < 0) { g_hash_table_destroy(ids.values); g_hash_table_destroy(ids.frp_values); mdb_close(mdb); return 5; }
-  for (const ExportPlan *plan = EXPORT_PLAN; plan->table; plan++) if (export_table(mdb, plan, output, limit, &ids) < 0) { g_hash_table_destroy(ids.values); g_hash_table_destroy(ids.frp_values); mdb_close(mdb); return 5; }
+  if (write_schema_inventory(mdb, output) < 0) { g_hash_table_destroy(ids.values); g_hash_table_destroy(ids.frp_values); g_hash_table_destroy(ids.buy_values); mdb_close(mdb); return 5; }
+  for (const ExportPlan *plan = EXPORT_PLAN; plan->table; plan++) if (export_table(mdb, plan, output, limit, &ids) < 0) { g_hash_table_destroy(ids.values); g_hash_table_destroy(ids.frp_values); g_hash_table_destroy(ids.buy_values); mdb_close(mdb); return 5; }
   /* Electron derives the signed manifest from the exported CSV files. */
-  g_hash_table_destroy(ids.values); g_hash_table_destroy(ids.frp_values); mdb_close(mdb); return 0;
+  g_hash_table_destroy(ids.values); g_hash_table_destroy(ids.frp_values); g_hash_table_destroy(ids.buy_values); mdb_close(mdb); return 0;
 }

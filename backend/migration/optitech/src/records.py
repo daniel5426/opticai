@@ -30,6 +30,8 @@ TABLE_PRIMARY_KEYS: Dict[str, Tuple[str, ...]] = {
     "tblCrdGlassChecksPrevs": ("PerId", "CheckDate", "PrevId"),
     "tblCrdClensChecks": ("PerId", "CheckDate"),
     "tblCrdBuysWorks": ("WorkId",),
+    "tblCrdBuys": ("BuyId",),
+    "tblCrdBuysCatNums": ("CatId",),
     "tblPerPicture": ("PerPicId",),
     "tblCrdDiags": ("PerId", "CheckDate"),
     "tblClndrApt": ("AptNum",),
@@ -144,6 +146,21 @@ def parse_boolish(value: Any) -> Optional[bool]:
     if lowered in {"0", "false", "f", "no", "n"}:
         return False
     return None
+
+
+def complete_israeli_id(value: Optional[str]) -> Optional[str]:
+    """OptiTech stores the ID without its check digit (TzId) and adds it on screen.
+
+    5-8 digits are left-padded to 8 and given the check digit; anything else
+    (full IDs, passports, text) is kept as it is."""
+    if value is None or not re.fullmatch(r"\d{5,8}", value):
+        return value
+    eight = value.zfill(8)
+    total = 0
+    for index, char in enumerate(eight):
+        digit = int(char) * (1 if index % 2 == 0 else 2)
+        total += digit // 10 + digit % 10
+    return eight + str((10 - total % 10) % 10)
 
 
 def parse_intish(value: Any) -> Optional[int]:
@@ -546,7 +563,7 @@ def normalize_client_row(
         source_user_id=parse_intish(row.get("UserId")),
         first_name=clean_text(row.get("FirstName")),
         last_name=clean_text(row.get("LastName")),
-        national_id=clean_text(row.get("TzId")),
+        national_id=complete_israeli_id(clean_text(row.get("TzId"))),
         date_of_birth=parse_access_date(row.get("BirthDate")),
         gender=gender,
         phone_home=clean_text(row.get("HomePhone")),

@@ -3064,6 +3064,13 @@ def execute_phase3(
             unresolved_dependencies.extend(domain_unresolved)
             if not dry_run:
                 db.commit()
+            # The orders' prices, items and paid amounts, from OptiTech's sales.
+            from .sales import import_sales_billing
+            sales_summary, sales_skips = import_sales_billing(db, clinic_id=clinic.id, commit_each_batch=not dry_run)
+            summary["sales"] = dict(sales_summary)
+            skipped_rows.extend(sales_skips)
+            if not dry_run:
+                db.commit()
         if "files" in selected_domains:
             counters, domain_skips, domain_unresolved, domain_missing_scans = upsert_files(
                 db,

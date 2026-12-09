@@ -119,7 +119,9 @@ class FileStorageService:
             logger.exception("Supabase file exists check failed bucket=%s key=%s", bucket, key)
             raise HTTPException(status_code=502, detail=f"Storage exists check failed: {exc}") from exc
 
-        if response.status_code == 404:
+        # Supabase Storage answers a HEAD for a missing object with 400 (its
+        # JSON "not found" error cannot travel in a HEAD response), not 404.
+        if response.status_code in (400, 404):
             return False
         if 200 <= response.status_code < 300:
             return True
