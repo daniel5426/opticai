@@ -53,6 +53,8 @@ import {
   updateAppointment,
   deleteAppointment,
 } from "@/lib/db/appointments-db";
+import { durationAfterLayoutChange } from "@/lib/appointment-duration";
+import { useAppointmentConflict } from "@/hooks/useAppointmentConflict";
 import { getAllExamLayouts } from "@/lib/db/exam-layouts-db";
 import { useNavigate } from "@tanstack/react-router";
 import { TableFiltersBar } from "@/components/table-filters-bar";
@@ -317,6 +319,20 @@ export function AppointmentsTable({
         : { ...prev, duration: APPOINTMENT_DURATION },
     );
   }, [APPOINTMENT_DURATION, editingAppointment]);
+
+  // Warn when the chosen time overlaps another appointment of the same examiner.
+  const appointmentConflict = useAppointmentConflict(
+    isAppointmentDialogOpen ? appointmentFormData : null,
+    currentClinic?.id,
+    editingAppointment?.id,
+    APPOINTMENT_DURATION,
+  );
+  const newClientConflict = useAppointmentConflict(
+    isNewClientDialogOpen ? newClientFormData : null,
+    currentClinic?.id,
+    undefined,
+    APPOINTMENT_DURATION,
+  );
 
   const [existingClientWarning, setExistingClientWarning] = useState<{
     show: boolean;
@@ -1057,6 +1073,7 @@ export function AppointmentsTable({
         isOpen={isNewClientDialogOpen}
         onClose={closeAllDialogs}
         formData={newClientFormData}
+        conflict={newClientConflict}
         users={users}
         examLayouts={activeExamLayouts}
         saving={isSavingNewClientAppointment}
@@ -1067,7 +1084,13 @@ export function AppointmentsTable({
               ...current,
               exam_layout_id: layout?.id || null,
               exam_name: layout?.name || current.exam_name || "",
-              duration: layout?.appointment_duration || APPOINTMENT_DURATION,
+              duration: durationAfterLayoutChange(
+                current.duration,
+                current.exam_layout_id,
+                layout?.id,
+                activeExamLayouts,
+                APPOINTMENT_DURATION,
+              ),
             }));
             return;
           }
@@ -1102,6 +1125,7 @@ export function AppointmentsTable({
           )}
           <AppointmentFormFields
             formData={appointmentFormData}
+            conflict={appointmentConflict}
             users={users}
             examLayouts={activeExamLayouts}
             onChange={(field, value) => {
@@ -1113,7 +1137,13 @@ export function AppointmentsTable({
                   ...current,
                   exam_layout_id: layout?.id || null,
                   exam_name: layout?.name || current.exam_name || "",
-                  duration: layout?.appointment_duration || APPOINTMENT_DURATION,
+                  duration: durationAfterLayoutChange(
+                    current.duration,
+                    current.exam_layout_id,
+                    layout?.id,
+                    activeExamLayouts,
+                    APPOINTMENT_DURATION,
+                  ),
                 }));
                 return;
               }

@@ -19,12 +19,14 @@ interface AppointmentModalProps {
   editingAppointment: Appointment | null;
   selectedClient: Client | null;
   formData: Omit<Appointment, "id">;
+  conflict?: Appointment | null;
   users: User[];
   examLayouts: ExamLayout[];
   saving: boolean;
   onFieldChange: (
     field:
       | "date"
+      | "duration"
       | "exam_layout_id"
       | "exam_name"
       | "note"
@@ -56,6 +58,7 @@ export function AppointmentModal({
   editingAppointment,
   selectedClient,
   formData,
+  conflict = null,
   users,
   examLayouts,
   saving,
@@ -110,6 +113,7 @@ export function AppointmentModal({
           users={users}
           examLayouts={examLayouts}
           onChange={onFieldChange}
+          conflict={conflict}
           autoDefaultToCurrentUser={!editingAppointment}
           idPrefix="calendar-appointment"
         />

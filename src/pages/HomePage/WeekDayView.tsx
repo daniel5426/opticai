@@ -149,6 +149,7 @@ interface WeekDayViewProps {
     date: Date,
     time: string,
     event?: React.MouseEvent,
+    cellMinutes?: number,
   ) => void;
   handleMouseDown: (e: React.MouseEvent, appointment: Appointment) => void;
   handleResizeStart: (
@@ -405,6 +406,7 @@ export function WeekDayView({
                               e.clientY - e.currentTarget.getBoundingClientRect().top,
                             ),
                             e,
+                            showQuarters ? 15 : slot.durationMinutes,
                           )
                         }
                       >

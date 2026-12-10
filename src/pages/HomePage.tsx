@@ -78,6 +78,8 @@ import { StatisticsSidebar } from "./HomePage/StatisticsSidebar";
 import { MonthView } from "./HomePage/MonthView";
 import { WeekDayView } from "./HomePage/WeekDayView";
 import { AppointmentModal } from "./HomePage/AppointmentModal";
+import { durationAfterLayoutChange, findAppointmentConflict, startAfterBusy } from "@/lib/appointment-duration";
+import { clientFullName } from "@/lib/client-name";
 import { EventModal } from "./HomePage/EventModal";
 import { useAppointmentBlocks } from "./HomePage/useAppointmentBlocks";
 import { useDragAndResize } from "./HomePage/useDragAndResize";
@@ -776,14 +778,22 @@ export default function HomePage() {
   );
 
   const handleTimeSlotClick = useCallback(
-    (date: Date, time: string, event?: React.MouseEvent) => {
+    (date: Date, clickedTime: string, event?: React.MouseEvent, cellMinutes = 15) => {
       event?.preventDefault();
       event?.stopPropagation();
       setAppointmentMenu(null);
       if (movingAppointment) {
-        moveAppointmentToSlot(movingAppointment, date, time);
+        moveAppointmentToSlot(movingAppointment, date, clickedTime);
         return;
       }
+      // A click on a cell that already holds something starts right after it.
+      const dateStr = format(date, "yyyy-MM-dd");
+      const time = startAfterBusy(
+        clickedTime,
+        cellMinutes,
+        [...(appointmentsByDate.get(dateStr) || []), ...(eventsByDate.get(dateStr) || [])],
+        APPOINTMENT_DURATION,
+      );
       prepareSlotAppointmentData(date, time);
       setSlotMenu({
         x: event?.clientX ?? window.innerWidth / 2,
@@ -792,7 +802,14 @@ export default function HomePage() {
         time,
       });
     },
-    [movingAppointment, moveAppointmentToSlot, prepareSlotAppointmentData],
+    [
+      movingAppointment,
+      moveAppointmentToSlot,
+      prepareSlotAppointmentData,
+      appointmentsByDate,
+      eventsByDate,
+      APPOINTMENT_DURATION,
+    ],
   );
 
   const closeAllDialogs = useCallback(() => {
@@ -954,6 +971,26 @@ export default function HomePage() {
     }
   }, [t]);
 
+  const withClientName = useCallback(
+    (appointment: Appointment | null) =>
+      appointment && {
+        ...appointment,
+        client_full_name:
+          appointment.client_full_name ||
+          clientFullName(clientsMap.get(appointment.client_id)) ||
+          undefined,
+      },
+    [clientsMap],
+  );
+  const formConflict = useMemo(
+    () => withClientName(findAppointmentConflict(formData, appointments, editingAppointment?.id, APPOINTMENT_DURATION)),
+    [formData, appointments, editingAppointment?.id, APPOINTMENT_DURATION, withClientName],
+  );
+  const newClientConflict = useMemo(
+    () => withClientName(findAppointmentConflict(newClientFormData, appointments, undefined, APPOINTMENT_DURATION)),
+    [newClientFormData, appointments, APPOINTMENT_DURATION, withClientName],
+  );
+
   const handleExamLayoutChange = useCallback(
     (layoutId: number | null) => {
       const layout = activeExamLayouts.find((item) => item.id === layoutId);
@@ -961,7 +998,13 @@ export default function HomePage() {
         ...prev,
         exam_layout_id: layout?.id || null,
         exam_name: layout?.name || prev.exam_name || "",
-        duration: layout?.appointment_duration || APPOINTMENT_DURATION,
+        duration: durationAfterLayoutChange(
+          prev.duration,
+          prev.exam_layout_id,
+          layout?.id,
+          activeExamLayouts,
+          APPOINTMENT_DURATION,
+        ),
       }));
     },
     [activeExamLayouts, APPOINTMENT_DURATION],
@@ -974,7 +1017,13 @@ export default function HomePage() {
         ...prev,
         exam_layout_id: layout?.id || null,
         exam_name: layout?.name || prev.exam_name,
-        duration: layout?.appointment_duration || APPOINTMENT_DURATION,
+        duration: durationAfterLayoutChange(
+          prev.duration,
+          prev.exam_layout_id,
+          layout?.id,
+          activeExamLayouts,
+          APPOINTMENT_DURATION,
+        ),
       }));
     },
     [activeExamLayouts, APPOINTMENT_DURATION],
@@ -1355,6 +1404,7 @@ export default function HomePage() {
           editingAppointment={editingAppointment}
           selectedClient={selectedClient}
           formData={formData}
+          conflict={isCreateModalOpen ? formConflict : null}
           users={users}
           examLayouts={activeExamLayouts}
           saving={saving}
@@ -1478,6 +1528,7 @@ export default function HomePage() {
           isOpen={isNewClientAppointmentOpen}
           onClose={closeAllDialogs}
           formData={newClientFormData}
+          conflict={isNewClientAppointmentOpen ? newClientConflict : null}
           users={users}
           examLayouts={activeExamLayouts}
           saving={isSavingNewClientAppointment}

@@ -11,13 +11,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Appointment, ExamLayout, User } from "@/lib/db/schema-interface";
 
-export type NewClientAppointmentFormValues = AppointmentFormValues &
-  Pick<Appointment, "duration"> & {
-    email: string;
-    first_name: string;
-    last_name: string;
-    phone_mobile: string;
-  };
+export type NewClientAppointmentFormValues = AppointmentFormValues & {
+  email: string;
+  first_name: string;
+  last_name: string;
+  phone_mobile: string;
+};
 
 export function NewClientAppointmentModal({
   isOpen,
@@ -29,6 +28,7 @@ export function NewClientAppointmentModal({
   onChange,
   onSave,
   idPrefix = "new-client-appointment",
+  conflict = null,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -42,6 +42,7 @@ export function NewClientAppointmentModal({
   ) => void;
   onSave: () => void;
   idPrefix?: string;
+  conflict?: Appointment | null;
 }) {
   return (
     <CustomModal
@@ -116,6 +117,7 @@ export function NewClientAppointmentModal({
           onChange={onChange}
           autoDefaultToCurrentUser
           idPrefix={idPrefix}
+          conflict={conflict}
         />
       </div>
       <div className="mt-4 flex justify-start gap-2" dir="rtl">
