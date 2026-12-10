@@ -4,7 +4,8 @@ import { CalendarEvent } from './schema-interface'
 type Saved = { event?: CalendarEvent; error?: string }
 
 export async function saveCalendarEvent(event: CalendarEvent): Promise<Saved> {
-  const { id, ...body } = event
+  // from_google is read-only on the server.
+  const { id, from_google: _fromGoogle, ...body } = event
   const response = await apiClient.calendarEventRequest<CalendarEvent>(id ? `/${id}` : '', {
     method: id ? 'PUT' : 'POST',
     body: JSON.stringify(id ? { ...body, clinic_id: undefined } : body),

@@ -1,6 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2, Trash2 } from "lucide-react";
+import { CalendarDays, Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CustomModal } from "@/components/ui/custom-modal";
 import { DateInput } from "@/components/ui/date";
@@ -33,7 +33,7 @@ export function EventModal({ event, saving, onChange, onClose, onSave, onDelete 
     <CustomModal
       isOpen={Boolean(event)}
       onClose={onClose}
-      title={t(event?.id ? "calendarEventEditTitle" : "calendarEventNewTitle")}
+      title={t(event?.from_google ? "calendarEventFromGoogle" : event?.id ? "calendarEventEditTitle" : "calendarEventNewTitle")}
       className="border-none sm:max-w-[520px]"
     >
       {event && (
@@ -45,6 +45,12 @@ export function EventModal({ event, saving, onChange, onClose, onSave, onDelete 
             onSave();
           }}
         >
+          {event.from_google && (
+            <p className="text-muted-foreground flex items-start gap-2 text-sm">
+              <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" aria-hidden />
+              {t("calendarEventFromGoogleHint")}
+            </p>
+          )}
           <div className="space-y-2">
             <Label htmlFor="calendar-event-text">{t("calendarEventText")}</Label>
             <Textarea
@@ -80,7 +86,7 @@ export function EventModal({ event, saving, onChange, onClose, onSave, onDelete 
             </div>
           </div>
           <div className="mt-2 flex justify-center gap-2">
-            <Button type="submit" disabled={saving || !event.text.trim()}>
+            <Button type="submit" disabled={saving || (!event.text.trim() && !event.from_google)}>
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : t("calendarEventSave")}
             </Button>
             {event.id && (

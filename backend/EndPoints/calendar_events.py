@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from auth import get_current_user
 from database import get_db
 from models import CalendarEvent, User
+from services.google_calendar import push_entry
 from security.scope import assert_record_clinic, get_scoped_user, normalize_record_clinic, resolve_company_id
 
 router = APIRouter(prefix="/calendar-events", tags=["calendar-events"])
@@ -23,16 +24,20 @@ class CalendarEventIn(BaseModel):
 
     @field_validator("text")
     @classmethod
-    def has_text(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("text is required")
-        return value
+    def trimmed(cls, value: str) -> str:
+        return value.strip()
+
+
+def require_text(payload: CalendarEventIn, row: Optional[CalendarEvent] = None):
+    # An entry added in Google may have no title; it shows as an appointment from Google.
+    if not payload.text and not (row is not None and row.google_event_id):
+        raise HTTPException(422, "text is required")
 
 
 def serialize(row: CalendarEvent) -> dict:
     return {"id": row.id, "clinic_id": row.clinic_id, "user_id": row.user_id, "date": row.date.isoformat(),
-            "time": row.time, "duration": row.duration, "text": row.text}
+            "time": row.time, "duration": row.duration, "text": row.text,
+            "from_google": row.google_event_id is not None}
 
 
 def scoped_event(db: Session, user: User, event_id: int, *, write: bool = False) -> CalendarEvent:
@@ -61,6 +66,7 @@ def list_events(clinic_id: int, start_date: Optional[date] = Query(None), end_da
 
 @router.post("")
 def create_event(payload: CalendarEventIn, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    require_text(payload)
     clinic_id = normalize_record_clinic(db, current_user, payload.clinic_id)
     if payload.user_id is not None:
         get_scoped_user(db, current_user, payload.user_id)
@@ -76,6 +82,7 @@ def create_event(payload: CalendarEventIn, db: Session = Depends(get_db), curren
 def update_event(event_id: int, payload: CalendarEventIn, db: Session = Depends(get_db),
                  current_user: User = Depends(get_current_user)):
     row = scoped_event(db, current_user, event_id, write=True)
+    require_text(payload, row)
     if payload.clinic_id is not None and payload.clinic_id != row.clinic_id:
         raise HTTPException(400, "An event cannot move to another clinic")
     if payload.user_id is not None:
@@ -84,11 +91,14 @@ def update_event(event_id: int, payload: CalendarEventIn, db: Session = Depends(
         setattr(row, key, value)
     db.commit()
     db.refresh(row)
+    push_entry(db, row)  # Entries added in Google move there too.
     return serialize(row)
 
 
 @router.delete("/{event_id}")
 def delete_event(event_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    db.delete(scoped_event(db, current_user, event_id, write=True))
+    row = scoped_event(db, current_user, event_id, write=True)
+    push_entry(db, row, delete=True)
+    db.delete(row)
     db.commit()
     return {"status": "deleted"}

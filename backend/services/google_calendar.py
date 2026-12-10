@@ -199,6 +199,35 @@ def enqueue(db, appointment, previous_owner_id=None, previous_event_id=None, *, 
     appointment.calendar_sync_owned = True
 
 
+def push_entry(db, entry, delete=False):
+    """Send a Prysm change to a calendar entry that came from Google back to its event.
+
+    Best effort: the Prysm change is already saved. If Google cannot be reached, the
+    next change made in Google wins, as it does today.
+    """
+    if not entry.google_event_id or not entry.google_user_id:
+        return False
+    owner = db.get(User, entry.google_user_id)
+    url = events_url(entry.google_calendar_id) + '/' + quote(entry.google_event_id, safe='')
+    try:
+        if delete:
+            response = calendar_request(owner, 'DELETE', url)
+            ok = response.status_code in (200, 204, 404, 410)
+        else:
+            start = datetime.combine(entry.date, datetime.strptime(entry.time, '%H:%M').time()).replace(tzinfo=ZoneInfo('Asia/Jerusalem'))
+            end = start + timedelta(minutes=entry.duration or 30)
+            body = {'start': {'dateTime': start.isoformat(), 'timeZone': 'Asia/Jerusalem'},
+                    'end': {'dateTime': end.isoformat(), 'timeZone': 'Asia/Jerusalem'}}
+            if entry.text:
+                body['summary'] = entry.text
+            response = calendar_request(owner, 'PATCH', url, json=body)
+            ok = response.ok
+    except (CalendarError, requests.RequestException, ValueError):
+        ok = False
+    db.commit()  # Keep any access-token refresh.
+    return ok
+
+
 def payload(db, appointment):
     start = datetime.combine(appointment.date, datetime.strptime(str(appointment.time)[:5], '%H:%M').time()).replace(tzinfo=ZoneInfo('Asia/Jerusalem'))
     client = db.get(Client, appointment.client_id)
