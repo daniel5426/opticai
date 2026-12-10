@@ -2,6 +2,7 @@ import { GoogleCalendarIntegration } from "./GoogleCalendarIntegration";
 import { BarcodeScannerPreferences } from "./BarcodeScannerPreferences";
 import { PrintingPreferences } from "./PrintingPreferences";
 import React, { useState } from "react"
+import { usePhoneShell } from "@/mobile/phone-shell-context";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -46,6 +47,7 @@ export function PersonalProfileTab({
   onProfilePictureRemove,
 }: PersonalProfileTabProps) {
   const { direction } = useAppLocale()
+  const onPhone = usePhoneShell()
   const [openSystemVacation, setOpenSystemVacation] = useState(false)
   const [openAddedVacation, setOpenAddedVacation] = useState(false)
   const [systemVacationRange, setSystemVacationRange] = useState<DateRange | undefined>(undefined)
@@ -141,7 +143,7 @@ export function PersonalProfileTab({
 
   return (
     <div className="space-y-6" dir={direction}>
-      <BarcodeScannerPreferences />
+      {!onPhone && <BarcodeScannerPreferences />}
       <Card className="">
         <CardHeader>
           <CardTitle className="text-right">פרטים אישיים</CardTitle>
@@ -341,6 +343,7 @@ export function PersonalProfileTab({
         </CardContent>
       </Card>
 
+      {!onPhone && (
       <Card className="">
         <CardHeader>
           <CardTitle className="flex items-center justify-start gap-2 text-start">
@@ -439,8 +442,9 @@ export function PersonalProfileTab({
           </div>
         </CardContent>
       </Card>
+      )}
 
-      <PrintingPreferences />
+      {!onPhone && <PrintingPreferences />}
       <GoogleCalendarIntegration />
     </div>
   )
