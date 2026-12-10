@@ -74,7 +74,8 @@ export function SoftOpticMigrationTab({ clinicId, sourceSystem = "softoptic" }: 
   const [exportSummary, setExportSummary] = useState<Record<string, any> | null>(null)
   const [zipPath, setZipPath] = useState<string | null>(null)
   const [includeDocuments, setIncludeDocuments] = useState<boolean | null>(null)
-  const [importUsers, setImportUsers] = useState(false)
+  // On by default: imported users are inactive and keep each exam's real examiner.
+  const [importUsers, setImportUsers] = useState(true)
   const [clientAccountCode, setClientAccountCode] = useState("")
   const [clientImportLimit, setClientImportLimit] = useState("")
   const [exportJobId, setExportJobId] = useState<string | null>(null)
@@ -732,8 +733,8 @@ export function SoftOpticMigrationTab({ clinicId, sourceSystem = "softoptic" }: 
               className="mt-0.5"
             />
             <span>
-              <span className="block font-medium">ייבוא משתמשים ישנים</span>
-              <span className="mt-1 block text-xs text-muted-foreground">כבוי כברירת מחדל. ללא ייבוא, הרשומות ישויכו למשתמש ההסבה בלבד.</span>
+              <span className="block font-medium">{t("migrationImportUsersTitle")}</span>
+              <span className="mt-1 block text-xs text-muted-foreground">{t("migrationImportUsersHint")}</span>
             </span>
           </label>}
 

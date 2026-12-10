@@ -27,6 +27,8 @@ static const ExportPlan EXPORT_PLAN[] = {
   {"tblCrdGlassChecksPrevs", "PerId CheckDate PrevId", "PerId"},
   {"tblCrdClensChecks", "PerId CheckDate UserId ReCheckDate PupDiam CornDiam EyeLidKey BUT ShirR ShirL Ecolor rHR rHL rVR rVL AxHR AxHL rTR rTL rNR rNL rIR rIL rSR rSL DiamR DiamL BC1R BC1L BC2R BC2L OZR OZL PrR PrL SphR SphL CylR CylL AxR AxL MaterR MaterL TintR TintL VAR VAL VA PHR PHL ClensTypeIdR ClensTypeIdL ClensManufIdR ClensManufIdL ClensBrandIdR ClensBrandIdL ClensSolCleanId ClensSolDisinfectId ClensSolRinseId Comments AddR AddL BUTL", "PerId"},
   {"tblCrdBuysWorks", "WorkId WorkDate PerId UserId WorkTypeId CheckDate WorkStatId WorkSupplyId LabId SapakId BagNum PromiseDate DeliverDate Comment FSapakId FLabelId FModel FColor FSize RoleId MaterId BrandId CoatId ModelId ColorId Diam Segment FrameSold Canceled GlassId GlassSapakId LnsSapakId ClensSapakId Wtype", "PerId"},
+  {"tblCrdBuys", "BuyId BuyDate PerId UserId Comment PayedFor Canceled", "PerId"},
+  {"tblCrdBuysCatNums", "CatId BuyId CatNum Quantity Price Discount", "@BuyId"},
   {"tblPerPicture", "PerPicId PerId PicFileName Description ScanDate Notes", "PerId"},
   {"tblCrdDiags", "PerId CheckDate UserId Complaints illnesses OptDiag DocRef Summary", "PerId"},
   {"tblClndrApt", "UserID AptDate AptNum StarTime EndTime AptDesc PerID TookPlace Reminder", "PerID"},

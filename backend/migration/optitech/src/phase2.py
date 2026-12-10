@@ -543,6 +543,13 @@ def upsert_users(
     skipped_rows: List[Dict[str, Any]] = []
     user_username_map: List[Dict[str, Any]] = []
     links_by_raw_ref, targets_by_id = load_trace_index(db, clinic_id=clinic_id, target_model="User")
+    # Staff often already have a Prysm user (created when the clinic opened).
+    # An OptiTech user with the same name is linked to that user, not duplicated.
+    existing_by_name: Dict[str, User] = {}
+    for existing in db.query(User).filter(User.company_id == company_id, User.is_active.is_(True)).all():
+        name = " ".join((existing.full_name or "").split())
+        if name and (existing.clinic_id in (None, clinic_id)) and not (existing.username or "").startswith("optitech-"):
+            existing_by_name.setdefault(name, existing)
 
     for seed_batch in batched(user_seeds):
         pending_creates: List[Tuple[NormalizedUserSeed, Dict[str, Any], Dict[str, Any], Optional[Any], User]] = []
@@ -575,6 +582,14 @@ def upsert_users(
                 )
                 continue
             user = targets_by_id.get(link.target_id) if link else None
+            if user is None and link is None:
+                user = existing_by_name.get(" ".join((payload["full_name"] or "").split()))
+            if user is not None and user.username != payload["username"]:
+                # A Prysm user the clinic created: link it, never overwrite it.
+                targets_by_id[user.id] = user
+                pending_updates.append((seed, payload, unmapped_fields, link, user))
+                counters.updated += 1
+                continue
             existing_user_id = user.id if user is not None else None
             ensure_username_available(db, payload["username"], existing_user_id=existing_user_id)
             if user is None:
