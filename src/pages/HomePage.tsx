@@ -1048,7 +1048,7 @@ export default function HomePage() {
   }, [APPOINTMENT_DURATION, currentClinic?.id, currentUser?.id, slotMenu]);
 
   const handleSaveEvent = useCallback(async () => {
-    if (!editingEvent || !editingEvent.text.trim() || isSavingEvent) return;
+    if (!editingEvent || (!editingEvent.text.trim() && !editingEvent.from_google) || isSavingEvent) return;
     setIsSavingEvent(true);
     const { event, error } = await saveCalendarEvent({ ...editingEvent, text: editingEvent.text.trim() });
     setIsSavingEvent(false);
@@ -1070,6 +1070,19 @@ export default function HomePage() {
     setEvents((current) => current.filter((item) => item.id !== id));
     setEditingEvent(null);
     toast.success(t("calendarEventDeleted"));
+  }, [t]);
+
+  const handleEventChange = useCallback(async (event: CalendarEvent, changes: Pick<CalendarEvent, "date" | "time" | "duration">) => {
+    const moved = { ...event, ...changes };
+    setEvents((current) => current.map((item) => (item.id === event.id ? moved : item)));
+    const { event: saved, error } = await saveCalendarEvent(moved);
+    if (!saved) {
+      console.error("Error moving calendar event:", error);
+      setEvents((current) => current.map((item) => (item.id === event.id ? event : item)));
+      toast.error(t("calendarEventSaveFailed"));
+      return;
+    }
+    setEvents((current) => current.map((item) => (item.id === saved.id ? saved : item)));
   }, [t]);
 
   const openNewClientFlowFromSlot = useCallback(() => {
@@ -1384,6 +1397,7 @@ export default function HomePage() {
                     suppressClickRef={suppressClickRef}
                     getEventsForDate={getEventsForDate}
                     onEventClick={setEditingEvent}
+                    onEventChange={handleEventChange}
                   />
                 )}
               </CardContent>

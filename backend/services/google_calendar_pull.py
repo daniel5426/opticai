@@ -167,7 +167,7 @@ def import_event(db, user_id, lease, calendar_id, clinic_id, event):
         db.delete(row)
         return
     day, at, duration = target
-    text = (event.get('summary') or '').strip()[:500] or 'Google Calendar'
+    text = (event.get('summary') or '').strip()[:500]  # Empty titles show as an appointment from Google.
     if row is None:
         db.add(CalendarEvent(company_id=company_id, clinic_id=clinic_id, user_id=user_id, date=day, time=at,
             duration=duration, text=text, google_user_id=user_id, google_calendar_id=calendar_id, google_event_id=event['id']))

@@ -12,7 +12,7 @@ const client = {
   phone_mobile: "050-1234567",
 } as Client
 
-function renderCalendar(blockHeight: number, events: CalendarEvent[] = [], onEventClick = vi.fn(), note?: string) {
+function renderCalendar(blockHeight: number, events: CalendarEvent[] = [], onEventClick = vi.fn(), note?: string, onEventChange = vi.fn()) {
   const appointment = {
     id: 1,
     time: "10:30:00.000",
@@ -32,8 +32,8 @@ function renderCalendar(blockHeight: number, events: CalendarEvent[] = [], onEve
         hourHeight={95}
         onHourHeightChange={() => {}}
         visibleDates={[new Date(2026, 7, 2)]}
-        timeSlots={[{ time: "10:30", startMinutes: 630, durationMinutes: 30 }]}
-        totalWorkMinutes={30}
+        timeSlots={[{ time: "10:30", startMinutes: 630, durationMinutes: 30 }, { time: "11:00", startMinutes: 660, durationMinutes: 60 }]}
+        totalWorkMinutes={90}
         currentUser={null}
         holidaysByDate={{}}
         clients={[client]}
@@ -56,6 +56,7 @@ function renderCalendar(blockHeight: number, events: CalendarEvent[] = [], onEve
         suppressClickRef={{ current: false }}
         getEventsForDate={() => events}
         onEventClick={onEventClick}
+        onEventChange={onEventChange}
       />
     </div>
   )
@@ -123,5 +124,32 @@ describe("WeekDayView general events", () => {
     expect(card.style.top).toBe("0px")
     fireEvent.click(card)
     expect(onEventClick).toHaveBeenCalledWith(event)
+  })
+
+  test("moves an event by dragging it, snapped to five minutes, without opening it", () => {
+    const event = { id: 3, date: "2026-08-02", time: "10:30", duration: 30, text: "ישיבת צוות" }
+    const onEventClick = vi.fn()
+    const onEventChange = vi.fn()
+    renderCalendar(48, [event], onEventClick, undefined, onEventChange)
+    const card = screen.getByTitle(/ישיבת צוות$/)
+    fireEvent.mouseDown(card, { button: 0, clientX: 10, clientY: 100 })
+    // 95px per hour: 38px is 24 minutes, which snaps to 25.
+    fireEvent.mouseMove(window, { clientX: 10, clientY: 138 })
+    fireEvent.mouseUp(window)
+    fireEvent.click(card)
+    expect(onEventChange).toHaveBeenCalledWith(event, { date: "2026-08-02", time: "10:55", duration: 30 })
+    expect(onEventClick).not.toHaveBeenCalled()
+  })
+
+  test("changes an event's length by dragging its bottom edge", () => {
+    const event = { id: 3, date: "2026-08-02", time: "10:30", duration: 30, text: "" , from_google: true }
+    const onEventChange = vi.fn()
+    renderCalendar(48, [event], vi.fn(), undefined, onEventChange)
+    const card = screen.getByTitle(/10:30 - 11:00/)
+    expect(card).toHaveTextContent("Google")
+    fireEvent.mouseDown(card.lastElementChild as Element, { button: 0, clientX: 10, clientY: 100 })
+    fireEvent.mouseMove(window, { clientX: 10, clientY: 124 })
+    fireEvent.mouseUp(window)
+    expect(onEventChange).toHaveBeenCalledWith(event, { date: "2026-08-02", time: "10:30", duration: 45 })
   })
 })
