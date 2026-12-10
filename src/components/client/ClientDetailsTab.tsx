@@ -33,6 +33,7 @@ import {
 import { useAppLocale } from "@/localization/use-app-locale"
 import { todayIsoDate } from "@/lib/iso-date"
 import { clientFullName } from "@/lib/client-name";
+import { completeIsraeliId, hasInvalidIsraeliIdCheckDigit } from "@/lib/israeli-id";
 
 
 // Custom label component
@@ -89,6 +90,9 @@ export function ClientDetailsTab({
     enabled: showEditableFields,
     excludeClientId: draft.id,
   })
+  // An ID typed without its check digit, as the old systems were used, gets an offer to complete it.
+  const completedNationalId = completeIsraeliId(formData.national_id)
+  const invalidCheckDigit = hasInvalidIsraeliIdCheckDigit(formData.national_id)
   const healthFundValue = formData.health_fund || ''
   const statusValue = formData.status || ''
   const statusOptions = getClientStatusOptions(healthFundValue)
@@ -695,6 +699,24 @@ export function ClientDetailsTab({
                   className={`text-sm h-9 disabled:opacity-100 disabled:cursor-default ${duplicateClient ? "border-amber-500 focus-visible:ring-amber-500/30" : ""}`}
                   placeholder={showEditableFields ? "הכנס תעודת זהות" : ""}
                 />
+                {showEditableFields && completedNationalId && (
+                  <p role="status" className="flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
+                    <span>{t("clientNationalIdMissingCheckDigit")}</span>
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => onFieldChange('national_id', completedNationalId)}
+                      className="font-medium text-primary underline underline-offset-2"
+                    >
+                      {t("clientNationalIdComplete", { id: completedNationalId })}
+                    </button>
+                  </p>
+                )}
+                {showEditableFields && invalidCheckDigit && (
+                  <p role="status" className="text-xs text-amber-700 dark:text-amber-400">
+                    {t("clientNationalIdInvalidCheckDigit")}
+                  </p>
+                )}
                 {duplicateClient && (
                   <p id="national-id-duplicate" role="status" className="flex flex-wrap items-center gap-x-1 text-xs text-amber-700 dark:text-amber-400">
                     <span>{t("clientNationalIdExists")}</span>
