@@ -53,12 +53,12 @@ export function ClientPicker({ onPick, onNew }: { onPick: (client: Client) => vo
         />
       </div>
       <button type="button" onClick={() => onNew(text.trim())} className="text-primary flex min-h-12 w-full items-center gap-3 text-start text-base font-medium">
-        <span className="bg-primary/10 grid size-10 place-items-center rounded-full"><UserPlus className="size-5" aria-hidden="true" /></span>
+        <UserPlus className="size-5" aria-hidden="true" />
         {t("mobile.newClient")}
       </button>
       {!term && clients.length > 0 && <h3 className="text-muted-foreground text-sm">{t("mobile.recentClients")}</h3>}
       {list.isLoading ? (
-        <div className="space-y-2">{[0, 1, 2, 3].map((row) => <Skeleton key={row} className="h-14 w-full rounded-xl" />)}</div>
+        <div className="space-y-2">{[0, 1, 2, 3].map((row) => <Skeleton key={row} className="h-14 w-full rounded-lg" />)}</div>
       ) : list.isError ? (
         <p className="text-muted-foreground py-6 text-center">{t("mobile.loadFailed")}</p>
       ) : term && !clients.length ? (

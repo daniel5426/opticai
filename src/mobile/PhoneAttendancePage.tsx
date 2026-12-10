@@ -64,12 +64,13 @@ export default function PhoneAttendancePage() {
   const shown = showIdle ? rows : worked;
 
   return (
-    <div dir={direction} className="no-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pt-2 pb-8">
+    <div dir={direction} className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-8">
       <div className="flex min-h-11 items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">{t("mobile.attendanceTitle")}</h1>
+        <h1 className="text-base font-semibold">{t("mobile.attendanceTitle")}</h1>
         {users.data && <AddShift users={users.data} defaultDate={range.to || today} />}
       </div>
       <PhoneSegments
+        className="mt-1"
         label={t("mobile.period")}
         value={period}
         onChange={(next) => { setPeriod(next); setOpenWorker(null); }}
@@ -80,12 +81,12 @@ export default function PhoneAttendancePage() {
         ]}
       />
 
-      <div className="bg-card grid grid-cols-2 rounded-2xl py-4 shadow-sm">
-        <div className="border-border/60 border-e px-4">
+      <div className="grid grid-cols-2 gap-4 py-5">
+        <div>
           <p className="text-muted-foreground text-sm">{t("teamHoursTotal")}</p>
           {loading ? <Skeleton className="mt-2 h-7 w-24" /> : <Duration minutes={total} className="mt-1 text-2xl font-semibold" />}
         </div>
-        <div className="px-4">
+        <div>
           <p className="text-muted-foreground text-sm">{t(period === "lastMonth" ? "teamHoursActiveWorkers" : "mobile.workingNow")}</p>
           {loading ? <Skeleton className="mt-2 h-7 w-12" /> : (
             <p className="mt-1 flex items-center gap-2 text-2xl font-semibold tabular-nums">
@@ -97,7 +98,7 @@ export default function PhoneAttendancePage() {
       </div>
 
       {loading ? (
-        <div className="space-y-2">{[0, 1, 2].map((row) => <Skeleton key={row} className="h-18 w-full rounded-2xl" />)}</div>
+        <div className="space-y-2">{[0, 1, 2].map((row) => <Skeleton key={row} className="h-16 w-full rounded-lg" />)}</div>
       ) : failed ? (
         <div className="py-8 text-center">
           <p className="text-muted-foreground mb-4">{t("teamHoursLoadError")}</p>
@@ -105,21 +106,21 @@ export default function PhoneAttendancePage() {
         </div>
       ) : (
         <>
-          {!shown.length && <p className="text-muted-foreground bg-card rounded-2xl px-4 py-8 text-center shadow-sm">{t(period === "today" ? "mobile.nobodyToday" : "mobile.nobodyInPeriod")}</p>}
-          <ul className="space-y-2">
+          {!shown.length && <p className="text-muted-foreground border-border border-t py-6">{t(period === "today" ? "mobile.nobodyToday" : "mobile.nobodyInPeriod")}</p>}
+          <ul className="border-border divide-border divide-y border-t">
             {shown.map(({ user, row, name, working: onShift }) => {
               const open = openWorker === user.id && row.shifts > 0;
               return (
-                <li key={user.id} className="bg-card overflow-hidden rounded-2xl shadow-sm">
+                <li key={user.id}>
                   <button
                     type="button"
                     disabled={!row.shifts}
                     aria-expanded={row.shifts ? open : undefined}
                     onClick={() => setOpenWorker(open ? null : user.id!)}
-                    className="flex min-h-18 w-full items-center gap-3 px-3.5 py-3 text-start"
+                    className="flex min-h-16 w-full items-center gap-3 py-2.5 text-start"
                   >
                     <span className="relative shrink-0">
-                      <span className="bg-primary/10 text-primary grid size-11 place-items-center overflow-hidden rounded-full text-base font-semibold">
+                      <span className="bg-muted grid size-10 place-items-center overflow-hidden rounded-full text-base font-semibold">
                         {user.profile_picture ? <img src={user.profile_picture} alt="" className="size-full object-cover" /> : Array.from(name)[0]?.toUpperCase()}
                       </span>
                       {onShift && <span className="border-card absolute end-0 bottom-0 size-3.5 rounded-full border-2 bg-emerald-500" aria-hidden="true" />}

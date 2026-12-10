@@ -13,7 +13,8 @@ import i18n from "@/localization/i18n";
 import mobile from "@/localization/mobile.json";
 
 const route = vi.hoisted(() => ({ pathname: "/dashboard", navigate: vi.fn() }));
-vi.mock("@tanstack/react-router", () => ({ useLocation: () => ({ pathname: route.pathname }), useNavigate: () => route.navigate }));
+vi.mock("@tanstack/react-router", () => ({ useLocation: () => ({ pathname: route.pathname }), useNavigate: () => route.navigate,
+  useCanGoBack: () => false, useRouter: () => ({ navigate: route.navigate, history: { back: vi.fn() } }) }));
 vi.mock("@/components/GuardedRouterLink", () => ({
   GuardedRouterLink: ({ to, search, children, ...props }: any) => <a href={to} {...props}>{children}</a>,
 }));
@@ -96,9 +97,7 @@ it("keeps the main places in the tab bar and the rest under More", async () => {
 
   fireEvent.click(tabs.getByRole("button", { name: "עוד" }));
   const more = within(await screen.findByRole("dialog"));
-  for (const path of ["/clients", "/orders", "/exams", "/inventory", "/referrals", "/files", "/settings", "/control-center/users"]) {
-    expect(more.getAllByRole("link").map((link) => link.getAttribute("href"))).toContain(path);
-  }
+  expect(more.getAllByRole("link").map((link) => link.getAttribute("href")).slice(0, 5)).toEqual(["/clients", "/orders", "/inventory", "/campaigns", "/settings"]);
   expect(more.getByText("User menu")).toBeInTheDocument();
 });
 it("switches branch from the header, and the switch can be called off", async () => {
@@ -120,4 +119,20 @@ it("has every phone string in Hebrew, English and French", () => {
     [...new Set(Object.keys(mobile[language]).map((key) => key.replace(/_(zero|one|two|many|other)$/, "")))].sort();
   expect(names("en")).toEqual(names("he"));
   expect(names("fr")).toEqual(names("he"));
+});
+
+it.each(["/exams", "/referrals", "/exam-layouts/4", "/clients/5/exams/6", "/clients/5/referrals/6"])("says that %s needs a computer", (pathname) => {
+  rememberBranchChosen(7);
+  route.pathname = pathname;
+  app();
+  expect(screen.getByText("העמוד הזה זמין רק במחשב")).toBeInTheDocument();
+  expect(screen.queryByText("Screen")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "חזרה" }));
+  expect(route.navigate).toHaveBeenCalledWith({ to: "/dashboard" });
+});
+it.each(["/clients", "/clients/5", "/clients/5/orders/6", "/orders", "/settings"])("keeps %s on the phone", (pathname) => {
+  rememberBranchChosen(7);
+  route.pathname = pathname;
+  app();
+  expect(screen.getByText("Screen")).toBeInTheDocument();
 });

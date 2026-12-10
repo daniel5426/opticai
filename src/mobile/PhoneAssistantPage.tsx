@@ -21,8 +21,8 @@ export default function PhoneAssistantPage() {
   }
   return (
     <div dir={direction} className="flex min-h-0 flex-1 flex-col">
-      <div className="bg-background/90 border-border/60 flex min-h-12 shrink-0 items-center justify-between gap-2 border-b px-4 pb-1">
-        <h1 className="truncate text-base font-medium">{t("smartAssistant")}</h1>
+      <div className="border-border flex min-h-11 shrink-0 items-center justify-between gap-2 border-b px-4 pb-1">
+        <h1 className="truncate text-base font-semibold">{t("smartAssistant")}</h1>
         <AgentChatActions compact />
       </div>
       <div ref={agent.setFullPageHost} id="agent-full-host" className="flex min-h-0 flex-1 flex-col" />

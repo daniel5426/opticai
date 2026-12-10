@@ -33,7 +33,7 @@ export function PhoneSheet({
       <DrawerContent
         dir={direction}
         {...(description ? {} : { "aria-describedby": undefined })}
-        className="mx-auto max-w-xl rounded-t-3xl! outline-none border-t-0! data-[vaul-drawer-direction=bottom]:max-h-[92dvh]! [&>div:first-child]:mt-2.5 [&>div:first-child]:h-1.5 [&>div:first-child]:w-10"
+        className="mx-auto max-w-xl rounded-t-2xl! outline-none border-t-0! data-[vaul-drawer-direction=bottom]:max-h-[92dvh]! [&>div:first-child]:mt-2.5 [&>div:first-child]:h-1.5 [&>div:first-child]:w-10"
       >
         <div className="flex items-start gap-3 px-5 pt-3 pb-2">
           <div className="min-w-0 flex-1 text-start">
@@ -43,9 +43,9 @@ export function PhoneSheet({
           <DrawerClose
             disabled={locked}
             aria-label={t("mobile.close")}
-            className="bg-muted text-muted-foreground grid size-9 shrink-0 place-items-center rounded-full"
+            className="text-muted-foreground -me-2 grid size-10 shrink-0 place-items-center"
           >
-            <X className="size-4.5" aria-hidden="true" />
+            <X className="size-5.5" aria-hidden="true" />
           </DrawerClose>
         </div>
         <div
@@ -67,7 +67,7 @@ export function PhoneSheet({
 
 /** Text of 16px and up, or iOS zooms the page in when the field gets focus. */
 export const phoneFieldClassName =
-  "bg-foreground/5 text-foreground placeholder:text-muted-foreground focus-visible:ring-ring h-12 w-full min-w-0 appearance-none rounded-xl border-0 px-3.5 text-start text-base outline-none focus-visible:ring-2 disabled:opacity-60";
+  "bg-foreground/5 text-foreground placeholder:text-muted-foreground focus-visible:ring-ring h-12 w-full min-w-0 appearance-none rounded-lg border-0 px-3.5 text-start text-base outline-none focus-visible:ring-2 disabled:opacity-60";
 
 export function PhoneField({ label, htmlFor, children, className }: { label: string; htmlFor: string; children: React.ReactNode; className?: string }) {
   return (
@@ -93,7 +93,7 @@ export function PhoneSegments<T extends string>({
   className?: string;
 }) {
   return (
-    <div role="group" aria-label={label} className={cn("bg-foreground/6 flex rounded-xl p-1", className)}>
+    <div role="group" aria-label={label} className={cn("bg-foreground/6 flex rounded-lg p-0.5", className)}>
       {options.map((option) => (
         <button
           key={option.value}
@@ -101,7 +101,7 @@ export function PhoneSegments<T extends string>({
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
           className={cn(
-            "min-h-9 min-w-0 flex-1 truncate rounded-lg px-1.5 text-sm transition-colors",
+            "min-h-9 min-w-0 flex-1 truncate rounded-md px-1.5 text-sm",
             value === option.value ? "bg-card text-foreground font-semibold shadow-sm" : "text-muted-foreground",
           )}
         >

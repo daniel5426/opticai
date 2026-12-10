@@ -87,8 +87,8 @@ it("moves an appointment after press and hold, and can undo it", async () => {
   const block = await screen.findByRole("button", { name: /Levi Noa/ });
   touch("Down", block, 100);
   await hold();
-  touch("Move", block, 100 + 76);
-  touch("Up", block, 100 + 76);
+  touch("Move", block, 100 + 64);
+  touch("Up", block, 100 + 64);
   expect(await screen.findByRole("button", { name: /^11:00–11:30 Levi Noa/ })).toBeInTheDocument();
   expect(apiClient.updateAppointment).toHaveBeenCalledWith(11, expect.objectContaining({ client_id: 501, clinic_id: 1, date: today, time: "11:00", duration: 30 }));
   await waitFor(() => expect(toast.success).toHaveBeenCalled());
@@ -114,8 +114,8 @@ it("makes an appointment longer with its bottom handle", async () => {
   expect(apiClient.updateAppointment).not.toHaveBeenCalled();
   const handle = view.container.querySelector('[data-resize="end"]')!;
   touch("Down", handle, 120);
-  touch("Move", handle, 120 + 38);
-  touch("Up", handle, 120 + 38);
+  touch("Move", handle, 120 + 32);
+  touch("Up", handle, 120 + 32);
   await waitFor(() => expect(apiClient.updateAppointment).toHaveBeenCalledWith(11, expect.objectContaining({ time: "10:00", duration: 60 })));
 });
 it("puts an appointment back when the server refuses the new time", async () => {
@@ -124,8 +124,8 @@ it("puts an appointment back when the server refuses the new time", async () => 
   const block = await screen.findByRole("button", { name: /Levi Noa/ });
   touch("Down", block, 100);
   await hold();
-  touch("Move", block, 176);
-  touch("Up", block, 176);
+  touch("Move", block, 164);
+  touch("Up", block, 164);
   await waitFor(() => expect(toast.error).toHaveBeenCalled());
   expect(screen.getByRole("button", { name: /^10:00–10:30 Levi Noa/ })).toBeInTheDocument();
   expect(toast.success).not.toHaveBeenCalled();
@@ -177,4 +177,33 @@ it("says so when the calendar cannot be loaded, instead of showing a free day", 
   app();
   expect(await screen.findByText("The calendar could not be loaded")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Add to calendar" })).not.toBeInTheDocument();
+});
+
+it("shows the month with every day's items and opens a day from it", async () => {
+  app();
+  await screen.findByRole("button", { name: /Levi Noa/ });
+  fireEvent.click(screen.getByRole("button", { name: "Month" }));
+  const day = await screen.findByRole("button", { current: "date" });
+  await waitFor(() => expect(day).toHaveTextContent("Levi Noa"));
+  expect(day).toHaveTextContent("Staff meeting");
+  const month = (date: Date) => format(date, "yyyy-MM-dd");
+  const [, from, to] = vi.mocked(apiClient.getDashboardHome).mock.lastCall!;
+  expect(from! <= month(new Date(new Date().getFullYear(), new Date().getMonth(), 1))).toBe(true);
+  expect(to! >= month(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0))).toBe(true);
+  fireEvent.click(day);
+  expect(await screen.findByRole("button", { name: /^10:00–10:30 Levi Noa/ })).toBeInTheDocument();
+});
+it("stretches the hours by dragging them, remembers it, and resets on a double tap", async () => {
+  const view = app();
+  await screen.findByRole("button", { name: /Levi Noa/ });
+  const hours = () => view.container.querySelector("[data-stretch]")!;
+  expect(screen.queryByText("10:30")).not.toBeInTheDocument();
+  touch("Down", hours(), 64);
+  touch("Move", hours(), 128);
+  touch("Up", hours(), 128);
+  expect(localStorage.getItem("prysm:phone-hour-height")).toBe("128");
+  expect(screen.getByText("10:30")).toBeInTheDocument();
+  fireEvent.doubleClick(hours());
+  expect(localStorage.getItem("prysm:phone-hour-height")).toBe("64");
+  expect(apiClient.updateAppointment).not.toHaveBeenCalled();
 });

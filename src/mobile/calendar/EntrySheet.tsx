@@ -149,7 +149,7 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
       locked={saving}
       title={t(item ? (isAppointment ? "mobile.editAppointment" : "calendarEventEditTitle") : "mobile.addToCalendar")}
       footer={
-        <Button type="submit" form="phone-entry" disabled={!ready || saving} className="h-12 flex-1 rounded-xl text-base">
+        <Button type="submit" form="phone-entry" disabled={!ready || saving} className="h-12 flex-1 rounded-lg text-base">
           {saving ? <Loader2 className="size-5 animate-spin" aria-label={t("loading")} /> : t(isAppointment ? "mobile.saveAppointment" : "mobile.saveEvent")}
         </Button>
       }
@@ -166,7 +166,7 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
 
         {isAppointment ? (
           <>
-            <button type="button" onClick={() => setChoosing(true)} className="bg-foreground/5 flex min-h-14 w-full items-center gap-3 rounded-xl px-3.5 py-2 text-start">
+            <button type="button" onClick={() => setChoosing(true)} className="bg-foreground/5 flex min-h-14 w-full items-center gap-3 rounded-lg px-3.5 py-2 text-start">
               <UserRound className="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1">
                 <span className={cn("block truncate text-base", client || newClient ? "font-medium" : "text-muted-foreground")}>
@@ -214,7 +214,7 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
                 type="button"
                 aria-pressed={form.duration === minutes}
                 onClick={() => set({ duration: minutes })}
-                className="bg-foreground/5 aria-pressed:bg-primary aria-pressed:text-primary-foreground min-h-11 min-w-14 shrink-0 rounded-xl px-3 text-base tabular-nums"
+                className="bg-foreground/5 aria-pressed:bg-primary aria-pressed:text-primary-foreground min-h-11 min-w-14 shrink-0 rounded-lg px-3 text-base tabular-nums"
               >
                 {minutes}
               </button>
@@ -223,7 +223,7 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
         </div>
 
         {conflict && (
-          <p role="alert" className="bg-destructive/10 text-destructive flex items-start gap-2 rounded-xl px-3.5 py-3 text-sm">
+          <p role="alert" className="bg-destructive/10 text-destructive flex items-start gap-2 rounded-lg px-3.5 py-3 text-sm">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             {(() => {
               const name = clientFullName(calendar.clients.get(conflict.client_id));

@@ -1,16 +1,16 @@
 import React from "react";
 import { createPortal } from "react-dom";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useCanGoBack, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import {
-  ArrowRightLeft, Bot, Building2, CalendarDays, ChartNoAxesCombined, ChevronDown, CircleHelp, Clock, Ellipsis, Eye, FileText,
-  LayoutGrid, ListChecks, Megaphone, MonitorSmartphone, Package, Search, Send, Settings, ShoppingBag, UserCog, Users,
+  ArrowRightLeft, Bot, CalendarDays, ChartNoAxesColumn, ChevronDown, CircleHelp, Clock, Ellipsis, Megaphone, Monitor, Package, Search, Settings, ShoppingBag, Users,
 } from "lucide-react";
 import { GlobalAgentPanel } from "@/components/agent/GlobalAgentPanel";
 import { ClientSidebar } from "@/components/ClientSidebar";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import { GuardedRouterLink } from "@/components/GuardedRouterLink";
 import { NavUser } from "@/components/nav-user";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { useUser } from "@/contexts/UserContext";
@@ -20,6 +20,7 @@ import { useAppLocale } from "@/localization/use-app-locale";
 import { cn } from "@/utils/tailwind";
 import { BranchPicker } from "./BranchPicker";
 import { rememberDashboardScope } from "./dashboard-scope";
+import { isComputerOnlyPage } from "./computer-only";
 import { PhoneSheet } from "./PhoneSheet";
 import { chooseDesktopSite } from "./phone-device";
 import { branchChosenToday, rememberBranchChosen, useBranches } from "./use-branches";
@@ -28,42 +29,41 @@ import "./phone-shell.css";
 
 const TABS = [
   { to: "/dashboard", label: "calendar", icon: CalendarDays },
-  { to: "/control-center/dashboard", label: "dashboard", icon: ChartNoAxesCombined },
+  { to: "/control-center/dashboard", label: "dashboard", icon: ChartNoAxesColumn },
   { to: "/ai-assistant", label: "mobile.assistantTab", icon: Bot },
   { to: "/worker-stats", label: "mobile.attendanceTab", icon: Clock },
 ] as const;
 
 const MORE = [
-  {
-    title: "mobile.moreClinic",
-    items: [
-      { to: "/clients", label: "clients", icon: Users },
-      { to: "/orders", label: "orders", icon: ShoppingBag },
-      { to: "/exams", label: "exams", icon: Eye },
-      { to: "/inventory", label: "inventory", icon: Package },
-      { to: "/appointments", label: "appointments", icon: ListChecks },
-      { to: "/referrals", label: "referrals", icon: Send },
-      { to: "/files", label: "files", icon: FileText },
-      ...(campaignsEnabled ? [{ to: "/campaigns", label: "campaigns", icon: Megaphone }] : []),
-    ],
-  },
-  {
-    title: "mobile.moreManage",
-    items: [
-      { to: "/control-center/users", label: "users", icon: UserCog },
-      { to: "/control-center/clinics", label: "clinics", icon: Building2 },
-      { to: "/exam-layouts", label: "examPreview.layouts", icon: LayoutGrid },
-      { to: "/settings", label: "settings", icon: Settings },
-    ],
-  },
+  { to: "/clients", label: "clients", icon: Users },
+  { to: "/orders", label: "orders", icon: ShoppingBag },
+  { to: "/inventory", label: "inventory", icon: Package },
+  ...(campaignsEnabled ? [{ to: "/campaigns", label: "campaigns", icon: Megaphone }] : []),
+  { to: "/settings", label: "settings", icon: Settings },
 ];
 
-function TabButton({ active, label, icon: Icon, ...props }: { active: boolean; label: string; icon: typeof Bot } & React.ComponentProps<"span">) {
+const moreRow = "active:bg-muted flex min-h-13 w-full items-center gap-4 px-5 text-start text-base";
+
+/** Opened from a link or a search result to a page that only works on a computer. */
+function ComputerOnly() {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
   return (
-    <span className={cn("flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] leading-tight", active ? "text-primary font-semibold" : "text-muted-foreground")} {...props}>
-      <span className={cn("grid h-7 w-14 place-items-center rounded-full transition-colors", active && "bg-primary/12")}>
-        <Icon className="size-5.5" strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" />
-      </span>
+    <div className="m-auto max-w-xs p-6 text-center">
+      <p className="text-base font-medium">{t("mobile.computerOnly")}</p>
+      <div className="mt-5 grid gap-2">
+        <Button className="h-12 text-base" onClick={() => (canGoBack ? router.history.back() : void router.navigate({ to: "/dashboard" }))}>{t("goBack")}</Button>
+        <Button variant="ghost" className="h-12 text-base" onClick={() => chooseDesktopSite(true)}>{t("mobile.desktopSite")}</Button>
+      </div>
+    </div>
+  );
+}
+
+function TabButton({ active, label, icon: Icon }: { active: boolean; label: string; icon: typeof Bot }) {
+  return (
+    <span className={cn("flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] leading-none", active ? "text-primary font-semibold" : "text-muted-foreground")}>
+      <Icon className="size-6" strokeWidth={active ? 2.25 : 1.75} aria-hidden="true" />
       {label}
     </span>
   );
@@ -111,10 +111,10 @@ export function PhoneShell({ banner, children }: { banner?: React.ReactNode; chi
 
   return (
     <SidebarProvider dir={direction} className="min-h-0!">
-      <div data-phone-shell className="bg-canvas fixed inset-x-0 top-0 flex h-dvh flex-col overflow-hidden" style={style}>
+      <div data-phone-shell className="bg-background fixed inset-x-0 top-0 flex h-dvh flex-col overflow-hidden" style={style}>
         {banner}
         {activeTab ? (
-          <header className="bg-background/90 flex shrink-0 items-center gap-2 px-4 pt-[calc(0.375rem+env(safe-area-inset-top))] pb-1.5" dir={direction}>
+          <header className="bg-background flex shrink-0 items-center gap-2 px-4 pt-[calc(0.375rem+env(safe-area-inset-top))] pb-1.5" dir={direction}>
             <button
               type="button"
               onClick={() => setPicking(true)}
@@ -133,7 +133,7 @@ export function PhoneShell({ banner, children }: { banner?: React.ReactNode; chi
         {/* Pages without a phone screen of their own put their header here. */}
         <div className="bg-background sticky top-0 shrink-0 overflow-x-auto pt-[env(safe-area-inset-top)] empty:hidden no-scrollbar" id="header-container" />
         <main className="relative flex min-h-0 flex-1 overflow-hidden">
-          <div className="no-scrollbar flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">{needsBranch ? null : children}</div>
+          <div className={cn("no-scrollbar flex min-h-0 min-w-0 flex-1 flex-col overflow-auto", !activeTab && "bg-canvas")}>{needsBranch ? null : isComputerOnlyPage(pathname) ? <ComputerOnly /> : children}</div>
           {currentClinic?.id && !activeTab && <ClientSidebar />}
           <GlobalAgentPanel />
         </main>
@@ -157,41 +157,27 @@ export function PhoneShell({ banner, children }: { banner?: React.ReactNode; chi
       </div>
 
       <PhoneSheet open={moreOpen} onClose={() => setMoreOpen(false)} title={t("mobile.more")}>
-        <div className="space-y-5">
-          {MORE.map((group) => (
-            <section key={group.title}>
-              <h3 className="text-muted-foreground mb-2 text-sm">{t(group.title)}</h3>
-              <div className="grid grid-cols-4 gap-2">
-                {group.items.map(({ to, label, icon: Icon }) => (
-                  <GuardedRouterLink
-                    key={to}
-                    to={to as any}
-                    onClick={() => setMoreOpen(false)}
-                    aria-current={pathname.startsWith(to) ? "page" : undefined}
-                    className="aria-[current=page]:text-primary flex min-w-0 flex-col items-center gap-1.5 rounded-xl py-2 text-center text-xs leading-tight"
-                  >
-                    <span className="bg-primary/10 text-primary grid size-12 place-items-center rounded-2xl"><Icon className="size-5.5" aria-hidden="true" /></span>
-                    <span className="w-full break-words">{t(label)}</span>
-                  </GuardedRouterLink>
-                ))}
-              </div>
-            </section>
+        <div className="-mx-5">
+          {MORE.map(({ to, label, icon: Icon }) => (
+            <GuardedRouterLink key={to} to={to as any} onClick={() => setMoreOpen(false)} aria-current={pathname.startsWith(to) ? "page" : undefined} className={cn(moreRow, "aria-[current=page]:text-primary aria-[current=page]:font-semibold")}>
+              <Icon className="size-5.5" strokeWidth={1.75} aria-hidden="true" />{t(label)}
+            </GuardedRouterLink>
           ))}
-          <div className="border-border/60 divide-border/60 divide-y border-y text-base">
-            {branches.length > 1 && (
-              <button type="button" className="flex min-h-12 w-full items-center gap-3 text-start" onClick={() => { setMoreOpen(false); setPicking(true); }}>
-                <ArrowRightLeft className="text-muted-foreground size-5" aria-hidden="true" />{t("mobile.changeBranch")}
-              </button>
-            )}
-            <button type="button" className="flex min-h-12 w-full items-center gap-3 text-start" onClick={() => chooseDesktopSite(true)}>
-              <MonitorSmartphone className="text-muted-foreground size-5" aria-hidden="true" />{t("mobile.desktopSite")}
+          <div className="border-border my-2 border-t" />
+          {branches.length > 1 && (
+            <button type="button" className={moreRow} onClick={() => { setMoreOpen(false); setPicking(true); }}>
+              <ArrowRightLeft className="size-5.5" strokeWidth={1.75} aria-hidden="true" />{t("mobile.changeBranch")}
             </button>
-            <a href="https://prysm.co.il/contact" target="_blank" rel="noopener" className="flex min-h-12 items-center gap-3">
-              <CircleHelp className="text-muted-foreground size-5" aria-hidden="true" />{t("help")}
-            </a>
-          </div>
+          )}
+          <button type="button" className={moreRow} onClick={() => chooseDesktopSite(true)}>
+            <Monitor className="size-5.5" strokeWidth={1.75} aria-hidden="true" />{t("mobile.desktopSite")}
+          </button>
+          <a href="https://prysm.co.il/contact" target="_blank" rel="noopener" className={moreRow}>
+            <CircleHelp className="size-5.5" strokeWidth={1.75} aria-hidden="true" />{t("help")}
+          </a>
+          <div className="border-border my-2 border-t" />
           {/* Clocking in and out, switching user and signing out, as in the desktop sidebar. */}
-          <NavUser currentUser={currentUser ?? undefined} showShiftControls={Boolean(currentClinic?.id)} />
+          <div className="px-3"><NavUser currentUser={currentUser ?? undefined} showShiftControls={Boolean(currentClinic?.id)} /></div>
         </div>
       </PhoneSheet>
 

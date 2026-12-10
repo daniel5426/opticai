@@ -26,6 +26,8 @@ import { useUnsavedChanges } from "@/hooks/shared/useUnsavedChanges"
 import { serializeClientDraftForUnsavedChanges } from "@/lib/client-details-editor"
 import { ClientTabName, prefetchClientTab } from "@/hooks/client/useClientTabQueries"
 import { useAppLocale } from "@/localization/use-app-locale"
+import { isComputerOnlyClientTab } from "@/mobile/computer-only"
+import { usePhoneShell } from "@/mobile/phone-shell-context"
 
 const CLIENT_TABS: ClientTabName[] = ["details", "exams", "medical", "orders", "referrals", "appointments", "files"]
 
@@ -60,6 +62,8 @@ export default function ClientDetailPage() {
       initialTab = rememberedTab || 'details'
     }
   }
+
+  if (usePhoneShell() && isComputerOnlyClientTab(initialTab)) initialTab = 'details'
 
   const { updateCurrentClient, setActiveTab: setSidebarActiveTab } = useClientSidebar()
   const { currentClinic } = useUser()

@@ -10,7 +10,7 @@ import { PhoneSheet } from "../PhoneSheet";
 import { clock, type CalendarItem } from "./day-layout";
 import type { PhoneCalendar } from "./use-phone-calendar";
 
-const action = "bg-foreground/5 flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl text-sm";
+const action = "bg-foreground/5 flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg text-sm";
 
 /** One appointment or event: what, when, with whom, and the things a manager does with it. */
 export function ItemSheet({ item, dayLabel, calendar, onClose, onEdit }: {
@@ -51,15 +51,15 @@ export function ItemSheet({ item, dayLabel, calendar, onClose, onEdit }: {
       description={<>{dayLabel} · <bdi dir="ltr" className="tabular-nums">{clock(item.start)}–{clock(item.start + item.duration)}</bdi></>}
       footer={confirming ? (
         <>
-          <Button variant="outline" className="h-12 flex-1 rounded-xl text-base" disabled={deleting} onClick={() => setConfirming(false)}>{t("mobile.keepIt")}</Button>
-          <Button variant="destructive" className="h-12 flex-1 rounded-xl text-base" disabled={deleting} onClick={() => void remove()}>
+          <Button variant="outline" className="h-12 flex-1 rounded-lg text-base" disabled={deleting} onClick={() => setConfirming(false)}>{t("mobile.keepIt")}</Button>
+          <Button variant="destructive" className="h-12 flex-1 rounded-lg text-base" disabled={deleting} onClick={() => void remove()}>
             {deleting ? <Loader2 className="size-5 animate-spin" aria-label={t("loading")} /> : t(isAppointment ? "mobile.deleteAppointment" : "calendarEventDelete")}
           </Button>
         </>
       ) : (
         <>
-          <Button className="h-12 flex-1 rounded-xl text-base" onClick={onEdit}><Pencil className="size-4.5" aria-hidden="true" />{t("mobile.edit")}</Button>
-          <Button variant="outline" className="text-destructive size-12 rounded-xl" aria-label={t(isAppointment ? "mobile.deleteAppointment" : "calendarEventDelete")} onClick={() => setConfirming(true)}>
+          <Button className="h-12 flex-1 rounded-lg text-base" onClick={onEdit}><Pencil className="size-4.5" aria-hidden="true" />{t("mobile.edit")}</Button>
+          <Button variant="outline" className="text-destructive size-12 rounded-lg" aria-label={t(isAppointment ? "mobile.deleteAppointment" : "calendarEventDelete")} onClick={() => setConfirming(true)}>
             <Trash2 className="size-5" aria-hidden="true" />
           </Button>
         </>
@@ -84,7 +84,7 @@ export function ItemSheet({ item, dayLabel, calendar, onClose, onEdit }: {
           </div>
         )}
         {isAppointment && item.subtitle && <p className="text-base">{item.subtitle}</p>}
-        {isAppointment && item.source.note && <p className="bg-foreground/5 rounded-xl px-3.5 py-3 text-base whitespace-pre-wrap">{item.source.note}</p>}
+        {isAppointment && item.source.note && <p className="bg-foreground/5 rounded-lg px-3.5 py-3 text-base whitespace-pre-wrap">{item.source.note}</p>}
       </div>
     </PhoneSheet>
   );

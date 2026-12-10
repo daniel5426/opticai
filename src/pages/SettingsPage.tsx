@@ -14,6 +14,7 @@ import React, {
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { usePhoneShell } from "@/mobile/phone-shell-context";
 import { toast } from "sonner";
 import { Settings, User, Clinic } from "@/lib/db/schema-interface";
 import { getUsersByClinic, updateUser, deleteUser } from "@/lib/db/users-db";
@@ -176,7 +177,9 @@ function sortSettingsValue(value: unknown): unknown {
 export default function SettingsPage() {
   const { messaging_topup } = useSearch({ from: "/settings" });
   const returnedTopupId = messagingTopupIdFromSearch(messaging_topup);
-  const [section, setSection] = useState(campaignsEnabled && returnedTopupId ? "messaging" : "personal-profile");
+  // On a phone: only what a manager changes on the go. The rest stays on the computer.
+  const onPhone = usePhoneShell();
+  const [section, setSection] = useState(campaignsEnabled && returnedTopupId ? "messaging" : onPhone ? "preferences" : "personal-profile");
   useEffect(() => {
     if (campaignsEnabled && returnedTopupId) setSection("messaging");
   }, [returnedTopupId]);
@@ -957,12 +960,14 @@ export default function SettingsPage() {
                     className="flex h-fit w-48 flex-col p-1 max-sm:no-scrollbar max-sm:w-full max-sm:flex-row max-sm:justify-start max-sm:overflow-x-auto max-sm:[&>button]:w-auto max-sm:[&>button]:shrink-0 max-sm:[&>button]:whitespace-nowrap"
                     dir={direction}
                   >
+                    {!onPhone && (
                     <TabsTrigger
                       value="profile"
                       className="w-full justify-start text-start"
                     >
                       {t("clinicProfile")}
                     </TabsTrigger>
+                    )}
                     <TabsTrigger
                       value="preferences"
                       className="w-full justify-start text-start"
@@ -975,23 +980,25 @@ export default function SettingsPage() {
                     >
                       {t("notifications")}
                     </TabsTrigger>
-                    {currentClinic?.id && isRoleAtLeast(currentUser?.role_level, ROLE_LEVELS.manager) && (
+                    {!onPhone && currentClinic?.id && isRoleAtLeast(currentUser?.role_level, ROLE_LEVELS.manager) && (
                       <TabsTrigger value="terminal-payments" className="w-full justify-start text-start">{t("terminal.title")}</TabsTrigger>
                     )}
-                    {campaignsEnabled && <TabsTrigger value="messaging" className="w-full justify-start text-start">{t("campaign.usageTitle")}</TabsTrigger>}
+                    {!onPhone && campaignsEnabled && <TabsTrigger value="messaging" className="w-full justify-start text-start">{t("campaign.usageTitle")}</TabsTrigger>}
+                    {!onPhone && (
                     <TabsTrigger
                       value="email"
                       className="w-full justify-start text-start"
                     >
                       {t("emailSettings")}
                     </TabsTrigger>
+                    )}
                     <TabsTrigger
                       value="personal-profile"
                       className="w-full justify-start text-start"
                     >
                       {t("personalProfile")}
                     </TabsTrigger>
-                    <TabsTrigger value="discounts" className="w-full justify-start text-start">{t("discounts.title")}</TabsTrigger>
+                    {!onPhone && <TabsTrigger value="discounts" className="w-full justify-start text-start">{t("discounts.title")}</TabsTrigger>}
                     <TabsTrigger
                       value="appearance"
                       className="w-full justify-start text-start"
@@ -1032,13 +1039,15 @@ export default function SettingsPage() {
                         {t("holidays")}
                       </TabsTrigger>
                     )}
+                    {!onPhone && (
                     <TabsTrigger
                       value="field-data"
                       className="w-full justify-start text-start"
                     >
                       {t("fieldData")}
                     </TabsTrigger>
-                    {isRoleAtLeast(
+                    )}
+                    {!onPhone && isRoleAtLeast(
                       currentUser?.role_level,
                       ROLE_LEVELS.worker,
                     ) && (
@@ -1049,7 +1058,7 @@ export default function SettingsPage() {
                         {t("trashTitle")}
                       </TabsTrigger>
                     )}
-                    {isRoleAtLeast(
+                    {!onPhone && isRoleAtLeast(
                       currentUser?.role_level,
                       ROLE_LEVELS.ceo,
                     ) && (
@@ -1060,12 +1069,14 @@ export default function SettingsPage() {
                         {t("dangerZone")}
                       </TabsTrigger>
                     )}
+                    {!onPhone && (
                     <TabsTrigger
                       value="about"
                       className="w-full justify-start text-start"
                     >
                       {t("aboutApp")}
                     </TabsTrigger>
+                    )}
                   </TabsList>
                 </div>
               </div>

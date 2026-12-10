@@ -22,7 +22,7 @@ const DEFAULT_COLOR = "#3b82f6";
 export const isoDay = (date: Date) => format(date, "yyyy-MM-dd");
 
 /** The weeks loaded around a day. They start on a fixed grid, so moving between days rarely loads anything. */
-function loadedRange(day: Date) {
+export function weeksAround(day: Date) {
   const week = startOfWeek(day, { weekStartsOn: 0 });
   // Four-week blocks counted from a fixed Sunday.
   const weeks = Math.round((week.getTime() - new Date(2024, 0, 7).getTime()) / (7 * 86_400_000));
@@ -31,13 +31,12 @@ function loadedRange(day: Date) {
 }
 
 /** The clinic's calendar on a phone: the same data, live updates and saves as the desktop calendar. */
-export function usePhoneCalendar(day: Date, paused: boolean) {
+export function usePhoneCalendar(day: Date, range: { start: string; end: string }, paused: boolean) {
   const { t } = useTranslation();
   const { currentUser, currentClinic } = useUser();
   const { settings } = useSettings();
   const queryClient = useQueryClient();
   const clinicId = currentClinic?.id;
-  const range = loadedRange(day);
   const key = useMemo(() => ["mobile", "calendar", clinicId, range.start, range.end], [clinicId, range.start, range.end]);
   const [saving, setSaving] = useState(0);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dragStep, dragged, minutesOf, placeItems, visibleHours, type CalendarItem } from "@/mobile/calendar/day-layout";
+import { chipStyle, dragStep, dragged, minutesOf, placeItems, visibleHours, type CalendarItem } from "@/mobile/calendar/day-layout";
 
 const item = (key: string, start: number, duration: number) => ({ key, start, duration }) as CalendarItem;
 const columns = (items: CalendarItem[]) =>
@@ -25,7 +25,8 @@ it("draws the working day with an hour around it, stretched to early and late it
 });
 
 it("steps in a way that fits the clinic's appointment length", () => {
-  expect([30, 20, 25].map(dragStep)).toEqual([15, 10, 5]);
+  expect([30, 20, 25].map((length) => dragStep(length))).toEqual([15, 10, 5]);
+  expect(dragStep(30, 200)).toBe(5);
 });
 
 describe("dragged", () => {
@@ -53,4 +54,10 @@ it("reads clock times and rejects anything else", () => {
   expect(minutesOf("09:05")).toBe(545);
   expect(minutesOf("09:05:30")).toBe(545);
   expect([minutesOf(""), minutesOf(null), minutesOf("25:00")]).toEqual([null, null, null]);
+});
+
+it("writes in whichever of black and white reads better on the block's color", () => {
+  expect(chipStyle("#1e3a8a")?.color).toBe("#fff");
+  expect(chipStyle("#fde047")?.color).toBe("#111");
+  expect(chipStyle("")).toBeUndefined();
 });

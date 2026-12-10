@@ -117,7 +117,9 @@ Prysm uses a restrained, operational interface for optical-clinic workflows. The
 - The layout is chosen per page, never while a page is open, so resizing a window cannot drop an unsaved form.
 - Use `PhoneSheet` for details and forms, `PhoneSegments` for a choice of a few, and targets of at least 44px. Field text is 16px or larger, or iOS zooms in on focus.
 - Phone forms use the phone's own date, time and list pickers. This is the one exception to the shared `DateInput`, `TimeInput` and `Select`.
-- In the calendar a tap opens or adds; press and hold lifts an item to move it, drop it on another day, or drag its top and bottom handles. Everything a gesture does is also possible from the edit form.
+- Exams, referrals and exam layouts stay on the computer: no menu entries, no client tabs, and a short notice if a link leads there (`src/mobile/computer-only.ts`). Phone settings cover only clinic hours, holidays, notifications, users, the personal profile and appearance.
+- The calendar has day, month and list views. A tap opens or adds; press and hold lifts an item to move it, drop it on another day, or drag its top and bottom handles. Dragging the hours or pinching stretches the day, and a double tap on the hours resets it. Everything a gesture does to an item is also possible from the edit form.
+- Keep it plain: white background, hairlines between sections, solid blocks in the examiner's color, plain list rows. No gradients, floating cards, colored side stripes or icon badges.
 
 ## Campaign workspaces
 

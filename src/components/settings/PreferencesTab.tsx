@@ -2,6 +2,7 @@ import { AgentVoicePreferences } from './AgentVoicePreferences';
 import { LayoutAppointmentDurations } from "./LayoutAppointmentDurations";
 import React from "react";
 import { Link } from "@tanstack/react-router";
+import { usePhoneShell } from "@/mobile/phone-shell-context";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,13 +36,14 @@ export function PreferencesTab({
 }: PreferencesTabProps) {
   const { i18n, t } = useTranslation();
   const { direction } = useAppLocale();
+  const onPhone = usePhoneShell();
   const locale =
     normalizeLocale(i18n.resolvedLanguage ?? i18n.language) ??
     getActiveLocale();
 
   return (
     <div className="space-y-6" dir={direction}>
-      <AgentVoicePreferences />
+      {!onPhone && <AgentVoicePreferences />}
       <Card>
         <CardHeader>
           <CardTitle className="text-start">{t("language")}</CardTitle>
@@ -69,6 +71,7 @@ export function PreferencesTab({
         </CardContent>
       </Card>
 
+      {!onPhone && (
       <Card className="">
         <CardContent>
           <div className="flex items-center justify-between">
@@ -87,6 +90,7 @@ export function PreferencesTab({
           </div>
         </CardContent>
       </Card>
+      )}
 
       <Card className="border-none shadow-md">
         <CardHeader>
@@ -147,6 +151,7 @@ export function PreferencesTab({
         </CardContent>
       </Card>
 
+      {!onPhone && (
       <Card className="border-none shadow-md">
         <CardHeader>
           <CardTitle className="text-start">בדיקות אופטומטריה</CardTitle>
@@ -186,6 +191,7 @@ export function PreferencesTab({
           </div>
         </CardContent>
       </Card>
+      )}
 
       <Card className="border-none shadow-md">
         <CardHeader>
@@ -242,9 +248,11 @@ export function PreferencesTab({
               />
             </div>
           </div>
-          <LayoutAppointmentDurations
-            defaultDuration={localSettings.appointment_duration || 30}
-          />
+          {!onPhone && (
+            <LayoutAppointmentDurations
+              defaultDuration={localSettings.appointment_duration || 30}
+            />
+          )}
         </CardContent>
       </Card>
     </div>

@@ -53,7 +53,7 @@ function Card({ title, aside, to, children }: { title?: string; aside?: React.Re
       {children}
     </>
   );
-  const className = "bg-card block rounded-2xl p-4 shadow-sm";
+  const className = "border-border block border-t py-5";
   return to ? <GuardedRouterLink to={to as any} className={className}>{content}</GuardedRouterLink> : <section className={className}>{content}</section>;
 }
 
@@ -62,11 +62,11 @@ function Tile({ label, figure, text, polarity, loading, failed }: {
   label: string; figure?: Figure; text: (value: number) => string; polarity?: AnalyticsPolarity; loading: boolean; failed: boolean;
 }) {
   return (
-    <div className="bg-card min-w-0 rounded-2xl p-4 shadow-sm">
+    <div className="min-w-0">
       <p className="text-muted-foreground truncate text-sm">{label}</p>
       {loading ? <Skeleton className="mt-2 h-11 w-20" /> : failed || !figure ? <p className="text-muted-foreground mt-1 h-12 text-2xl">—</p> : (
         <>
-          <p className="mt-1 truncate text-2xl font-semibold tabular-nums"><bdi>{text(figure.value)}</bdi></p>
+          <p className="mt-0.5 truncate text-xl font-semibold tabular-nums"><bdi>{text(figure.value)}</bdi></p>
           <Change figure={figure} polarity={polarity} />
         </>
       )}
@@ -79,7 +79,7 @@ function ChartTooltip({ active, payload, label, money }: any) {
   const { direction } = useAppLocale();
   if (!active || !payload?.length) return null;
   return (
-    <div className="bg-popover rounded-xl border px-3 py-2 text-sm shadow-md" dir={direction}>
+    <div className="bg-popover rounded-md border px-3 py-2 text-sm shadow-sm" dir={direction}>
       <p className="mb-1 font-medium">{label}</p>
       {SERIES.map((series) => (
         <p key={series.key} className="flex items-center gap-2">
@@ -137,7 +137,7 @@ export default function PhoneDashboardPage() {
   const orderTotal = (data?.order_mix || []).reduce((sum, row) => sum + row.count, 0);
 
   return (
-    <div dir={direction} className="no-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pt-2 pb-8">
+    <div dir={direction} className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-6 [&>[role=group]]:mb-2">
       <h1 className="sr-only">{t("dashboard")}</h1>
       {currentClinic?.id && branches.length > 1 && (
         <PhoneSegments
@@ -155,16 +155,16 @@ export default function PhoneDashboardPage() {
       />
 
       {analytics.isError && (
-        <button type="button" onClick={() => void analytics.refetch()} className="bg-destructive/10 text-destructive flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-start text-sm">
+        <button type="button" onClick={() => void analytics.refetch()} className="bg-destructive/10 text-destructive flex min-h-12 w-full items-center justify-between gap-3 rounded-lg px-4 py-3 text-start text-sm">
           {t("mobileDashboardLoadError")}<RotateCw className="size-5 shrink-0" aria-hidden="true" />
         </button>
       )}
 
-      <Card>
+      <section className="pt-3 pb-5">
         <p className="text-muted-foreground text-sm">{t("mobileDashboardSales")}</p>
         {state.loading ? <Skeleton className="mt-2 h-12 w-40" /> : !sales ? <p className="text-muted-foreground text-4xl">—</p> : (
           <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
-            <span className="text-4xl font-semibold tracking-tight tabular-nums"><bdi>{money(sales.value)}</bdi></span>
+            <span className="text-3xl font-semibold tabular-nums"><bdi>{money(sales.value)}</bdi></span>
             <Change figure={sales} />
             <span className="text-muted-foreground text-xs">{t("mobile.versusPrevious")}</span>
           </div>
@@ -187,9 +187,9 @@ export default function PhoneDashboardPage() {
             </figcaption>
           </figure>
         ))}
-      </Card>
+      </section>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="border-border grid grid-cols-2 gap-x-4 gap-y-5 border-t py-5">
         <Tile label={t("mobileDashboardCollected")} figure={collected} text={money} {...state} />
         <Tile label={t("mobile.outstanding")} figure={metrics.get("outstanding")} text={money} polarity="lower" {...state} />
         <Tile label={t("mobileDashboardOrders")} figure={metrics.get("orders")} text={number} {...state} />
@@ -197,11 +197,11 @@ export default function PhoneDashboardPage() {
         <Tile label={t("exams")} figure={exams.data} text={number} loading={exams.isLoading} failed={exams.isError} />
         <Tile label={t("appointments")} figure={data && { value: data.activity.appointments, previous: data.activity.previous_appointments }} text={number} {...state} />
         <Tile label={t("mobile.newClients")} figure={data && { value: data.activity.new_clients, previous: data.activity.previous_new_clients }} text={number} {...state} />
-        <div className="bg-card min-w-0 rounded-2xl p-4 shadow-sm">
+        <div className="min-w-0">
           <p className="text-muted-foreground truncate text-sm">{t("mobileDashboardCollectionRate")}</p>
           {state.loading ? <Skeleton className="mt-2 h-11 w-20" /> : !sales?.value || !collected ? <p className="text-muted-foreground mt-1 text-2xl">—</p> : (
             <>
-              <p className="mt-1 text-2xl font-semibold tabular-nums" dir="ltr" style={{ textAlign: direction === "rtl" ? "right" : "left" }}>{Math.round((collected.value / sales.value) * 100)}%</p>
+              <p className="mt-0.5 text-xl font-semibold tabular-nums" dir="ltr" style={{ textAlign: direction === "rtl" ? "right" : "left" }}>{Math.round((collected.value / sales.value) * 100)}%</p>
               <div className="bg-foreground/6 mt-2 h-1.5 overflow-hidden rounded-full" aria-hidden="true">
                 <div className="h-full rounded-full" style={{ width: `${Math.min(100, (collected.value / sales.value) * 100)}%`, background: SERIES[1].color }} />
               </div>
