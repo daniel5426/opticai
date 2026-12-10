@@ -1,0 +1,28 @@
+/* The sidebar does not exist on a phone; neither does its toggle. */
+[data-phone-shell] [data-sidebar="trigger"] { display: none; }
+
+/* A page header longer than the phone scrolls sideways instead of breaking names into two lines. */
+[data-phone-shell] #header-container header { width: max-content; min-width: 100%; white-space: nowrap; }
+
+/* Below 16px iOS zooms the page in when a field gets focus. Dialogs open outside the shell element. */
+:root:has([data-phone-shell]) :is(input, textarea, select):not([type="checkbox"], [type="radio"]) { font-size: 16px; }
+
+/* The assistant fills the screen: the composer sits right above the tabs, the suggestions above it. */
+[data-phone-shell] .agent-workspace .a24-composer__textarea { font-size: 16px; }
+[data-phone-shell] .agent-workspace--conversation .agent-workspace__composer-wrap { padding: 0 12px 10px; }
+[data-phone-shell] .agent-workspace__suggestion { font-size: 15px; background: var(--agent-glass); color: var(--agent-ink); }
+[data-phone-shell] .agent-workspace__suggestions { gap: 8px; padding-inline: 0; }
+[data-phone-shell] .agent-workspace__suggestion-arrow { opacity: .5; }
+
+/* A side panel takes the whole screen when open, and leaves no edge behind when closed. */
+[data-phone-shell] main > [data-slot="card"][aria-hidden="true"] { display: none; }
+[data-phone-shell] main > [data-slot="card"][aria-hidden="false"] { position: absolute; inset: 0; z-index: 30; width: 100% !important; height: 100%; margin: 0; border: 0; border-radius: 0; }
+
+.phone-select {
+  padding-inline-end: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23808896' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  text-overflow: ellipsis;
+}
+[dir="rtl"] .phone-select { background-position: left 12px center; }

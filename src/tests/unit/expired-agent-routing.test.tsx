@@ -7,6 +7,7 @@ import BaseLayout from '@/layouts/BaseLayout';
 vi.mock('@/lib/auth/sign-in-navigation', () => ({ replaceBrowserSignInRoute: () => false }));
 
 vi.mock('@/components/agent/GlobalAgentPanel', () => ({ GlobalAgentPanel: () => null }));
+vi.mock('@/components/app-update-watcher', () => ({ AppUpdateWatcher: () => null }));
 vi.mock('@/components/ClientSidebar', () => ({ ClientSidebar: () => null }));
 vi.mock('@/contexts/PrysmAgentContext', () => ({ PrysmAgentProvider: ({ children }: any) => children }));
 vi.mock('@/contexts/ClientSidebarContext', () => ({ ClientSidebarProvider: ({ children }: any) => children }));

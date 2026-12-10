@@ -1,0 +1,180 @@
+import React from "react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { format } from "date-fns";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useUser } from "@/contexts/UserContext";
+import { SettingsContext } from "@/contexts/SettingsContext";
+import { apiClient } from "@/lib/api-client";
+import PhoneCalendarPage from "@/mobile/PhoneCalendarPage";
+import i18n from "@/localization/i18n";
+import { toast } from "sonner";
+
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@/lib/db/exam-layouts-db", () => ({ getAllExamLayouts: vi.fn(async () => []) }));
+vi.mock("@/lib/api-client", () => ({
+  apiClient: {
+    getDashboardHome: vi.fn(),
+    getDashboardCalendarRevision: vi.fn(),
+    getClinicHolidays: vi.fn(async () => ({ data: [] })),
+    updateAppointment: vi.fn(),
+    createAppointment: vi.fn(),
+    calendarEventRequest: vi.fn(),
+    getRecentClients: vi.fn(),
+    getClientsPaginated: vi.fn(),
+  },
+}));
+
+const today = format(new Date(), "yyyy-MM-dd");
+const manager = { id: 7, username: "dana", full_name: "Dana", role_level: 4 };
+const appointment = { id: 11, client_id: 501, user_id: 7, date: today, time: "10:00", duration: 30, exam_name: "Eye exam", note: "Bring old glasses" };
+const home = (changes = {}) => ({
+  data: {
+    calendar_revision: 1,
+    appointments: [appointment],
+    events: [{ id: 21, clinic_id: 1, user_id: 7, date: today, time: "13:00", duration: 60, text: "Staff meeting" }],
+    clients: [{ id: 501, first_name: "Noa", last_name: "Levi", phone_mobile: "050-1234567" }],
+    users: [manager],
+    settings: { clinic_id: 1, work_start_time: "09:00", work_end_time: "17:00", appointment_duration: 30 },
+    ...changes,
+  },
+});
+const app = () => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <SettingsContext.Provider value={{ settings: null } as any}><PhoneCalendarPage /></SettingsContext.Provider>
+  </QueryClientProvider>,
+);
+const touch = (type: "Down" | "Move" | "Up", element: Element, y: number) =>
+  fireEvent[`pointer${type}`](element, { pointerId: 1, pointerType: "touch", button: 0, clientX: 100, clientY: y });
+const hold = () => act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+
+beforeEach(async () => {
+  await i18n.changeLanguage("en");
+  vi.clearAllMocks();
+  localStorage.clear();
+  // jsdom has no PointerEvent; a mouse event carries the same coordinates.
+  vi.stubGlobal("PointerEvent", class extends MouseEvent {
+    pointerId: number;
+    pointerType: string;
+    constructor(type: string, init: any) { super(type, init); this.pointerId = init.pointerId; this.pointerType = init.pointerType; }
+  });
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+  vi.mocked(useUser).mockReturnValue({ currentUser: manager, currentClinic: { id: 1, name: "Tel Aviv" } } as any);
+  vi.mocked(apiClient.getDashboardHome).mockResolvedValue(home() as any);
+  vi.mocked(apiClient.getDashboardCalendarRevision).mockResolvedValue({ data: { calendar_revision: 1 } } as any);
+  vi.mocked(apiClient.updateAppointment).mockImplementation(async (_id: number, body: any) => ({ data: body }) as any);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+it("shows the day's appointments and events", async () => {
+  app();
+  expect(await screen.findByRole("button", { name: "10:00–10:30 Levi Noa, Eye exam · Dana" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /13:00–14:00 Staff meeting/ })).toBeInTheDocument();
+});
+it("opens an appointment with a call button and its note", async () => {
+  app();
+  const block = await screen.findByRole("button", { name: /Levi Noa/ });
+  touch("Down", block, 100);
+  touch("Up", block, 100);
+  const sheet = within(await screen.findByRole("dialog", { name: "Levi Noa" }));
+  expect(sheet.getByRole("link", { name: "050-1234567" })).toHaveAttribute("href", "tel:0501234567");
+  expect(sheet.getByText("Bring old glasses")).toBeInTheDocument();
+  expect(apiClient.updateAppointment).not.toHaveBeenCalled();
+});
+it("moves an appointment after press and hold, and can undo it", async () => {
+  app();
+  const block = await screen.findByRole("button", { name: /Levi Noa/ });
+  touch("Down", block, 100);
+  await hold();
+  touch("Move", block, 100 + 76);
+  touch("Up", block, 100 + 76);
+  expect(await screen.findByRole("button", { name: /^11:00–11:30 Levi Noa/ })).toBeInTheDocument();
+  expect(apiClient.updateAppointment).toHaveBeenCalledWith(11, expect.objectContaining({ client_id: 501, clinic_id: 1, date: today, time: "11:00", duration: 30 }));
+  await waitFor(() => expect(toast.success).toHaveBeenCalled());
+  await act(async () => (vi.mocked(toast.success).mock.calls[0][1] as any).action.onClick());
+  expect(apiClient.updateAppointment).toHaveBeenLastCalledWith(11, expect.objectContaining({ time: "10:00" }));
+});
+it("scrolls instead of moving when the finger slides right away", async () => {
+  app();
+  const block = await screen.findByRole("button", { name: /Levi Noa/ });
+  touch("Down", block, 100);
+  touch("Move", block, 160);
+  await hold();
+  touch("Up", block, 200);
+  expect(apiClient.updateAppointment).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+it("makes an appointment longer with its bottom handle", async () => {
+  const view = app();
+  const block = await screen.findByRole("button", { name: /Levi Noa/ });
+  touch("Down", block, 100);
+  await hold();
+  touch("Up", block, 100);
+  expect(apiClient.updateAppointment).not.toHaveBeenCalled();
+  const handle = view.container.querySelector('[data-resize="end"]')!;
+  touch("Down", handle, 120);
+  touch("Move", handle, 120 + 38);
+  touch("Up", handle, 120 + 38);
+  await waitFor(() => expect(apiClient.updateAppointment).toHaveBeenCalledWith(11, expect.objectContaining({ time: "10:00", duration: 60 })));
+});
+it("puts an appointment back when the server refuses the new time", async () => {
+  vi.mocked(apiClient.updateAppointment).mockResolvedValue({ error: "agent.slotUnavailable", errorDetail: { code: "agent.slotUnavailable" } } as any);
+  app();
+  const block = await screen.findByRole("button", { name: /Levi Noa/ });
+  touch("Down", block, 100);
+  await hold();
+  touch("Move", block, 176);
+  touch("Up", block, 176);
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  expect(screen.getByRole("button", { name: /^10:00–10:30 Levi Noa/ })).toBeInTheDocument();
+  expect(toast.success).not.toHaveBeenCalled();
+});
+it("brings in a change made on another computer", async () => {
+  app();
+  await screen.findByRole("button", { name: /^10:00/ });
+  vi.mocked(apiClient.getDashboardHome).mockResolvedValue(home({ calendar_revision: 2, appointments: [{ ...appointment, time: "15:00" }] }) as any);
+  vi.mocked(apiClient.getDashboardCalendarRevision).mockResolvedValue({ data: { calendar_revision: 2 } } as any);
+  act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  expect(await screen.findByRole("button", { name: /^15:00–15:30 Levi Noa/ })).toBeInTheDocument();
+});
+it("adds an appointment for a recently seen client, by the client's own id", async () => {
+  vi.mocked(apiClient.getRecentClients).mockResolvedValue({ data: [{ id: 9001, client_id: 502, client: { id: 502, first_name: "Avi", last_name: "Cohen" } }] } as any);
+  vi.mocked(apiClient.createAppointment).mockImplementation(async (body: any) => ({ data: { ...body, id: 12 } }) as any);
+  app();
+  await screen.findByRole("button", { name: /Levi Noa/ });
+  fireEvent.click(screen.getByRole("button", { name: "Add to calendar" }));
+  expect(screen.getByRole("button", { name: "Save appointment" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Choose a client" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Cohen Avi/ }));
+  fireEvent.change(screen.getByLabelText("Time"), { target: { value: "12:00" } });
+  fireEvent.click(screen.getByRole("button", { name: "45" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save appointment" }));
+  expect(await screen.findByRole("button", { name: /^12:00–12:45 Cohen Avi/ })).toBeInTheDocument();
+  expect(apiClient.createAppointment).toHaveBeenCalledWith(expect.objectContaining({ client_id: 502, clinic_id: 1, user_id: 7, date: today, time: "12:00", duration: 45 }));
+});
+it("warns when the examiner is already taken", async () => {
+  app();
+  await screen.findByRole("button", { name: /Levi Noa/ });
+  fireEvent.click(screen.getByRole("button", { name: "Add to calendar" }));
+  fireEvent.change(screen.getByLabelText("Time"), { target: { value: "10:15" } });
+  expect(screen.getByRole("alert")).toHaveTextContent("Levi Noa");
+});
+it("adds a general event", async () => {
+  vi.mocked(apiClient.calendarEventRequest).mockImplementation(async (_path: string, init: any) => ({ data: { ...JSON.parse(init.body), id: 22 } }) as any);
+  app();
+  await screen.findByRole("button", { name: /Levi Noa/ });
+  fireEvent.click(screen.getByRole("button", { name: "Add to calendar" }));
+  fireEvent.click(screen.getByRole("button", { name: "General event" }));
+  fireEvent.change(screen.getByLabelText("Description"), { target: { value: " Delivery " } });
+  fireEvent.change(screen.getByLabelText("Time"), { target: { value: "15:00" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save event" }));
+  expect(await screen.findByRole("button", { name: /^15:00–15:30 Delivery/ })).toBeInTheDocument();
+  expect(apiClient.calendarEventRequest).toHaveBeenCalledWith("", expect.objectContaining({ method: "POST" }));
+});
+it("says so when the calendar cannot be loaded, instead of showing a free day", async () => {
+  vi.mocked(apiClient.getDashboardHome).mockResolvedValue({ error: "offline" } as any);
+  app();
+  expect(await screen.findByText("The calendar could not be loaded")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Add to calendar" })).not.toBeInTheDocument();
+});

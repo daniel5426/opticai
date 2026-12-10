@@ -744,17 +744,17 @@ export default function SettingsPage() {
   return (
     <>
       <SiteHeader title={t("settingsTitle")} />
-      <div className="flex h-[calc(100vh-4rem)] flex-col" dir={direction}>
+      <div className="flex h-[calc(100vh-4rem)] flex-col max-sm:h-full" dir={direction}>
         {/* Fixed Header */}
         <div className="shrink-0 bg-transparent pt-5 pb-2">
-          <div className="mx-auto flex max-w-4xl items-start justify-between">
+          <div className="mx-auto flex max-w-4xl items-start justify-between max-sm:items-center max-sm:px-4 max-sm:[&_p]:hidden">
             <div className="space-y-2 text-start">
               <h1 className="text-2xl font-bold">{t("clinicSettings")}</h1>
               <p className="text-muted-foreground">
                 {t("clinicSettingsDescription")}
               </p>
             </div>
-            <div className={section === "messaging" && !hasSettingsUnsavedChanges ? "hidden" : "flex items-center gap-3 pt-6 pl-1"}>
+            <div className={section === "messaging" && !hasSettingsUnsavedChanges ? "hidden" : "flex items-center gap-3 pt-6 pl-1 max-sm:p-0"}>
               {hasSettingsUnsavedChanges && !saving && (
                 <div className="animate-fade-in flex items-center gap-1.5 text-xs font-medium text-amber-600">
                   <span className="h-2 w-2 rounded-full bg-amber-500" />
@@ -814,12 +814,12 @@ export default function SettingsPage() {
               dir={direction}
             >
               <div
-                className="flex h-full flex-row-reverse gap-6 p-6"
+                className="flex h-full min-w-0 flex-1 flex-row-reverse gap-6 p-6 max-sm:flex-col-reverse max-sm:gap-3 max-sm:px-4 max-sm:py-2"
                 dir={direction}
               >
                 {/* Scrollable Content Area */}
                 <div
-                  className="min-w-0 flex-1 overflow-y-auto pe-2 pb-8"
+                  className="min-w-0 flex-1 overflow-y-auto pe-2 pb-8 max-sm:min-h-0 max-sm:pe-0"
                   style={{ scrollbarWidth: "none" }}
                 >
                   <TabsContent value="profile" className="mt-0 space-y-6">
@@ -954,7 +954,7 @@ export default function SettingsPage() {
                 {/* Fixed vertical settings navigation */}
                 <div className="shrink-0">
                   <TabsList
-                    className="flex h-fit w-48 flex-col p-1"
+                    className="flex h-fit w-48 flex-col p-1 max-sm:no-scrollbar max-sm:w-full max-sm:flex-row max-sm:justify-start max-sm:overflow-x-auto max-sm:[&>button]:w-auto max-sm:[&>button]:shrink-0 max-sm:[&>button]:whitespace-nowrap"
                     dir={direction}
                   >
                     <TabsTrigger
