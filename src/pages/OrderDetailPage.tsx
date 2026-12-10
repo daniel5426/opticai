@@ -151,6 +151,8 @@ import { inputSyncManager } from "@/components/exam/shared/OptimizedInputs";
 import { flushSync } from "react-dom";
 import { syncSavedClientOrder } from "@/hooks/client/clientTabCache";
 import { ImportedSourceDataDialog } from "@/components/migration/ImportedSourceDataDialog";
+import { OrderPrescriptionSourceModal } from "@/components/orders/OrderPrescriptionSourceButton";
+import { isEmptyPrescription } from "@/lib/prescription-sources";
 import { apiClient } from "@/lib/api-client";
 import {
   CatalogVariant,
@@ -351,6 +353,8 @@ export function LegacyOrderDetailPage({
     return {};
   });
   const [contactLensExamData, setContactLensExamData] = useState<any>({});
+  // The pull dialog, offered when the latest order or exam the order was opened from has no prescription.
+  const [isOlderSourceOpen, setIsOlderSourceOpen] = useState(false);
   const [contactLensDetailsData, setContactLensDetailsData] = useState<any>({});
   const [keratoCLData, setKeratoCLData] = useState<any>({});
   const [schirmerData, setSchirmerData] = useState<any>({});
@@ -828,6 +832,8 @@ export function LegacyOrderDetailPage({
           console.log(
             `Importing from ${importSourceType} with ID ${importSourceId}`,
           );
+          // The prescription the order took from its source, to tell when there was none.
+          let importedPrescription: Record<string, any> | null = null;
           if (importSourceType === "exam") {
             const pageData = await getExamPageData(Number(importSourceId));
             if (pageData) {
@@ -860,6 +866,7 @@ export function LegacyOrderDetailPage({
               const optitechFill = optitechExamOrderFill(pageData, selectedGlassesType);
               if (isContactMode) {
                 const clExam = findExamComponentData(pageData, "contact-lens-exam");
+                importedPrescription = clExam;
                 if (clExam) setContactLensExamData({ ...clExam });
 
                 const kerato = findExamComponentData(pageData, "keratometer-contact-lens") ?? optitechFill.keratometer;
@@ -876,6 +883,7 @@ export function LegacyOrderDetailPage({
                 if (diam) setDiametersData({ ...diam });
               } else {
                 const fp = findExamComponentData(pageData, "final-prescription");
+                importedPrescription = fp;
                 const additionSources =
                   extractAdditionAddSourcesFromExamPageData(pageData);
                 // The type chosen when opening the order, else the one the OptiTech exam's glasses stand for.
@@ -928,6 +936,7 @@ export function LegacyOrderDetailPage({
                     });
                   }
 
+                  importedPrescription = nextFinalPrescription;
                   setFinalPrescriptionFormData(nextFinalPrescription);
                 }
               }
@@ -989,6 +998,7 @@ export function LegacyOrderDetailPage({
               }
 
               const od = sourceOrder.order_data || {};
+              importedPrescription = isContactMode ? od["contact-lens-exam"] : withOptitechOrderGlassesType(od["final-prescription"], od);
               if (isContactMode) {
                 if (od["contact-lens-exam"])
                   setContactLensExamData({ ...od["contact-lens-exam"] });
@@ -1042,7 +1052,14 @@ export function LegacyOrderDetailPage({
               }
             }
           }
-          toast.info("נתונים יובאו בהצלחה");
+          if (isEmptyPrescription(importedPrescription, isContactMode ? "contact" : "glasses")) {
+            toast.info(t(importSourceType === "exam" ? "orderImportExamNoPrescription" : "orderImportOrderNoPrescription"), {
+              duration: 10000,
+              action: { label: t("orderImportPullOlder"), onClick: () => setIsOlderSourceOpen(true) },
+            });
+          } else {
+            toast.info("נתונים יובאו בהצלחה");
+          }
         }
 
         if (isNewMode && !isContactMode) {
@@ -2264,11 +2281,24 @@ export function LegacyOrderDetailPage({
     if (workspace && !loading) workspace.onChange(workspace.key, getSerializedState());
   }, [workspace?.key, workspace?.onChange, loading, getSerializedState]);
 
+  const olderSourceModal = isOlderSourceOpen && clientId ? (
+    <OrderPrescriptionSourceModal
+      source={{ clientId: Number(clientId) }}
+      kind={isContactMode ? "contact" : "glasses"}
+      onClose={() => setIsOlderSourceOpen(false)}
+      onChange={(field, value) =>
+        isContactMode
+          ? setContactLensExamData((previous: any) => ({ ...previous, [field]: value }))
+          : handleFinalPrescriptionChange(field as keyof FinalPrescriptionExam, value)
+      }
+    />
+  ) : null;
+
   if (workspace) {
     if (workspace.active === false) return null;
     if (workspaceLoadFailed) return <div className="p-5 text-sm text-destructive">{t("orderGroupLoadError")}</div>;
     if (loading) return <OrderSheetSkeleton />;
-    return isContactMode ? (
+    return <>{olderSourceModal}{isContactMode ? (
                 <ContactOrderTab hideMetadata
                   formRef={formRef}
                   isEditing={isEditing}
@@ -2326,7 +2356,7 @@ export function LegacyOrderDetailPage({
                   setOrderDetailsFormData={setOrderDetailsFormData}
                   clientOrderIndex={clientOrderIndex}
                 />
-    );
+    )}</>;
   }
 
   if (loading || !currentClient) {
@@ -2685,6 +2715,7 @@ export function LegacyOrderDetailPage({
           </Tabs>
         </div>
       </ClientSpaceLayout>
+      {olderSourceModal}
       <UnsavedChangesDialog
         open={showUnsavedDialog}
         onConfirm={handleUnsavedConfirm}

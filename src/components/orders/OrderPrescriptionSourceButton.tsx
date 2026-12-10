@@ -12,6 +12,40 @@ export interface OrderPrescriptionSource {
   orderId?: number;
 }
 
+/** The client's earlier orders and exam prescriptions, filling an order's prescription card from the one picked. */
+export function OrderPrescriptionSourceModal({
+  source,
+  kind,
+  onClose,
+  onChange,
+}: {
+  source: OrderPrescriptionSource;
+  kind: PrescriptionKind;
+  onClose: () => void;
+  onChange: (field: string, value: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <PrescriptionSourceModal
+      isOpen
+      onClose={onClose}
+      clientId={source.clientId}
+      excludeOrderId={source.orderId}
+      kind={kind}
+      onSelect={(order) => {
+        const values = orderCardFill(order, kind);
+        if (!values) {
+          toast.info(t("prescriptionSourceEmpty"));
+          return;
+        }
+        onClose();
+        inputSyncManager.flush();
+        Object.entries(values).forEach(([field, value]) => onChange(field, value));
+      }}
+    />
+  );
+}
+
 /** Beside an order's prescription title: fills the card from the client's earlier orders or exam prescriptions. */
 export function OrderPrescriptionSourceButton({
   source,
@@ -22,30 +56,11 @@ export function OrderPrescriptionSourceButton({
   kind: PrescriptionKind;
   onChange: (field: string, value: string) => void;
 }) {
-  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
       <OrdersHistoryButton onClick={() => setIsOpen(true)} />
-      {isOpen && (
-        <PrescriptionSourceModal
-          isOpen
-          onClose={() => setIsOpen(false)}
-          clientId={source.clientId}
-          excludeOrderId={source.orderId}
-          kind={kind}
-          onSelect={(order) => {
-            const values = orderCardFill(order, kind);
-            if (!values) {
-              toast.info(t("prescriptionSourceEmpty"));
-              return;
-            }
-            setIsOpen(false);
-            inputSyncManager.flush();
-            Object.entries(values).forEach(([field, value]) => onChange(field, value));
-          }}
-        />
-      )}
+      {isOpen && <OrderPrescriptionSourceModal source={source} kind={kind} onClose={() => setIsOpen(false)} onChange={onChange} />}
     </>
   );
 }

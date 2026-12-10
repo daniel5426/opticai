@@ -13,6 +13,8 @@ const fixture = vi.hoisted(() => ({
   client: { id: 1, first_name: 'Synthetic', last_name: 'Patient' },
   json: vi.fn(), instances: null as any, active: 1,
 }));
+const toastSpy = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() }));
+vi.mock('sonner', () => ({ toast: toastSpy, Toaster: () => null }));
 vi.mock('@/components/order-groups/OrderGroupWorkspace', () => ({ OrderGroupGate: () => null }));
 vi.mock('@tanstack/react-router', () => ({ useParams: () => ({clientId:'1'}), useSearch: () => fixture.search, useNavigate: () => vi.fn(), useBlocker: () => ({status:'idle'}) }));
 vi.mock('@/contexts/PrysmAgentContext', () => ({ usePrysmAgent: () => null }));
@@ -155,4 +157,33 @@ it('a new contact lens order from the last order takes its lens details as well 
   const details = JSON.parse(screen.getByTestId('contact-details').textContent!);
   expect(details).toMatchObject({ r_type: 'חודשית', r_model: 'Biofinity', l_model: 'Biofinity', r_supplier: 'CooperVision', r_quantity: 6 });
   expect(details._scan_provenance).toBeUndefined();
+});
+
+const emptyNotice = () => toastSpy.info.mock.calls.find(([message]) => message === i18n.t('orderImportOrderNoPrescription') || message === i18n.t('orderImportExamNoPrescription'));
+
+it.each([
+  ['order', { importSourceId: '88', importSourceType: 'order-prescription' }, 'orderImportOrderNoPrescription'],
+  ['exam', { importSourceId: '99', importSourceType: 'exam' }, 'orderImportExamNoPrescription'],
+])('a new order from a latest %s with no prescription says so and offers an older one', async (_source, search, message) => {
+  await i18n.changeLanguage('he');
+  fixture.search = search;
+  fixture.data = { 'final-prescription': { r_va: '6/6' } };
+  fixture.regularSource.mockResolvedValue({ id: 88, client_id: 1, order_data: { 'final-prescription': { r_pd_far: 31 } } });
+  wrap(<LegacyOrderDetailPage mode="new" clientId="1" workspace={workspace()} />);
+  await waitFor(() => expect(emptyNotice()).toBeDefined());
+  const [text, options] = emptyNotice()!;
+  expect(text).toBe(i18n.t(message));
+  expect(text).toBe(message === 'orderImportOrderNoPrescription' ? 'אין מרשם בהזמנה האחרונה' : 'אין מרשם בבדיקה האחרונה');
+  expect(options.action.label).toBe('משוך מהזמנה או בדיקה ישנה יותר');
+  // The button opens the client's earlier orders and exams.
+  act(() => options.action.onClick());
+  expect(await screen.findByText(i18n.t('prescriptionSourceGlasses'))).toBeVisible();
+});
+
+it('a new order from a latest exam with a prescription only reports the import', async () => {
+  fixture.data = { 'final-prescription': { r_cyl: -0.5 } };
+  wrap(<LegacyOrderDetailPage mode="new" clientId="1" workspace={workspace()} />);
+  await screen.findByTestId('rx');
+  await waitFor(() => expect(toastSpy.info).toHaveBeenCalledWith('נתונים יובאו בהצלחה'));
+  expect(emptyNotice()).toBeUndefined();
 });
