@@ -116,8 +116,30 @@ def route_for(owner, clinic_id):
     return (owner.google_calendar_routes or {}).get(str(clinic_id), {})
 
 
+def branch_enabled(owner, clinic_id):
+    """Per-branch connections sync only branches given a calendar; older ones sync all."""
+    route = route_for(owner, clinic_id)
+    if 'enabled' in route:
+        return bool(route['enabled'])
+    return bool(route.get('calendar_id')) or not owner.google_calendar_per_branch
+
+
+def dedicated_calendars(owner):
+    """Branch calendars (never the primary one) that belong to exactly one enabled branch."""
+    if not owner.google_calendar_per_branch:
+        return {}  # Older connections never chose to receive entries from their calendars.
+    owners = {}
+    for clinic_id, route in (owner.google_calendar_routes or {}).items():
+        calendar_id = route.get('calendar_id')
+        if calendar_id and calendar_id != 'primary' and branch_enabled(owner, clinic_id):
+            owners.setdefault(calendar_id, set()).add(int(clinic_id))
+    return {calendar_id: clinics.pop() for calendar_id, clinics in owners.items() if len(clinics) == 1}
+
+
 def eligible(owner, appointment):
     if not owner.is_active or owner.company_id != appointment.company_id:
+        return False
+    if not branch_enabled(owner, appointment.clinic_id):
         return False
     if appointment.user_id == owner.id:
         return True

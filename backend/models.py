@@ -106,6 +106,9 @@ class User(Base):
     google_access_token = Column(String)
     google_refresh_token = Column(String)
     google_calendar_routes = Column(JSON, nullable=True)
+    # Connections made after per-branch calendars sync only branches the user picked.
+    # Older connections keep sending unrouted branches to the primary calendar.
+    google_calendar_per_branch = Column(Boolean, nullable=False, default=False, server_default=false())
     google_calendar_sync_enabled = Column(Boolean, default=False)
     google_calendar_pull_at = Column(DateTime(timezone=True), nullable=True)
     google_calendar_pull_since = Column(DateTime(timezone=True), nullable=True)
@@ -1187,7 +1190,8 @@ class Appointment(SoftDeletableMixin, Base):
 class CalendarEvent(Base):
     """A general calendar entry with free text and no client, such as a meeting or a delivery."""
     __tablename__ = "calendar_events"
-    __table_args__ = (Index("ix_calendar_events_clinic_date", "clinic_id", "date"),)
+    __table_args__ = (Index("ix_calendar_events_clinic_date", "clinic_id", "date"),
+                      UniqueConstraint("google_user_id", "google_calendar_id", "google_event_id", name="uq_calendar_events_google"))
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, index=True)
@@ -1199,6 +1203,10 @@ class CalendarEvent(Base):
     text = Column(Text, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    # Set when the entry was added in a branch's Google calendar (for example on a phone).
+    google_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    google_calendar_id = Column(Text, nullable=True)
+    google_event_id = Column(Text, nullable=True)
 
 class File(SoftDeletableMixin, Base):
     __tablename__ = "files"

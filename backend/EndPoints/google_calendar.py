@@ -10,7 +10,7 @@ from auth import get_current_user, encrypt_secret
 from config import settings
 from database import get_db
 from models import Appointment, GoogleCalendarSync, User
-from services.google_calendar import CALENDAR_SCOPE, enqueue, now, token_key_id, eligible
+from services.google_calendar import CALENDAR_SCOPE, branch_enabled, enqueue, now, token_key_id, eligible
 from services.google_calendar_pull import REJECTED_EDITS
 
 router = APIRouter(prefix='/google/calendar', tags=['Google Calendar'])
@@ -24,6 +24,7 @@ class Connection(BaseModel):
 class Preferences(BaseModel):
     enabled: bool | None = None
     import_enabled: bool | None = None
+    per_branch: bool | None = None
 
 
 def status_for(db, user):
@@ -32,7 +33,9 @@ def status_for(db, user):
     rejected = db.query(GoogleCalendarSync.id).filter_by(user_id=user.id, status='synced').filter(
         GoogleCalendarSync.error_code.in_(REJECTED_EDITS)).count() if importing else 0
     pull_error = user.google_calendar_pull_error if importing and user.google_calendar_sync_enabled else None
+    branches = sum(branch_enabled(user, clinic.id) for clinic in routing_clinics(db, user)) if user.google_account_connected else 0
     return {'connected': bool(user.google_account_connected), 'email': user.google_account_email,
+        'per_branch': bool(user.google_calendar_per_branch), 'synced_branches': branches,
         'enabled': bool(user.google_calendar_sync_enabled), 'pending': counts.get('pending', 0),
         'failed': counts.get('failed', 0), 'reconnect': counts.get('reconnect', 0) + int(pull_error == 'reconnect'),
         'import_enabled': importing, 'import_failed': pull_error == 'failed', 'import_rejected': rejected}
@@ -94,7 +97,12 @@ def connect(payload: Connection, db: Session = Depends(get_db), user: User = Dep
     user.google_oauth_client_type = kinds[audience]
     user.google_token_expiry = now() + timedelta(seconds=int(data.get('expires_in', 3600)))
     if not same_account:
-        user.google_calendar_pull_at = user.google_calendar_pull_since = None
+        # A new connection sends and receives changes by default, but only for the
+        # branches the user then assigns a calendar to. Nothing syncs until then.
+        user.google_calendar_per_branch = True
+        user.google_calendar_routes = None
+        user.google_calendar_sync_enabled = True
+        user.google_calendar_pull_at = user.google_calendar_pull_since = now()
     elif user.google_calendar_pull_at is not None:
         user.google_calendar_pull_at = now()
     user.google_calendar_pull_error = None
@@ -105,7 +113,6 @@ def connect(payload: Connection, db: Session = Depends(get_db), user: User = Dep
     # Switching accounts is explicit and leaves the old account's events intact.
     # A new account never receives another account's event identifiers.
     if not same_account:
-        user.google_calendar_routes = None
         from services.google_calendar import event_id
         for row in db.query(GoogleCalendarSync).filter_by(user_id=user.id).all():
             row.generation += 1
@@ -155,7 +162,15 @@ def preferences(payload: Preferences, db: Session = Depends(get_db), user: User 
         user.google_calendar_pull_at = user.google_calendar_pull_since = now()
         user.google_calendar_pull_error = None
     user.google_calendar_sync_enabled = enabled
+    if payload.per_branch is False and user.google_calendar_per_branch:
+        raise HTTPException(409, 'googleCalendar.failed')
+    switched = payload.per_branch is True and not user.google_calendar_per_branch
+    if switched:
+        # Branches already sending to a calendar keep it explicitly; the rest stop.
+        user.google_calendar_per_branch = True
     db.commit()
+    if switched and enabled:
+        queue_upcoming(db, user)
     if payload.enabled is True:
         queue_upcoming(db, user)
     elif payload.enabled is False:
@@ -178,6 +193,7 @@ def sync(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
 class ClinicRoute(BaseModel):
     clinic_id: int = Field(gt=0)
     calendar_id: str = Field(default='primary', min_length=1, max_length=1024)
+    enabled: bool = True
     all_workers: bool = False
     workers: list[int] = Field(default_factory=list, max_length=500)
 
@@ -217,7 +233,8 @@ def routing(db: Session = Depends(get_db), user: User = Depends(get_current_user
     clinics = routing_clinics(db, user)
     ids = {c.id for c in clinics}
     workers = db.query(User).filter(User.company_id == user.company_id, User.is_active.is_(True), User.id != user.id).order_by(User.id).all() if user.role_level >= 4 else []
-    return {'clinics': [{'id': c.id, 'name': c.name} for c in clinics],
+    return {'clinics': [{'id': c.id, 'name': c.name, 'synced': branch_enabled(user, c.id)} for c in clinics],
+        'per_branch': bool(user.google_calendar_per_branch),
         'workers': [{'id': w.id, 'name': w.full_name or w.username, 'clinic_id': w.clinic_id} for w in workers],
         'can_include_workers': user.role_level >= 4,
         'routes': {k: v for k, v in (user.google_calendar_routes or {}).items() if int(k) in ids}}
@@ -242,7 +259,7 @@ def save_route(payload: ClinicRoute, db: Session = Depends(get_db), user: User =
         valid = {w.id for w in db.query(User).filter(User.company_id == user.company_id, User.is_active.is_(True), User.id.in_(payload.workers)).all()}
         if set(payload.workers) != valid:
             raise HTTPException(403, 'googleCalendar.routeDenied')
-    if payload.calendar_id != 'primary' and payload.calendar_id not in {v['id'] for v in list_calendars(user)}:
+    if payload.enabled and payload.calendar_id != 'primary' and payload.calendar_id not in {v['id'] for v in list_calendars(user)}:
         raise HTTPException(400, 'googleCalendar.calendarUnavailable')
     db.commit()  # Release any token refresh before taking the preference lock.
     user = db.query(User).filter_by(id=user.id).populate_existing().with_for_update().one()
@@ -289,7 +306,7 @@ def create_calendar(payload: CreateCalendar, db: Session = Depends(get_db), user
     user = db.query(User).filter_by(id=user.id).populate_existing().with_for_update().one()
     if (user.google_calendar_routes or {}).get(str(clinic.id), {}).get('creation_token') != operation:
         raise HTTPException(409, 'googleCalendar.creationUncertain')
-    user.google_calendar_routes = {**(user.google_calendar_routes or {}), str(clinic.id): {**route, 'calendar_id': calendar_id}}
+    user.google_calendar_routes = {**(user.google_calendar_routes or {}), str(clinic.id): {**route, 'calendar_id': calendar_id, 'enabled': True}}
     db.commit()
     queue_upcoming(db, user)
     db.commit()
