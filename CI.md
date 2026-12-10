@@ -1,6 +1,6 @@
 # OpticAI CI and delivery
 
-Last Updated: 2026-12-09
+Last Updated: 2026-12-10
 
 The current release contract is staging verification -> production promotion -> desktop publication. Preserve it. Owner `daniel5426` may use the existing direct-main workflow; contributors follow AGENTS.md.
 
@@ -220,6 +220,14 @@ metadata is optional for both existing conversations and current clients.
 Normal entry to the main agent page starts a new conversation. Expanding a visible sidebar deliberately preserves its conversation and draft. Recorded audio reuses a currently visible agent conversation; with both agent surfaces closed, Send selects a new SDK conversation before submitting. Startup no longer automatically restores the last device-saved thread; existing conversations remain available through history.
 
 Migration note: Not needed; existing server conversations and local storage are preserved. This changes frontend selection defaults without a schema or API change.
+
+## Release v1.0.115 candidate
+
+PRs #147–#152 update the login profile list, check-digit completion, prescription selection, OptiTech imports, appointment scheduling, and branch-specific Google calendars. New Google connections sync only branches assigned a calendar. Eligible events created in Google are mirrored into the assigned branch, and cancellations require the same workspace write permission as edits.
+
+Migration note — Apply additive `0080_google_calendar_per_branch` through the API pre-deploy gate. Existing connections default to their current routing. Optional Google event linkage preserves existing calendar entries. Older desktop clients retain their existing API payloads. Existing OptiTech imports are unchanged unless an operator runs a scoped import or repair.
+
+Qualification on 2026-12-10 uses the isolated PostgreSQL upgrade rehearsal, focused Calendar, login and OptiTech regressions, and the existing full local frontend result from integration. Google provider responses in the branch-calendar tests are simulated. The exact-SHA staging gate and desktop candidate packaging run in parallel before promotion and desktop publication.
 
 ## Release v1.0.114 candidate
 

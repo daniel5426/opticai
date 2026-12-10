@@ -150,13 +150,11 @@ def import_event(db, user_id, lease, calendar_id, clinic_id, event):
     company_id = owner.company_id
     row = db.query(CalendarEvent).filter_by(google_user_id=user_id, google_calendar_id=calendar_id,
         google_event_id=event['id']).with_for_update().first()
-    target = None if event.get('status') == 'cancelled' else schedule(event)
-    if target is None:
-        if row is not None and event.get('status') == 'cancelled':
-            db.delete(row)
+    cancelled = event.get('status') == 'cancelled'
+    target = None if cancelled else schedule(event)
+    if target is None and (not cancelled or row is None):
         return
-    day, at, duration = target
-    if row is None and day < datetime.now(CLINIC_TIME).date():
+    if row is None and target[0] < datetime.now(CLINIC_TIME).date():
         return  # Only upcoming entries are imported.
     clinic = db.query(Clinic).filter_by(id=clinic_id, company_id=company_id, is_active=True).first()
     if not clinic:
@@ -165,6 +163,10 @@ def import_event(db, user_id, lease, calendar_id, clinic_id, event):
         enforce_workspace(db, company_id, write=True)
     except HTTPException:
         raise CalendarError('workspace_unavailable') from None
+    if cancelled:
+        db.delete(row)
+        return
+    day, at, duration = target
     text = (event.get('summary') or '').strip()[:500] or 'Google Calendar'
     if row is None:
         db.add(CalendarEvent(company_id=company_id, clinic_id=clinic_id, user_id=user_id, date=day, time=at,

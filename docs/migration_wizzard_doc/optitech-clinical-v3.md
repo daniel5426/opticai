@@ -1,6 +1,6 @@
 # OptiTech clinical migration v3
 
-Last Updated: 2026-12-09
+Last Updated: 2026-12-10
 
 This change keeps the standard exam fields and adds five migration-only cards: examination details, prescription details, contact measurements, accommodation, and binocular findings. Cards support the existing exam edit/save flow and Hebrew, English, and French. They are excluded from the general layout editor.
 
@@ -27,6 +27,10 @@ Focused qualification on 2026-12-08 covered 50 OptiTech importer tests and 32 fr
 For tagged previous prescriptions, the glasses exam puts the editable note beside its prescription and saves it to the existing source block. It hides the tagged raw slot card and Old Refraction when the view recognizes its imported tabs as covered. The stored exam JSON and importer are unchanged.
 
 A manually added tab keeps Old Refraction visible. A raw previous-prescription card hides only when its row appears in the summary. Exams with both tagged and untagged rows keep their source cards and notes. The focused suite includes regressions for both cases.
+
+## Sales and examiner mapping in v1.0.115
+
+New exports and imports support OptiTech sales, preserve imported examiner attribution where the source identifies an examiner, and validate or complete Israeli ID check digits. The readiness checks distinguish supported sales imports from missing source inputs. Existing import jobs and clinical records require no automatic replay or rewrite.
 
 ## Existing jobs and rollout
 

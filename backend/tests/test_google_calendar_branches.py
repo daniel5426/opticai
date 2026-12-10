@@ -2,6 +2,8 @@
 from datetime import datetime, timedelta
 from unittest.mock import Mock
 
+from fastapi import HTTPException
+
 from models import CalendarEvent, GoogleCalendarSync
 from services import google_calendar as calendar
 from services import google_calendar_pull as pull
@@ -107,6 +109,23 @@ def test_entries_added_in_a_branch_calendar_appear_in_that_branch(setup, monkeyp
     pull_items(s, phone_event(at='11:30', summary='Lens delivery (moved)'))
     entry = s.db.query(CalendarEvent).one()
     assert (entry.time, entry.text) == ('11:30', 'Lens delivery (moved)')
+    pull_items(s, phone_event(status='cancelled'))
+    assert s.db.query(CalendarEvent).count() == 0
+
+
+def test_google_cancellation_waits_until_workspace_is_writable(setup, monkeypatch):
+    s = setup
+    new_connection(s, monkeypatch)
+    s.user.google_token_key_id = calendar.token_key_id()
+    s.user.google_calendar_routes = {str(s.a.id): {'calendar_id': BRANCH_CALENDAR, 'enabled': True}}
+    pull_items(s, phone_event())
+    denied = Mock(side_effect=HTTPException(status_code=403))
+    with monkeypatch.context() as read_only:
+        read_only.setattr(pull, 'enforce_workspace', denied)
+        pull_items(s, phone_event(status='cancelled'))
+        denied.assert_called_once_with(s.db, s.user.company_id, write=True)
+        assert s.db.query(CalendarEvent).count() == 1
+        assert s.user.google_calendar_pull_error == 'failed'
     pull_items(s, phone_event(status='cancelled'))
     assert s.db.query(CalendarEvent).count() == 0
 

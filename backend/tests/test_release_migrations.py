@@ -17,6 +17,7 @@ def test_release_migrations_preserve_existing_clients_and_fit_version_table(pg_e
         connection.execute(text('CREATE ROLE authenticated'))
         # These additive campaign tables are newer than the stamped release fixture.
         connection.execute(text('ALTER TABLE users DROP COLUMN national_id, DROP COLUMN google_calendar_routes'))
+        connection.execute(text('ALTER TABLE users DROP COLUMN google_calendar_per_branch'))
         connection.execute(text('ALTER TABLE users DROP COLUMN google_calendar_pull_at, DROP COLUMN google_calendar_pull_since, DROP COLUMN google_calendar_pull_error'))
         connection.execute(text('ALTER TABLE clinics DROP COLUMN google_calendar_revision'))
         connection.execute(text('DROP TABLE google_calendar_sync'))
@@ -32,6 +33,8 @@ def test_release_migrations_preserve_existing_clients_and_fit_version_table(pg_e
         for name in names:
             connection.execute(text('DROP TABLE ' + name))
         # Recreate the pre-release shape instead of leaving newer model columns in place.
+        for table in ('terminal_operations', 'terminal_checkouts', 'terminal_connections'):
+            connection.execute(text(f'DROP TABLE {table}'))
         connection.execute(text('DROP TABLE IF EXISTS billing_receipts, billing_promos'))
         connection.execute(text('ALTER TABLE subscription_payment_attempts DROP COLUMN receipt_payer'))
         connection.execute(text('DROP TABLE discount_definitions'))
@@ -45,6 +48,7 @@ def test_release_migrations_preserve_existing_clients_and_fit_version_table(pg_e
         connection.execute(text('ALTER TABLE exam_layouts DROP COLUMN appointment_duration'))
         connection.execute(text('ALTER TABLE exam_layouts DROP COLUMN appointment_color'))
         connection.execute(text("INSERT INTO companies(id,name,owner_full_name) VALUES (1,'Fixture','Owner')"))
+        connection.execute(text("INSERT INTO users(id,company_id,username,role_level,clinical_auto_advance_enabled) VALUES (1,1,'fixture-user',1,true)"))
         connection.execute(text("INSERT INTO clinics(id,company_id,name,unique_id,entry_pin_version,maintenance_mode) VALUES (1,1,'Clinic','fixture',1,false)"))
         connection.execute(text("INSERT INTO clients(id,company_id,clinic_id,first_name) VALUES (1,1,1,'Preserve')"))
         connection.execute(text("INSERT INTO clinics(id,company_id,name,unique_id,entry_pin_version,maintenance_mode) VALUES (2,1,'Second','second',1,false)"))
@@ -68,6 +72,11 @@ def test_release_migrations_preserve_existing_clients_and_fit_version_table(pg_e
     command.upgrade(config, 'head')
     with pg_engine.connect() as connection:
         assert connection.execute(text('SELECT version_num FROM alembic_version')).scalar() == ScriptDirectory.from_config(config).get_current_head()
+        assert connection.execute(text('SELECT google_calendar_per_branch FROM users WHERE id=1')).scalar_one() is False
+        assert connection.execute(text(
+            "SELECT conname FROM pg_constraint WHERE conrelid='calendar_events'::regclass "
+            "AND conname IN ('fk_calendar_events_google_user', 'uq_calendar_events_google') ORDER BY conname"
+        )).scalars().all() == ['fk_calendar_events_google_user', 'uq_calendar_events_google']
         assert connection.execute(text("SELECT data_type FROM information_schema.columns WHERE table_name='exam_layouts' AND column_name='appointment_duration'")).scalar() == 'integer'
         assert connection.execute(text("SELECT data_type FROM information_schema.columns WHERE table_name='exam_layouts' AND column_name='appointment_color'")).scalar() == 'character varying'
         assert connection.execute(text(
