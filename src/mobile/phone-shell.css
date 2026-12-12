@@ -27,6 +27,12 @@
 /* A side panel takes the whole screen when open, and leaves no edge behind when closed. */
 [data-phone-shell] main > [data-slot="card"][aria-hidden="true"] { display: none; }
 [data-phone-shell] main > [data-slot="card"][aria-hidden="false"] { position: absolute; inset: 0; z-index: 30; width: 100% !important; height: 100%; margin: 0; border: 0; border-radius: 0; }
+/* Its "panel" toggle reads as a close button on a phone: a larger X, the same button and label. */
+[data-phone-shell] main > [data-slot="card"][aria-hidden="false"] > div > .absolute.top-2 > button {
+  width: 44px; height: 44px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' fill='none' stroke='%23334155' stroke-width='2' stroke-linecap='round' viewBox='0 0 24 24'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / 22px no-repeat;
+}
+[data-phone-shell] main > [data-slot="card"][aria-hidden="false"] > div > .absolute.top-2 > button > svg { display: none; }
 
 .phone-select {
   padding-inline-end: 34px;
