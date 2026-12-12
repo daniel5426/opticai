@@ -205,6 +205,38 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
           </PhoneField>
         </div>
 
+        {isAppointment && (
+          <div className="grid grid-cols-2 gap-3">
+            <PhoneField label={t("mobile.examType")} htmlFor="phone-exam-type">
+              <select
+                id="phone-exam-type"
+                className={cn(phoneFieldClassName, "phone-select")}
+                value={form.exam_layout_id ?? ""}
+                onChange={(change) => {
+                  const layout = calendar.layouts.find((candidate) => String(candidate.id) === change.target.value);
+                  set({
+                    exam_layout_id: layout?.id ?? null,
+                    exam_name: layout?.name ?? "",
+                    duration: durationAfterLayoutChange(form.duration, form.exam_layout_id, layout?.id, calendar.layouts, calendar.defaultDuration),
+                  });
+                }}
+              >
+                <option value="">{(!form.exam_layout_id && form.exam_name) || t("mobile.notChosen")}</option>
+                {form.exam_layout_id && !calendar.layouts.some((layout) => layout.id === form.exam_layout_id) && <option value={form.exam_layout_id}>{form.exam_name}</option>}
+                {calendar.layouts.map((layout) => <option key={layout.id} value={layout.id}>{layout.name}</option>)}
+              </select>
+            </PhoneField>
+            <PhoneField label={t("mobile.examiner")} htmlFor="phone-examiner">
+              <select id="phone-examiner" className={cn(phoneFieldClassName, "phone-select")} value={form.user_id ?? ""} onChange={(change) => set({ user_id: Number(change.target.value) || undefined })}>
+                {!form.user_id && <option value="">{t("mobile.notChosen")}</option>}
+                {calendar.users.filter((user) => user.id && (user.is_active !== false || user.id === form.user_id)).map((user) => (
+                  <option key={user.id} value={user.id}>{user.full_name || user.username}</option>
+                ))}
+              </select>
+            </PhoneField>
+          </div>
+        )}
+
         <div className="space-y-1.5">
           <span id="phone-duration" className="text-muted-foreground block text-sm">{t("mobile.durationMinutes")}</span>
           <div role="group" aria-labelledby="phone-duration" className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
@@ -235,35 +267,6 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
 
         {isAppointment && (
           <>
-            <div className="grid grid-cols-2 gap-3">
-              <PhoneField label={t("mobile.examType")} htmlFor="phone-exam-type">
-                <select
-                  id="phone-exam-type"
-                  className={cn(phoneFieldClassName, "phone-select")}
-                  value={form.exam_layout_id ?? ""}
-                  onChange={(change) => {
-                    const layout = calendar.layouts.find((candidate) => String(candidate.id) === change.target.value);
-                    set({
-                      exam_layout_id: layout?.id ?? null,
-                      exam_name: layout?.name ?? "",
-                      duration: durationAfterLayoutChange(form.duration, form.exam_layout_id, layout?.id, calendar.layouts, calendar.defaultDuration),
-                    });
-                  }}
-                >
-                  <option value="">{(!form.exam_layout_id && form.exam_name) || t("mobile.notChosen")}</option>
-                  {form.exam_layout_id && !calendar.layouts.some((layout) => layout.id === form.exam_layout_id) && <option value={form.exam_layout_id}>{form.exam_name}</option>}
-                  {calendar.layouts.map((layout) => <option key={layout.id} value={layout.id}>{layout.name}</option>)}
-                </select>
-              </PhoneField>
-              <PhoneField label={t("mobile.examiner")} htmlFor="phone-examiner">
-                <select id="phone-examiner" className={cn(phoneFieldClassName, "phone-select")} value={form.user_id ?? ""} onChange={(change) => set({ user_id: Number(change.target.value) || undefined })}>
-                  {!form.user_id && <option value="">{t("mobile.notChosen")}</option>}
-                  {calendar.users.filter((user) => user.id && (user.is_active !== false || user.id === form.user_id)).map((user) => (
-                    <option key={user.id} value={user.id}>{user.full_name || user.username}</option>
-                  ))}
-                </select>
-              </PhoneField>
-            </div>
             <PhoneField label={t("mobile.note")} htmlFor="phone-note">
               <textarea id="phone-note" rows={2} className={cn(phoneFieldClassName, "h-auto min-h-16 resize-none py-3")} value={form.note} onChange={(change) => set({ note: change.target.value })} />
             </PhoneField>
