@@ -20,8 +20,9 @@ export default function PhoneAssistantPage() {
     );
   }
   return (
-    <div dir={direction} className="flex min-h-0 flex-1 flex-col">
-      <div className="border-border flex min-h-11 shrink-0 items-center justify-between gap-2 border-b px-4 pb-1">
+    <div dir={direction} data-phone-assistant className="relative flex min-h-0 flex-1 flex-col">
+      {/* A glass bar floating on the assistant's background, instead of a white header row. */}
+      <div className="absolute inset-x-3 top-2 z-10 flex min-h-11 items-center justify-between gap-2 rounded-full border border-white/60 bg-white/55 ps-4 pe-1.5 shadow-[0_4px_20px_rgb(40_50_80/0.10)] backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/50">
         <h1 className="truncate text-base font-semibold">{t("smartAssistant")}</h1>
         <AgentChatActions compact />
       </div>
