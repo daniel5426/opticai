@@ -17,6 +17,9 @@ VA_DECIMAL_VALUES = [
 
 # The order card's built-in glasses types (src/lib/addition-add-sources.ts ORDER_GLASSES_TYPE_LABELS).
 GLASSES_TYPE_VALUES = ["רחוק", "קרוב", "ביניים", "מולטיפוקל", "ביפוקל", "משרדיות", "My Slow"]
+# The glasses types the order card takes an ADD for, from the exam's Addition card
+# (ADDITION_ADD_TYPE_LABELS in src/lib/addition-add-sources.ts). They cannot be deleted or renamed.
+ADDITION_GLASSES_TYPE_VALUES = frozenset({"קרוב", "ביניים", "ביפוקל", "מולטיפוקל"})
 
 
 def _seed_values(db: Session, model, clinic_id: int, values: list[str]) -> None:

@@ -1,4 +1,4 @@
-import { ORDER_GLASSES_TYPES, ORDER_GLASSES_TYPE_LABELS, normalizeOrderGlassesType } from "@/lib/addition-add-sources";
+import { ADDITION_ADD_TYPE_LABELS, ORDER_GLASSES_TYPES, ORDER_GLASSES_TYPE_LABELS, normalizeOrderGlassesType } from "@/lib/addition-add-sources";
 
 /**
  * The order card's glasses type choices come from the clinic's editable list (lookup_glasses_type).
@@ -11,6 +11,11 @@ import { ORDER_GLASSES_TYPES, ORDER_GLASSES_TYPE_LABELS, normalizeOrderGlassesTy
 export type GlassesTypeOption = { value: string; label: string; notInList?: boolean };
 
 const CODE_BY_LABEL = new Map<string, string>(ORDER_GLASSES_TYPES.map((type) => [ORDER_GLASSES_TYPE_LABELS[type], type]));
+
+const ADDITION_NAMES = new Set<string>(Object.values(ADDITION_ADD_TYPE_LABELS));
+
+/** A list entry the exam's Addition card fills an ADD for (קרוב, ביניים, ביפוקל, מולטיפוקל): it cannot be deleted or renamed. */
+export const isAdditionGlassesTypeName = (name: string): boolean => ADDITION_NAMES.has(name.trim());
 
 /** What an order stores for a list entry: the built-in code for a built-in name, otherwise the name. */
 export const glassesTypeValue = (name: string): string => {

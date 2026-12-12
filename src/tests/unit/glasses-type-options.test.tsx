@@ -1,7 +1,8 @@
 import React from "react"
 import { afterEach, describe, expect, it } from "vitest"
 import { cleanup, render, screen } from "@testing-library/react"
-import { glassesTypeLabel, glassesTypeOptions, glassesTypeSelectValue, glassesTypeValue } from "@/lib/glasses-type-options"
+import { glassesTypeLabel, glassesTypeOptions, glassesTypeSelectValue, glassesTypeValue, isAdditionGlassesTypeName } from "@/lib/glasses-type-options"
+import { FieldDataTab } from "@/components/settings/FieldDataTab"
 import { OrderFinalPrescriptionTab } from "@/components/orders/OrderFinalPrescriptionTab"
 import i18n from "@/localization/i18n"
 
@@ -61,5 +62,23 @@ describe("order card glasses type", () => {
     await i18n.changeLanguage("en")
     card(undefined, [])
     expect(screen.getByRole("combobox", { name: "Glasses type" }).textContent).toContain("Glasses type")
+  })
+})
+
+describe("settings glasses type list", () => {
+  it("locks the types the Addition card fills, and only those", async () => {
+    expect(["קרוב", " ביניים ", "ביפוקל", "מולטיפוקל"].every(isAdditionGlassesTypeName)).toBe(true)
+    expect(["רחוק", "משרדיות", "My Slow", "מייסייט"].some(isAdditionGlassesTypeName)).toBe(false)
+
+    await i18n.changeLanguage("he")
+    const items = ["קרוב", "רחוק", "מולטיפוקל", "מייסייט"].map((name, index) => ({ id: index + 1, clinic_id: 1, name }))
+    render(<FieldDataTab clinicId={1} currentLookupTable="glassesType" lookupData={{ glassesType: items }} isLoading={false} onSelectTable={() => {}} onRefresh={() => {}} />)
+    expect(screen.getAllByText("סוגי משקפיים").length).toBeGreaterThan(0)
+    const locked = screen.getAllByLabelText("נשאב מכרטיס ה-Addition בבדיקה ולכן לא ניתן למחוק או לשנות את שמו")
+    expect(locked).toHaveLength(2)
+    const rows = screen.getAllByRole("row")
+    const row = (name: string) => rows.find((r) => r.textContent?.includes(name))!
+    expect(row("קרוב").querySelectorAll("button")).toHaveLength(0)
+    expect(row("מייסייט").querySelectorAll("button")).toHaveLength(2)
   })
 })

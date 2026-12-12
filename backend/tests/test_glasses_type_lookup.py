@@ -145,3 +145,26 @@ def test_new_clinics_get_the_built_in_types_but_startup_never_brings_back_a_dele
     seed_default_lookup_values_for_all_clinics(db)
     db.commit()
     assert "My Slow" not in names()
+
+
+def test_addition_glasses_types_cannot_be_deleted_or_renamed_but_others_can():
+    from tests.test_scope_hardening import _client, _seed, _session_factory
+
+    SessionLocal = _session_factory()
+    ids = _seed(SessionLocal)
+    clinic = ids["clinic_a"]
+    with _client(SessionLocal, ids["clinic_user"]) as client:
+        made = {name: client.post("/api/v1/lookups/glasses-types", json={"clinic_id": clinic, "name": name}).json()["id"] for name in ("קרוב", "מולטיפוקל", "רחוק", "מייסייט")}
+        url = lambda name: f"/api/v1/lookups/glasses-types/{made[name]}?clinic_id={clinic}"
+
+        assert client.delete(url("קרוב")).status_code == 400
+        assert client.put(url("מולטיפוקל"), json={"name": "פרוגרסיב"}).status_code == 400
+        assert client.put(url("מולטיפוקל"), json={"name": " מולטיפוקל "}).status_code == 200  # Saving it unchanged is fine.
+        assert client.put(url("רחוק"), json={"name": "מרחק"}).status_code == 200
+        assert client.delete(url("מייסייט")).status_code == 200
+        # The same names in another list are not protected.
+        color = client.post("/api/v1/lookups/colors", json={"clinic_id": clinic, "name": "קרוב"}).json()["id"]
+        assert client.delete(f"/api/v1/lookups/colors/{color}?clinic_id={clinic}").status_code == 200
+
+        names = sorted(item["name"] for item in client.get(f"/api/v1/lookups/glasses-types?clinic_id={clinic}").json())
+    assert names == sorted(["קרוב", "מולטיפוקל", "מרחק"])

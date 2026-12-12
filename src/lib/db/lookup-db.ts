@@ -23,6 +23,7 @@ import {
   LookupVADecimal
 } from './schema-interface';
 import { apiClient } from '../api-client';
+import { isAdditionGlassesTypeName } from '../glasses-type-options';
 
 // Generic lookup functions
 async function getLookupItems<T>(tableName: string, clinicId?: number): Promise<T[]> {
@@ -492,6 +493,8 @@ function makeGlassesTypeTable() {
     },
     labelKey: 'lookupGlassesTypes',
     itemLabelKey: 'lookupGlassesTypeItem',
+    // The types the exam's Addition card fills an ADD for stay in the list as they are (the API refuses too).
+    lockedReasonKey: (name: string) => (isAdditionGlassesTypeName(name) ? 'lookupGlassesTypeFromAddition' : undefined),
   };
 }
 

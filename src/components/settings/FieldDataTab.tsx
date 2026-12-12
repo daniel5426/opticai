@@ -5,7 +5,7 @@ import { lookupTables } from "@/lib/db/lookup-db"
 import { useAppLocale } from "@/localization/use-app-locale"
 import { useTranslation } from "react-i18next"
 
-type LookupTableEntry = (typeof lookupTables)[keyof typeof lookupTables] & { labelKey?: string; itemLabelKey?: string }
+type LookupTableEntry = (typeof lookupTables)[keyof typeof lookupTables] & { labelKey?: string; itemLabelKey?: string; lockedReasonKey?: (name: string) => string | undefined }
 
 interface FieldDataTabProps {
   clinicId?: number
@@ -68,6 +68,7 @@ export function FieldDataTab({
               tableName={currentLookupTable}
               displayName={currentTable ? tableLabel(currentTable) : ""}
               itemName={currentTable?.itemLabelKey ? t(currentTable.itemLabelKey) : undefined}
+              lockedReason={currentTable?.lockedReasonKey ? (item) => { const key = currentTable.lockedReasonKey?.(item.name); return key ? t(key) : undefined } : undefined}
               items={lookupData[currentLookupTable] || []}
               isLoading={isLoading}
               onRefresh={onRefresh}

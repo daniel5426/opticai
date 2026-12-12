@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { IconPlus, IconEdit, IconTrash } from '@tabler/icons-react'
+import { IconPlus, IconEdit, IconTrash, IconLock } from '@tabler/icons-react'
 import { CustomModal } from '@/components/ui/custom-modal'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
@@ -22,6 +22,8 @@ interface LookupTableManagerProps {
   displayName: string
   /** One item's name for the add/edit titles; by default the display name without its last letter. */
   itemName?: string
+  /** Why an item cannot be edited or deleted, for items the list must keep as they are. */
+  lockedReason?: (item: LookupItem) => string | undefined
   items: LookupItem[]
   isLoading?: boolean
   onRefresh: () => void
@@ -34,6 +36,7 @@ export function LookupTableManager({
   tableName,
   displayName,
   itemName = displayName.slice(0, -1),
+  lockedReason,
   items,
   isLoading = false,
   onRefresh,
@@ -154,6 +157,15 @@ export function LookupTableManager({
                         {item.name}
                       </TableCell>
                       <TableCell className="w-px">
+                        {lockedReason?.(item) ? (
+                          <span
+                            className="flex h-8 w-[72px] items-center justify-center text-muted-foreground"
+                            title={lockedReason(item)}
+                            aria-label={lockedReason(item)}
+                          >
+                            <IconLock className="h-4 w-4" />
+                          </span>
+                        ) : (
                         <div className="flex gap-2">
                           <Button
                             variant="outline"
@@ -172,6 +184,7 @@ export function LookupTableManager({
                             <IconEdit className="h-4 w-4" />
                           </Button>
                         </div>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))
