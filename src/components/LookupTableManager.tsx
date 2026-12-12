@@ -20,6 +20,8 @@ interface LookupItem {
 interface LookupTableManagerProps {
   tableName: string
   displayName: string
+  /** One item's name for the add/edit titles; by default the display name without its last letter. */
+  itemName?: string
   items: LookupItem[]
   isLoading?: boolean
   onRefresh: () => void
@@ -31,6 +33,7 @@ interface LookupTableManagerProps {
 export function LookupTableManager({
   tableName,
   displayName,
+  itemName = displayName.slice(0, -1),
   items,
   isLoading = false,
   onRefresh,
@@ -123,7 +126,7 @@ export function LookupTableManager({
               onClick={openCreateModal}
               size="icon"
               className="bg-default text-default-foreground hover:bg-accent/90"
-              title={`הוסף ${displayName.slice(0, -1)} חדש`}
+              title={`הוסף ${itemName} חדש`}
             >
               <IconPlus className="h-4 w-4" />
             </Button>
@@ -182,7 +185,7 @@ export function LookupTableManager({
       <CustomModal
         isOpen={showModal}
         onClose={() => !loading && setShowModal(false)}
-        title={editingItem ? `ערוך ${displayName.slice(0, -1)}` : `הוסף ${displayName.slice(0, -1)} חדש`}
+        title={editingItem ? `ערוך ${itemName}` : `הוסף ${itemName} חדש`}
         className="max-w-md"
       >
         <div className="space-y-4" dir={direction}>

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ExamToolbox } from "@/components/exam/ExamToolbox";
 import { OrderFinalPrescriptionTab } from "@/components/orders/OrderFinalPrescriptionTab";
 import { normalizeDominantEye, useClientDominantEye } from "@/hooks/client/useClientDominantEye";
+import { useGlassesTypeNames } from "@/hooks/useGlassesTypeNames";
 import type { FinalPrescriptionExam, Order, User } from "@/lib/db/schema-interface";
 import type { CatalogVariant, FulfillmentSource, InventorySelection } from "@/lib/inventory";
 import { useClientSidebar } from "@/contexts/ClientSidebarContext";
@@ -89,6 +90,7 @@ export default function RegularOrderTab({
   const { currentClient } = useClientSidebar();
   const orderDominantEye = normalizeDominantEye(formData.dominant_eye);
   const { data: examDominantEye } = useClientDominantEye(formData.client_id || currentClient?.id);
+  const glassesTypeNames = useGlassesTypeNames();
   const lens = lensFrameTab?.lens || ({ order_id: 0 } as OrderLens);
   const frame = lensFrameTab?.frame || ({ order_id: 0 } as Frame);
   const sourceClientId = Number(formData.client_id || currentClient?.id) || 0;
@@ -148,6 +150,7 @@ export default function RegularOrderTab({
             prescriptionSource={orderSource}
             dominantEye={orderDominantEye ?? examDominantEye}
             dominantEyeFromExam={!orderDominantEye && Boolean(examDominantEye)}
+            glassesTypeNames={glassesTypeNames}
           />
         </div>
 

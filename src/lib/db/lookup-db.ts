@@ -7,6 +7,7 @@ import {
   LookupColor,
   LookupMaterial,
   LookupCoating,
+  LookupGlassesType,
   LookupManufacturer,
   LookupFrameModel,
   LookupContactLensType,
@@ -477,6 +478,23 @@ function makeLookupTable<T>(tableName: string, displayName: string) {
   }
 }
 
+/** The order card's glasses types. Unlike the generic lists, a failed load throws, so the card can tell
+ * an empty list from one it could not read and keep offering the built-in types. */
+function makeGlassesTypeTable() {
+  const table = makeLookupTable<LookupGlassesType>('glasses-types', 'סוגי משקפיים');
+  return {
+    ...table,
+    getAll: async (clinicId?: number): Promise<LookupGlassesType[]> => {
+      if (!clinicId) return [];
+      const response = await apiClient.getLookupTable('glasses-types', clinicId);
+      if (response.error) throw new Error(response.error);
+      return (response.data as LookupGlassesType[]) || [];
+    },
+    labelKey: 'lookupGlassesTypes',
+    itemLabelKey: 'lookupGlassesTypeItem',
+  };
+}
+
 export const lookupTables = {
   supplier: {
     ...makeLookupTable<LookupSupplier>('suppliers', 'ספקי עדשות'),
@@ -526,6 +544,7 @@ export const lookupTables = {
     ...makeLookupTable<LookupCoating>('coatings', 'ציפויים'),
     displayName: 'ציפויים'
   },
+  glassesType: makeGlassesTypeTable(),
   manufacturer: {
     ...makeLookupTable<LookupManufacturer>('manufacturers', 'יצרנים'),
     displayName: 'יצרנים'

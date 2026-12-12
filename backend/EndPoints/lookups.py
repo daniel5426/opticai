@@ -9,6 +9,7 @@ from models import (
     LookupCleaningSolution, LookupDisinfectionSolution, LookupRinsingSolution,
     LookupManufacturingLab, LookupAdvisor, LookupVAMeter, LookupVADecimal,
     LookupFrameSupplier, LookupContactLensSupplier, LookupFrameColor, LookupContactLensColor,
+    LookupGlassesType,
 )
 from pydantic import BaseModel
 from auth import get_current_user
@@ -31,6 +32,7 @@ LOOKUP_MODELS = {
     'contact-lens-colors': LookupContactLensColor,
     'materials': LookupMaterial,
     'coatings': LookupCoating,
+    'glasses-types': LookupGlassesType,
     'manufacturers': LookupManufacturer,
     'frame-models': LookupFrameModel,
     'contact-lens-types': LookupContactLensType,

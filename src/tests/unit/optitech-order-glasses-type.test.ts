@@ -49,9 +49,15 @@ describe("withOptitechOrderGlassesType", () => {
     expect(withOptitechOrderGlassesType(undefined, data)).toEqual({ add_type: "bif" })
   })
 
+  it("shows a lens role with no matching type as written", () => {
+    expect(withOptitechOrderGlassesType({ r_sph: 1 }, order(" אופטימי "))).toEqual({ r_sph: 1, add_type: "אופטימי" })
+    expect(withOptitechOrderGlassesType(undefined, order("מייסייט"))).toEqual({ add_type: "מייסייט" })
+  })
+
   it("returns the prescription as is when there is no type to add", () => {
     const fp = { r_sph: 1 }
-    expect(withOptitechOrderGlassesType(fp, order("אופטימי"))).toBe(fp)
+    expect(withOptitechOrderGlassesType(fp, order("[ללא]"))).toBe(fp)
+    expect(withOptitechOrderGlassesType(fp, order(null))).toBe(fp)
     expect(withOptitechOrderGlassesType(undefined, {})).toBeUndefined()
   })
 })

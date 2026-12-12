@@ -3,6 +3,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { LookupTableManager } from "@/components/LookupTableManager"
 import { lookupTables } from "@/lib/db/lookup-db"
 import { useAppLocale } from "@/localization/use-app-locale"
+import { useTranslation } from "react-i18next"
+
+type LookupTableEntry = (typeof lookupTables)[keyof typeof lookupTables] & { labelKey?: string; itemLabelKey?: string }
 
 interface FieldDataTabProps {
   clinicId?: number
@@ -22,6 +25,10 @@ export function FieldDataTab({
   onRefresh 
 }: FieldDataTabProps) {
   const { direction } = useAppLocale()
+  const { t } = useTranslation()
+  // Lists with their own translated name (newer lists); the rest keep their Hebrew display name.
+  const tableLabel = (table: LookupTableEntry) => (table.labelKey ? t(table.labelKey) : table.displayName)
+  const currentTable = currentLookupTable ? (lookupTables[currentLookupTable as keyof typeof lookupTables] as LookupTableEntry | undefined) : undefined
 
   return (
     <div className="space-y-6" dir={direction}>
@@ -48,7 +55,7 @@ export function FieldDataTab({
                   {currentLookupTable === key && isLoading && (
                     <div className="w-3 h-3 border border-primary-foreground border-t-transparent rounded-full animate-spin"></div>
                   )}
-                  {table.displayName}
+                  {tableLabel(table as LookupTableEntry)}
                 </div>
               ))}
             </div>
@@ -59,7 +66,8 @@ export function FieldDataTab({
           {currentLookupTable ? (
             <LookupTableManager
               tableName={currentLookupTable}
-              displayName={lookupTables[currentLookupTable as keyof typeof lookupTables].displayName}
+              displayName={currentTable ? tableLabel(currentTable) : ""}
+              itemName={currentTable?.itemLabelKey ? t(currentTable.itemLabelKey) : undefined}
               items={lookupData[currentLookupTable] || []}
               isLoading={isLoading}
               onRefresh={onRefresh}
