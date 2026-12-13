@@ -159,6 +159,11 @@ export async function createAppointment(appointment: Omit<Appointment, 'id'>): P
     if (appointment.exam_layout_id) {
       appointmentData.exam_layout_id = appointment.exam_layout_id;
     }
+
+    // Only a recorded answer is sent; a new appointment is otherwise unknown.
+    for (const field of ['confirmed', 'arrived'] as const) {
+      if (typeof appointment[field] === 'boolean') appointmentData[field] = appointment[field];
+    }
     
     if (appointment.note && appointment.note !== '') {
       appointmentData.note = appointment.note;

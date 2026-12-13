@@ -8,7 +8,7 @@ import {
   appointmentStatusIcon,
 } from "@/components/appointments/appointment-status";
 import { apiClient } from "@/lib/api-client";
-import { saveAppointmentStatus } from "@/lib/db/appointments-db";
+import { createAppointment, saveAppointmentStatus } from "@/lib/db/appointments-db";
 
 afterEach(async () => {
   await i18n.changeLanguage("en");
@@ -94,4 +94,12 @@ describe("saveAppointmentStatus", () => {
     pending.forEach((resolve) => resolve());
     await Promise.all([second, other]);
   });
+});
+
+it("sends a new appointment's recorded answers and leaves the rest unknown", async () => {
+  const create = vi.fn(async (body: object) => ({ data: { ...body, id: 1 } }));
+  (apiClient as any).createAppointment = create;
+  await createAppointment({ client_id: 3, time: "10:00", confirmed: true, arrived: null });
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ client_id: 3, confirmed: true }));
+  expect(create.mock.calls[0][0]).not.toHaveProperty("arrived");
 });
