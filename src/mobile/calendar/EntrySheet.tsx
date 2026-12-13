@@ -2,6 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Loader2, UserRound } from "lucide-react";
 import { toast } from "sonner";
+import { AppointmentStatusSwitches } from "@/components/appointments/appointment-status";
 import { Button } from "@/components/ui/button";
 import { useUser } from "@/contexts/UserContext";
 import { MAX_APPOINTMENT_DURATION, MIN_APPOINTMENT_DURATION, durationAfterLayoutChange, findAppointmentConflict } from "@/lib/appointment-duration";
@@ -47,6 +48,9 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
     exam_layout_id: appointment?.exam_layout_id ?? null,
     exam_name: appointment?.exam_name ?? "",
     note: appointment?.note ?? "",
+    // The saved status, which may have changed since the item was opened.
+    confirmed: (calendar.appointments.find((row) => row.id === appointment?.id) ?? appointment)?.confirmed ?? null,
+    arrived: (calendar.appointments.find((row) => row.id === appointment?.id) ?? appointment)?.arrived ?? null,
     text: event?.text ?? "",
   }));
   const set = (changes: Partial<typeof form>) => setForm((previous) => ({ ...previous, ...changes }));
@@ -267,6 +271,11 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
 
         {isAppointment && (
           <>
+            <AppointmentStatusSwitches
+              status={form}
+              onChange={(field, value) => set({ [field]: value })}
+              className="bg-foreground/5 divide-border/60 divide-y rounded-lg px-1.5 py-0.5 text-base [&_label]:min-h-12 [&_label]:hover:bg-transparent"
+            />
             <PhoneField label={t("mobile.note")} htmlFor="phone-note">
               <textarea id="phone-note" rows={2} className={cn(phoneFieldClassName, "h-auto min-h-16 resize-none py-3")} value={form.note} onChange={(change) => set({ note: change.target.value })} />
             </PhoneField>
