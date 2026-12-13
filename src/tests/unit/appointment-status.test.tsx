@@ -13,17 +13,17 @@ afterEach(async () => {
 });
 
 describe("appointment status icon", () => {
-  it("is unknown until something is recorded, and false is not unknown", () => {
-    expect(appointmentStatusIcon({}).key).toBe("unknown");
-    expect(appointmentStatusIcon({ confirmed: null, arrived: null }).key).toBe("unknown");
-    expect(appointmentStatusIcon({ confirmed: true }).key).toBe("confirmed");
-    expect(appointmentStatusIcon({ confirmed: false }).key).toBe("notConfirmed");
+  it("shows nothing until a yes is recorded: no and unknown look the same", () => {
+    expect(appointmentStatusIcon({})).toBeNull();
+    expect(appointmentStatusIcon({ confirmed: null, arrived: null })).toBeNull();
+    expect(appointmentStatusIcon({ confirmed: false, arrived: false })).toBeNull();
   });
 
-  it("shows arrival once it is known, over the confirmation", () => {
-    expect(appointmentStatusIcon({ confirmed: true, arrived: true }).key).toBe("arrived");
-    expect(appointmentStatusIcon({ confirmed: true, arrived: false }).key).toBe("notArrived");
-    expect(appointmentStatusIcon({ confirmed: null, arrived: true }).key).toBe("arrived");
+  it("is one tick once confirmed and a double tick once arrived", () => {
+    expect(appointmentStatusIcon({ confirmed: true })?.key).toBe("confirmed");
+    expect(appointmentStatusIcon({ confirmed: true, arrived: false })?.key).toBe("confirmed");
+    expect(appointmentStatusIcon({ confirmed: true, arrived: true })?.key).toBe("arrived");
+    expect(appointmentStatusIcon({ arrived: true })?.key).toBe("arrived");
   });
 
   it("has every string in Hebrew, English and French", () => {
@@ -54,11 +54,20 @@ describe("AppointmentStatusControl", () => {
     expect(confirmed).toHaveAttribute("aria-checked", "true");
     expect(arrived).toHaveAttribute("aria-checked", "false");
     // Only the unrecorded value carries the question mark.
-    expect(screen.getAllByTitle("עדיין לא ידוע")).toHaveLength(1);
+    expect(screen.getAllByTitle("עדיין לא סומן")).toHaveLength(1);
 
     fireEvent.click(arrived);
     expect(onChange).toHaveBeenCalledWith("arrived", true);
     expect(onCardClick).not.toHaveBeenCalled();
     expect(onCardMouseDown).not.toHaveBeenCalled();
+  });
+
+  it("hides on a phone while nothing is marked, and waits for a hover on a pointer", () => {
+    const { container, rerender } = render(<AppointmentStatusControl status={{}} onChange={vi.fn()} reveal="never" />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<AppointmentStatusControl status={{ confirmed: false }} onChange={vi.fn()} />);
+    expect(screen.getByRole("button")).toHaveClass("opacity-0", "group-hover:opacity-100");
+    rerender(<AppointmentStatusControl status={{ confirmed: true, arrived: true }} onChange={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Appointment status: Confirmed · Arrived" })).not.toHaveClass("opacity-0");
   });
 });

@@ -5,20 +5,16 @@
     "arrivedQuestion": "Arrived?",
     "unknown": "Not recorded yet",
     "confirmed": "Confirmed",
-    "notConfirmed": "Not confirmed",
     "arrived": "Arrived",
-    "notArrived": "Did not arrive",
     "saveFailed": "The appointment status could not be saved"
   },
   "he": {
     "title": "סטטוס תור",
     "confirmedQuestion": "אישר הגעה?",
     "arrivedQuestion": "הגיע?",
-    "unknown": "עדיין לא ידוע",
+    "unknown": "עדיין לא סומן",
     "confirmed": "אישר הגעה",
-    "notConfirmed": "לא אישר הגעה",
     "arrived": "הגיע",
-    "notArrived": "לא הגיע",
     "saveFailed": "לא ניתן לשמור את סטטוס התור"
   },
   "fr": {
@@ -27,9 +23,7 @@
     "arrivedQuestion": "Arrivé ?",
     "unknown": "Pas encore renseigné",
     "confirmed": "Venue confirmée",
-    "notConfirmed": "Venue non confirmée",
     "arrived": "Arrivé",
-    "notArrived": "Pas venu",
     "saveFailed": "Impossible d’enregistrer le statut du rendez-vous"
   }
 }

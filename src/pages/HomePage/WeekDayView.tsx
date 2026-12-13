@@ -22,6 +22,7 @@ import {
 import { clientFullName } from "@/lib/client-name";
 import {
   AppointmentStatusControl,
+  appointmentStatusIcon,
   type AppointmentStatusField,
 } from "@/components/appointments/appointment-status";
 
@@ -649,22 +650,20 @@ export function WeekDayView({
                             }}
                           />
 
-                          {/* Whether the client confirmed and arrived; on the left, away from the right-aligned text */}
+                          {/* A tick once the client confirmed, a green double tick once they arrived; on hover otherwise */}
                           <AppointmentStatusControl
                             status={block}
                             onChange={(field, value) =>
                               onAppointmentStatusChange(block, field, value)
                             }
-                            className={`absolute top-[3px] left-[3px] z-10 ${
-                              block.arrived != null || block.confirmed != null
-                                ? "bg-white text-neutral-800 hover:bg-white/85"
-                                : "bg-black/10 text-white/85 hover:bg-black/20"
-                            }`}
+                            className="absolute top-[3px] left-[3px] z-10"
                           />
 
                           {/* Main content - draggable area */}
                           <div
-                            className="relative z-0 flex h-full flex-col justify-start py-[0.5px] pr-1 pl-[19px]"
+                            className={`relative z-0 flex h-full flex-col justify-start py-[0.5px] pr-1 ${
+                              appointmentStatusIcon(block) ? "pl-[19px]" : "pl-1"
+                            }`}
                             style={{
                               cursor: resizeData ? "default" : "move",
                               marginTop: "1px",
