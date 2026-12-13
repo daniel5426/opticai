@@ -103,3 +103,27 @@ it("sends a new appointment's recorded answers and leaves the rest unknown", asy
   expect(create).toHaveBeenCalledWith(expect.objectContaining({ client_id: 3, confirmed: true }));
   expect(create.mock.calls[0][0]).not.toHaveProperty("arrived");
 });
+
+it("a click beside the open popover only closes it, and opening it tells the calendar", async () => {
+  const onSlotClick = vi.fn();
+  const onOpenChange = vi.fn();
+  render(
+    <div>
+      <button type="button" onClick={onSlotClick}>slot</button>
+      <AppointmentStatusControl status={{ confirmed: true }} onChange={vi.fn()} onOpenChange={onOpenChange} />
+    </div>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Appointment status/ }));
+  await screen.findByRole("switch", { name: "Confirmed?" });
+  expect(onOpenChange).toHaveBeenLastCalledWith(true);
+
+  const slot = screen.getByRole("button", { name: "slot" });
+  fireEvent.pointerDown(slot);
+  fireEvent.click(slot);
+  expect(onSlotClick).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(screen.queryByRole("switch")).not.toBeInTheDocument());
+
+  // The next click on the calendar works as usual.
+  fireEvent.click(slot);
+  expect(onSlotClick).toHaveBeenCalledTimes(1);
+});

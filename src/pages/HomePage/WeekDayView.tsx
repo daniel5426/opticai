@@ -168,6 +168,8 @@ interface WeekDayViewProps {
     appointment: Appointment,
   ) => void;
   onAppointmentSelect: (appointment: Appointment) => void;
+  /** Called when an appointment's status popover opens, to close the calendar's menus. */
+  onAppointmentStatusOpen?: () => void;
   /** Saves whether the client confirmed or arrived. */
   onAppointmentStatusChange: (
     appointment: Appointment,
@@ -205,6 +207,7 @@ export function WeekDayView({
   onAppointmentContextMenu,
   onAppointmentSelect,
   onAppointmentStatusChange,
+  onAppointmentStatusOpen,
   isMoveMode,
   draggedBlockId,
   dragPosition,
@@ -657,6 +660,7 @@ export function WeekDayView({
                               onAppointmentStatusChange(block, field, value)
                             }
                             className="absolute top-[3px] left-[3px] z-10"
+                            onOpenChange={(open) => open && onAppointmentStatusOpen?.()}
                           />
 
                           {/* Main content - draggable area */}
