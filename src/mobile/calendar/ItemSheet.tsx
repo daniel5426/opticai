@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { deleteAppointment } from "@/lib/db/appointments-db";
 import { deleteCalendarEvent } from "@/lib/db/calendar-events-db";
+import { AppointmentStatusSwitches } from "@/components/appointments/appointment-status";
 import { PhoneSheet } from "../PhoneSheet";
 import { clock, type CalendarItem } from "./day-layout";
 import type { PhoneCalendar } from "./use-phone-calendar";
@@ -26,6 +27,8 @@ export function ItemSheet({ item, dayLabel, calendar, onClose, onEdit }: {
   const [deleting, setDeleting] = React.useState(false);
   const isAppointment = item.kind === "appointment";
   const client = isAppointment ? calendar.clients.get(item.source.client_id) : undefined;
+  // The sheet keeps the item it opened with; its status follows the saved appointment.
+  const appointment = isAppointment ? calendar.appointments.find((row) => row.id === item.source.id) ?? item.source : undefined;
 
   const remove = async () => {
     setDeleting(true);
@@ -82,6 +85,13 @@ export function ItemSheet({ item, dayLabel, calendar, onClose, onEdit }: {
               <FileUser className="text-primary size-5" aria-hidden="true" />{t("mobile.clientFile")}
             </button>
           </div>
+        )}
+        {appointment && (
+          <AppointmentStatusSwitches
+            status={appointment}
+            onChange={(field, value) => void calendar.setStatus(appointment, field, value)}
+            className="bg-foreground/5 divide-border/60 divide-y rounded-lg px-1.5 py-0.5 text-base [&_label]:min-h-12 [&_label]:hover:bg-transparent"
+          />
         )}
         {isAppointment && item.subtitle && <p className="text-base">{item.subtitle}</p>}
         {isAppointment && item.source.note && <p className="bg-foreground/5 rounded-lg px-3.5 py-3 text-base whitespace-pre-wrap">{item.source.note}</p>}

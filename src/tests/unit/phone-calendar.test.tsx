@@ -83,20 +83,24 @@ it("opens an appointment with a call button and its note", async () => {
   expect(sheet.getByText("Bring old glasses")).toBeInTheDocument();
   expect(apiClient.updateAppointment).not.toHaveBeenCalled();
 });
-it("marks arrival from the appointment's status icon without opening it, and undoes a refused save", async () => {
+it("shows no mark until a yes, takes it from the appointment's sheet, and undoes a refused save", async () => {
   vi.mocked(apiClient.updateAppointmentStatus).mockResolvedValueOnce({ data: { ...appointment, arrived: true } } as any);
   app();
-  const icon = await screen.findByRole("button", { name: "Appointment status: Not recorded yet" });
-  fireEvent.click(icon);
-  fireEvent.click(await screen.findByRole("switch", { name: "Arrived?" }));
+  const block = await screen.findByRole("button", { name: /Levi Noa/ });
+  expect(screen.queryByRole("button", { name: /Appointment status/ })).not.toBeInTheDocument();
+  touch("Down", block, 100);
+  touch("Up", block, 100);
+  const sheet = within(await screen.findByRole("dialog", { name: "Levi Noa" }));
+  fireEvent.click(sheet.getByRole("switch", { name: "Arrived?" }));
   await waitFor(() => expect(apiClient.updateAppointmentStatus).toHaveBeenCalledWith(11, { arrived: true }));
-  expect(await screen.findByRole("button", { name: "Appointment status: Arrived" })).toBeInTheDocument();
-  expect(screen.queryByRole("dialog", { name: "Levi Noa" })).not.toBeInTheDocument();
+  expect(sheet.getByRole("switch", { name: "Arrived?" })).toHaveAttribute("aria-checked", "true");
+  // The chip under the sheet now carries the green double tick.
+  expect(await screen.findByRole("button", { name: "Appointment status: Arrived", hidden: true })).toHaveAttribute("data-appointment-status", "arrived");
 
   vi.mocked(apiClient.updateAppointmentStatus).mockResolvedValueOnce({ error: "failed" } as any);
-  fireEvent.click(screen.getByRole("switch", { name: "Confirmed?" }));
+  fireEvent.click(sheet.getByRole("switch", { name: "Confirmed?" }));
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith("The appointment status could not be saved"));
-  expect(screen.getByRole("switch", { name: "Confirmed?" })).toHaveAttribute("aria-checked", "false");
+  expect(sheet.getByRole("switch", { name: "Confirmed?" })).toHaveAttribute("aria-checked", "false");
 });
 it("moves an appointment after press and hold, and can undo it", async () => {
   app();
