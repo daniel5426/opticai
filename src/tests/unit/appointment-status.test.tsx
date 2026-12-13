@@ -7,6 +7,8 @@ import {
   AppointmentStatusControl,
   appointmentStatusIcon,
 } from "@/components/appointments/appointment-status";
+import { apiClient } from "@/lib/api-client";
+import { saveAppointmentStatus } from "@/lib/db/appointments-db";
 
 afterEach(async () => {
   await i18n.changeLanguage("en");
@@ -69,5 +71,27 @@ describe("AppointmentStatusControl", () => {
     expect(screen.getByRole("button")).toHaveClass("opacity-0", "group-hover:opacity-100");
     rerender(<AppointmentStatusControl status={{ confirmed: true, arrived: true }} onChange={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Appointment status: Confirmed · Arrived" })).not.toHaveClass("opacity-0");
+  });
+});
+
+describe("saveAppointmentStatus", () => {
+  it("sends one appointment's quick taps one after another, so the last one wins", async () => {
+    const pending: Array<() => void> = [];
+    const update = vi.fn(() => new Promise<{ data: object }>((resolve) => pending.push(() => resolve({ data: {} }))));
+    (apiClient as any).updateAppointmentStatus = update;
+
+    const first = saveAppointmentStatus(11, { confirmed: false });
+    const second = saveAppointmentStatus(11, { confirmed: true });
+    const other = saveAppointmentStatus(12, { arrived: true });
+    // Appointment 11's second tap waits for its first; appointment 12 does not wait.
+    await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(update.mock.calls).toEqual([[11, { confirmed: false }], [12, { arrived: true }]]);
+
+    pending.shift()!();
+    await first;
+    await vi.waitFor(() => expect(update).toHaveBeenLastCalledWith(11, { confirmed: true }));
+    pending.forEach((resolve) => resolve());
+    await Promise.all([second, other]);
   });
 });

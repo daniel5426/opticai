@@ -191,6 +191,23 @@ export async function createAppointment(appointment: Omit<Appointment, 'id'>): P
   }
 }
 
+const statusSaves = new Map<number, Promise<unknown>>();
+
+/**
+ * Saves whether the client confirmed or arrived. One appointment's saves go out one after
+ * another, so quick taps reach the server in order and the last one wins.
+ */
+export function saveAppointmentStatus(id: number, status: { confirmed?: boolean | null; arrived?: boolean | null }) {
+  const next = (statusSaves.get(id) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(() => apiClient.updateAppointmentStatus(id, status));
+  statusSaves.set(id, next);
+  void next.finally(() => {
+    if (statusSaves.get(id) === next) statusSaves.delete(id);
+  }).catch(() => undefined);
+  return next;
+}
+
 export async function updateAppointment(appointment: Appointment): Promise<Appointment | null> {
   lastSaveError = null;
   try {
