@@ -67,6 +67,20 @@ it("checks as soon as someone returns to the tab", async () => {
   await comeBack();
   expect(replace).toHaveBeenCalled();
 });
+it("offers an update if work starts while session renewal is pending", async () => {
+  let finishRenewal!: () => void;
+  vi.mocked(apiClient.getCurrentSession).mockImplementationOnce(() => new Promise((resolve) => {
+    finishRenewal = () => resolve({ data: {} } as Awaited<ReturnType<typeof apiClient.getCurrentSession>>);
+  }));
+  render(<AppUpdateWatcher />);
+  live = "new";
+  await minutes(6);
+  expect(apiClient.getCurrentSession).toHaveBeenCalledTimes(1);
+  guard.active = true;
+  await act(async () => finishRenewal());
+  expect(replace).not.toHaveBeenCalled();
+  expect(toast).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ id: "app-update" }));
+});
 it.each([
   ["something was typed", () => document.body.append(document.createElement("input")) as unknown || document.querySelector("input")!.dispatchEvent(new Event("input", { bubbles: true }))],
   ["a form is open", () => { const dialog = document.createElement("div"); dialog.setAttribute("role", "dialog"); document.body.append(dialog); }],

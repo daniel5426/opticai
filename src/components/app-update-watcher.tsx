@@ -33,6 +33,7 @@ export function AppUpdateWatcher() {
     let disposed = false;
     let updateReady = false;
     let checking = false;
+    let refreshing = false;
     let lastCheck = Date.now();
     let lastActivity = Date.now();
 
@@ -43,10 +44,21 @@ export function AppUpdateWatcher() {
         duration: Infinity,
         action: { label: t("mobile.updateNow"), onClick: () => void refreshPage() },
       });
+    const refreshWhenIdle = () => {
+      if (refreshing) return;
+      refreshing = true;
+      const activityAtStart = lastActivity;
+      void refreshPage(() => {
+        if (disposed) return false;
+        if (canRefresh() && lastActivity === activityAtStart) return true;
+        offer();
+        return false;
+      }).finally(() => { refreshing = false; });
+    };
     /** `returning`: the person has just come back to the tab, so nothing is under way yet. */
     const apply = (returning: boolean) => {
       if (!updateReady || disposed) return;
-      if (canRefresh() && (returning || document.hidden || Date.now() - lastActivity > IDLE_MS)) void refreshPage();
+      if (canRefresh() && (returning || document.hidden || Date.now() - lastActivity > IDLE_MS)) refreshWhenIdle();
       else offer();
     };
     const check = async (returning = false) => {
@@ -73,7 +85,7 @@ export function AppUpdateWatcher() {
     const onMissingFile = () => {
       if (sessionStorage.getItem(RELOADED_KEY) === running) return;
       sessionStorage.setItem(RELOADED_KEY, running);
-      if (canRefresh()) void refreshPage();
+      if (canRefresh()) refreshWhenIdle();
       else offer();
     };
 

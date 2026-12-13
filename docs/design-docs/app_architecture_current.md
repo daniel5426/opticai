@@ -1,6 +1,6 @@
 # App Architecture Current
 
-Last Updated: 2026-04-09
+Last Updated: 2026-12-14
 
 ## Summary
 OpticAI is a desktop app with three runtime layers:
@@ -32,6 +32,8 @@ OpticAI is a desktop app with three runtime layers:
 ## Current Architectural Characteristics
 - TanStack Router drives the full renderer route surface.
 - Layout selection is largely path-based in [`src/layouts/BaseLayout.tsx`](/Users/danielbenassaya/Code/personal/opticai/src/layouts/BaseLayout.tsx).
+- Manager phone browsers use the shared routes and a phone shell with a branch picker, calendar, dashboard, attendance and assistant. The responsive and RTL conventions live in [the design guide](../../design.md).
+- Open browser tabs compare their entry-script URL with the current deployment. An idle tab renews its session and checks again for edits immediately before navigating. Desktop updates use the packaged updater.
 - The frontend uses `apiClient` for most backend access, but there are still legacy abstractions and some stale IPC exposure.
 - Production env loading is split between Electron runtime env files and backend env files.
 

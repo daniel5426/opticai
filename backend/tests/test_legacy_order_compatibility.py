@@ -32,7 +32,9 @@ def setup():
     db.add_all([user, *patients]); db.commit()
     group = save_group(db, user, {'clinic_id': clinic.id, 'payer_client_id': patients[0].id,
         'entries': [{'kind': kind, 'client_key': str(i), 'order': {'client_id': patients[i].id,
-                    'order_date': '2026-11-03', 'type': kind, 'order_data': {'new_data': {'retained': True}}}}
+                    'order_date': '2026-11-03', 'type': kind, 'order_data': {
+                        'new_data': {'retained': True}, 'final-prescription': {'add_type': 'מייסייט'},
+                    }}}
                     for i, kind in enumerate(['regular', 'contact'])],
         'billing': {'currency': 'ILS', 'notes': 'Original', 'discount_amount': 10},
         'line_items': [{'price': 100, 'quantity': 1, 'description': 'Prescription', 'source_client_key': '0',
@@ -70,6 +72,7 @@ def test_old_full_editor_preserves_siblings_invoice_and_provenance(setup, contac
     result = group_dict(s.db, s.db.get(OrderGroup, s.group['id']))
     assert result['entries'][not contact] == sibling
     assert result['entries'][int(contact)]['order']['type'] == 'Edited by v1.0.79'
+    assert result['entries'][int(contact)]['order']['order_data']['final-prescription']['add_type'] == 'מייסייט'
     assert [entry['position'] for entry in result['entries']] == [0, 1]
     assert result['billing']['id'] == payload['billing']['id']
     assert result['billing']['order_id'] is None and result['billing']['contact_lens_id'] is None

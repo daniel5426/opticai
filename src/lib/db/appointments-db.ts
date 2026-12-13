@@ -197,12 +197,14 @@ export async function createAppointment(appointment: Omit<Appointment, 'id'>): P
 }
 
 const statusSaves = new Map<number, Promise<unknown>>();
+type AppointmentStatus = Pick<Appointment, 'confirmed' | 'arrived'>;
+type StatusField = keyof AppointmentStatus;
 
 /**
  * Saves whether the client confirmed or arrived. One appointment's saves go out one after
  * another, so quick taps reach the server in order and the last one wins.
  */
-export function saveAppointmentStatus(id: number, status: { confirmed?: boolean | null; arrived?: boolean | null }) {
+export function saveAppointmentStatus(id: number, status: AppointmentStatus) {
   const next = (statusSaves.get(id) ?? Promise.resolve())
     .catch(() => undefined)
     .then(() => apiClient.updateAppointmentStatus(id, status));
@@ -213,7 +215,47 @@ export function saveAppointmentStatus(id: number, status: { confirmed?: boolean 
   return next;
 }
 
-export async function updateAppointment(appointment: Appointment): Promise<Appointment | null> {
+const pendingStatusFields = new Map<string, { saved: boolean | null; latest: Promise<unknown> }>();
+
+/** Roll back each field to its last confirmed value if its latest queued save fails. */
+export async function saveAppointmentStatusField(
+  id: number,
+  field: StatusField,
+  previous: boolean | null,
+  value: boolean,
+  renderValue: (next: boolean | null) => void,
+): Promise<boolean> {
+  const key = `${id}:${field}`;
+  const request = saveAppointmentStatus(id, { [field]: value });
+  const pending = pendingStatusFields.get(key) ?? { saved: previous, latest: request };
+  pending.latest = request;
+  pendingStatusFields.set(key, pending);
+  renderValue(value);
+  try {
+    const response = await request;
+    if (response.error) return false;
+    pending.saved = response.data?.[field] ?? value;
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (pending.latest === request) {
+      pendingStatusFields.delete(key);
+      renderValue(pending.saved);
+    }
+  }
+}
+
+/** Forms submit only status switches changed during this edit. */
+export function changedAppointmentStatus(before: AppointmentStatus, after: AppointmentStatus): AppointmentStatus {
+  const changes: AppointmentStatus = {};
+  for (const field of ['confirmed', 'arrived'] as const) {
+    if ((before[field] ?? null) !== (after[field] ?? null)) changes[field] = after[field] ?? null;
+  }
+  return changes;
+}
+
+export async function updateAppointment(appointment: Appointment, statusChanges: AppointmentStatus = {}): Promise<Appointment | null> {
   lastSaveError = null;
   try {
     if (!appointment.id) {
@@ -221,7 +263,8 @@ export async function updateAppointment(appointment: Appointment): Promise<Appoi
       return null;
     }
     
-    const response = await apiClient.updateAppointment(appointment.id, appointment);
+    const { confirmed: _confirmed, arrived: _arrived, ...details } = appointment;
+    const response = await apiClient.updateAppointment(appointment.id, { ...details, ...statusChanges });
     lastSaveError = response.error ? response.errorDetail ?? response.error : null;
     if (response.error) {
       console.error('Error updating appointment:', response.error);

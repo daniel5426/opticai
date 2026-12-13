@@ -1,5 +1,7 @@
 # Google OAuth configuration
 
+Last Updated: 2026-12-14
+
 Web and Electron use separate OAuth clients from the same Google Cloud project.
 An authorization URL containing `your-desktop-client-id.apps.googleusercontent.com`
 means the app used a placeholder; changing Google Cloud origins cannot fix it.
@@ -166,13 +168,21 @@ Anyone who can edit that linked event in Google can reschedule it in Prysm. Clin
 scope, active membership, workspace write access, and overlap checks still apply.
 The source event version is recorded so the worker does not echo the edit back.
 
-The API checks each opted-in account approximately once per minute, using a
+The API checks each opted-in account approximately every 20 seconds, using a
 cursor per account and only examining details of mapped events. Existing Prysm
 writes waiting to export take priority. The clinic calendar refreshes when an
 import is accepted. Conflicting or unsupported changes leave the Prysm booking in
-place and appear in Calendar settings. Google-only events, cancellations and
-edits to patient details do not change Prysm records. **Send to Google now**
+place and appear in Calendar settings. Google cancellations and edits to patient
+details leave linked Prysm appointments as saved. **Send to Google now**
 explicitly sends Prysm's current schedule. Auto sync off pauses both directions.
 
 Migration note: Apply `0068_calendar_pull` before the API. The new preference is
 off for existing users and the existing Calendar OAuth scope covers both directions.
+
+With per-branch calendars, supported timed events created in Google appear as
+calendar entries in Prysm. Moving, resizing, editing or deleting a mirrored
+entry saves in Prysm and attempts the same change in Google when the original
+owner still has automatic sync enabled and the entry still belongs to their
+dedicated branch route. A Google outage leaves the local edit saved. A later
+Google edit can replace it. See [CI and delivery](../../CI.md) for the release
+and migration requirements.

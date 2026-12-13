@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useUser } from "@/contexts/UserContext";
 import { MAX_APPOINTMENT_DURATION, MIN_APPOINTMENT_DURATION, durationAfterLayoutChange, findAppointmentConflict } from "@/lib/appointment-duration";
 import { clientFullName } from "@/lib/client-name";
-import { appointmentSaveErrorMessage, createAppointment, updateAppointment } from "@/lib/db/appointments-db";
+import { appointmentSaveErrorMessage, changedAppointmentStatus, createAppointment, updateAppointment } from "@/lib/db/appointments-db";
 import { saveCalendarEvent } from "@/lib/db/calendar-events-db";
 import { createClient } from "@/lib/db/clients-db";
 import type { Client } from "@/lib/db/schema-interface";
@@ -40,6 +40,10 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
   const [newClient, setNewClient] = React.useState<typeof EMPTY_CLIENT | null>(null);
   const [choosing, setChoosing] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
+  const [initialStatus] = React.useState(() => {
+    const current = calendar.appointments.find((row) => row.id === appointment?.id) ?? appointment;
+    return { confirmed: current?.confirmed ?? null, arrived: current?.arrived ?? null };
+  });
   const [form, setForm] = React.useState(() => ({
     date: item?.date ?? draft.date,
     time: clock(item?.start ?? draft.start),
@@ -48,9 +52,7 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
     exam_layout_id: appointment?.exam_layout_id ?? null,
     exam_name: appointment?.exam_name ?? "",
     note: appointment?.note ?? "",
-    // The saved status, which may have changed since the item was opened.
-    confirmed: (calendar.appointments.find((row) => row.id === appointment?.id) ?? appointment)?.confirmed ?? null,
-    arrived: (calendar.appointments.find((row) => row.id === appointment?.id) ?? appointment)?.arrived ?? null,
+    ...initialStatus,
     text: event?.text ?? "",
   }));
   const set = (changes: Partial<typeof form>) => setForm((previous) => ({ ...previous, ...changes }));
@@ -59,7 +61,8 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
   const conflict = isAppointment ? findAppointmentConflict(form, calendar.appointments, appointment?.id, calendar.defaultDuration) : null;
   const conflictStart = minutesOf(conflict?.time) ?? 0;
   const clientReady = newClient ? Boolean(newClient.first_name.trim() && newClient.last_name.trim()) : Boolean(client?.id);
-  const ready = Boolean(form.date && minutesOf(form.time) !== null && form.duration >= MIN_APPOINTMENT_DURATION) && (isAppointment ? clientReady : Boolean(form.text.trim()));
+  const ready = Boolean(form.date && minutesOf(form.time) !== null && form.duration >= (isAppointment ? MIN_APPOINTMENT_DURATION : 5))
+    && (isAppointment ? clientReady : Boolean(form.text.trim() || event?.from_google));
   const durations = DURATIONS.includes(form.duration) ? DURATIONS : [...DURATIONS, form.duration].sort((a, b) => a - b);
 
   const saveAppointment = async (): Promise<boolean> => {
@@ -86,7 +89,9 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
     }
     const { text: _text, ...fields } = form;
     const values = { ...fields, client_id: chosen!.id!, clinic_id: appointment?.clinic_id || calendar.clinicId };
-    const saved = appointment ? await updateAppointment({ ...appointment, ...values }) : await createAppointment(values);
+    const saved = appointment
+      ? await updateAppointment({ ...appointment, ...values }, changedAppointmentStatus(initialStatus, form))
+      : await createAppointment(values);
     if (!saved) {
       toast.error(appointmentSaveErrorMessage(t("mobile.appointmentSaveFailed")));
       return false;

@@ -49,6 +49,7 @@ import {
 import { getAllUsers } from "@/lib/db/users-db";
 import {
   appointmentSaveErrorMessage,
+  changedAppointmentStatus,
   createAppointment,
   updateAppointment,
   deleteAppointment,
@@ -670,12 +671,14 @@ export function AppointmentsTable({
           ...appointmentFormData,
           id: editingAppointment.id,
           client_id: appointmentFormData.client_id,
-        });
+        }, changedAppointmentStatus(editingAppointment, appointmentFormData));
         if (result) {
           onAppointmentChange(result);
           toast.success("התור עודכן בהצלחה");
           setEditingAppointment(result);
-          savedAppointment.current = stableSaveJson(appointmentFormData);
+          const savedForm = { ...appointmentFormData, confirmed: result.confirmed ?? null, arrived: result.arrived ?? null };
+          setAppointmentFormData(savedForm);
+          savedAppointment.current = stableSaveJson(savedForm);
         } else {
           throw new Error('save_failed');
         }

@@ -90,6 +90,8 @@ jobs:
           backend/tests/test_google_calendar.py
           backend/tests/test_google_calendar_branches.py
           backend/tests/test_calendar_routing.py
+          backend/tests/test_appointment_status.py
+          backend/tests/test_glasses_type_lookup.py
           backend/tests/test_backend_owned_auth.py
           backend/tests/test_login_user_list.py
           backend/tests/test_web_email_verification.py

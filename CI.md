@@ -1,6 +1,6 @@
 # OpticAI CI and delivery
 
-Last Updated: 2026-12-10
+Last Updated: 2026-12-14
 
 The current release contract is staging verification -> production promotion -> desktop publication. Preserve it. Owner `daniel5426` may use the existing direct-main workflow; contributors follow AGENTS.md.
 
@@ -220,6 +220,14 @@ metadata is optional for both existing conversations and current clients.
 Normal entry to the main agent page starts a new conversation. Expanding a visible sidebar deliberately preserves its conversation and draft. Recorded audio reuses a currently visible agent conversation; with both agent surfaces closed, Send selects a new SDK conversation before submitting. Startup no longer automatically restores the last device-saved thread; existing conversations remain available through history.
 
 Migration note: Not needed; existing server conversations and local storage are preserved. This changes frontend selection defaults without a schema or API change.
+
+## Release v1.0.116
+
+Includes PRs #153–#157. Managers get a phone web layout, calendar cards show confirmation and arrival, and clinic settings manage the glasses type list. Google entry mutations require the owner's active Google connection and matching branch route. Browser updates check for pending edits again after renewing the session.
+
+Migration note — Apply both additive `0081` revisions and `0082_merge_appointment_glasses` through the API pre-deploy gate. The merge revision also upgrades staging from its two applied heads without repeating either schema change. Existing appointments begin with unknown statuses. The lookup seeds names from existing orders without rewriting those orders. Legacy desktop saves preserve custom types, and their fixed selectors display the seven built-in types.
+
+Qualification on 2026-12-14 included the disposable UTF-8 PostgreSQL upgrade, conditional Calendar provider writes, separate appointment status saves, browser reload protection, mobile calendar operations, existing order payloads, and the three locale dictionaries. Desktop candidates build alongside staging and publish only after promotion succeeds.
 
 ## Release v1.0.115 candidate
 

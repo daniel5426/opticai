@@ -104,6 +104,29 @@ it("shows no mark until a yes, takes it from the appointment's sheet, and undoes
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith("The appointment status could not be saved"));
   expect(sheet.getByRole("switch", { name: "Confirmed?" })).toHaveAttribute("aria-checked", "false");
 });
+it("rolls back the refused field without undoing a newer tap on the other switch", async () => {
+  let refuse!: () => void;
+  vi.mocked(apiClient.updateAppointmentStatus)
+    .mockImplementationOnce(() => new Promise((resolve) => {
+      refuse = () => resolve({ error: "failed" });
+    }))
+    .mockResolvedValueOnce({ data: { ...appointment, arrived: true } });
+  app();
+  const block = await screen.findByRole("button", { name: /Levi Noa/ });
+  touch("Down", block, 100);
+  touch("Up", block, 100);
+  const sheet = within(await screen.findByRole("dialog", { name: "Levi Noa" }));
+  const confirmed = sheet.getByRole("switch", { name: "Confirmed?" });
+  const arrived = sheet.getByRole("switch", { name: "Arrived?" });
+  fireEvent.click(confirmed);
+  await waitFor(() => expect(confirmed).toHaveAttribute("aria-checked", "true"));
+  fireEvent.click(arrived);
+  await waitFor(() => expect(arrived).toHaveAttribute("aria-checked", "true"));
+  await act(async () => refuse());
+  await waitFor(() => expect(confirmed).toHaveAttribute("aria-checked", "false"));
+  expect(arrived).toHaveAttribute("aria-checked", "true");
+  expect(apiClient.updateAppointmentStatus).toHaveBeenNthCalledWith(2, 11, { arrived: true });
+});
 it("moves an appointment after press and hold, and can undo it", async () => {
   app();
   const block = await screen.findByRole("button", { name: /Levi Noa/ });

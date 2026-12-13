@@ -87,11 +87,12 @@ def update_event(event_id: int, payload: CalendarEventIn, db: Session = Depends(
         raise HTTPException(400, "An event cannot move to another clinic")
     if payload.user_id is not None:
         get_scoped_user(db, current_user, payload.user_id)
+    changed_title = payload.text if payload.text != row.text else None
     for key, value in payload.model_dump(exclude={"clinic_id"}).items():
         setattr(row, key, value)
     db.commit()
     db.refresh(row)
-    push_entry(db, row)  # Entries added in Google move there too.
+    push_entry(db, row, changed_title=changed_title)
     return serialize(row)
 
 

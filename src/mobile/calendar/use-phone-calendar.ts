@@ -9,7 +9,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { apiClient } from "@/lib/api-client";
 import { clientFullName } from "@/lib/client-name";
 import { holidaysByDate, type CalendarHoliday } from "@/lib/clinic-holidays";
-import { appointmentSaveErrorMessage, saveAppointmentStatus, updateAppointment } from "@/lib/db/appointments-db";
+import { appointmentSaveErrorMessage, saveAppointmentStatusField, updateAppointment } from "@/lib/db/appointments-db";
 import { saveCalendarEvent } from "@/lib/db/calendar-events-db";
 import type { DashboardHomeResponse } from "@/lib/db/dashboard-db";
 import { getAllExamLayouts } from "@/lib/db/exam-layouts-db";
@@ -143,9 +143,9 @@ export function usePhoneCalendar(day: Date, range: { start: string; end: string 
         date: event.date.slice(0, 10),
         start,
         duration: event.duration,
-        title: event.text || t("calendarEventLabel"),
-        subtitle: t("calendarEventLabel"),
-        color: "",
+        title: event.text || t(event.from_google ? "calendarEventFromGoogle" : "calendarEventLabel"),
+        subtitle: t(event.from_google ? "calendarEventFromGoogle" : "calendarEventLabel"),
+        color: event.from_google ? DEFAULT_COLOR : "",
       });
     }
     for (const items of days.values()) items.sort((a, b) => a.start - b.start || a.key.localeCompare(b.key));
@@ -227,17 +227,21 @@ export function usePhoneCalendar(day: Date, range: { start: string; end: string 
   /** Saves whether the client confirmed or arrived at once, and puts it back if the save fails. */
   const setStatus = useCallback(
     async (appointment: Appointment, field: AppointmentStatusField, value: boolean) => {
-      if (!appointment.id) return;
-      await queryClient.cancelQueries({ queryKey: ["mobile", "calendar", clinicId] });
-      keep({ appointment: { ...appointment, [field]: value } });
-      const response = await whileSaving(() => saveAppointmentStatus(appointment.id!, { [field]: value }));
-      if (response.error) {
-        // Set explicitly: a field the appointment never had would otherwise keep the new value.
-        keep({ appointment: { ...appointment, [field]: appointment[field] ?? null } });
-        toast.error(t("appointmentStatus.saveFailed"));
-      }
+      const id = appointment.id;
+      if (!id) return;
+      const filter = { queryKey: ["mobile", "calendar", clinicId] };
+      const saved = await whileSaving(async () => {
+        await queryClient.cancelQueries(filter);
+        return saveAppointmentStatusField(id, field, appointment[field] ?? null, value, (next) => {
+          queryClient.setQueriesData<DashboardHomeResponse>(filter, (old) => old && {
+            ...old,
+            appointments: old.appointments.map((row) => row.id === id ? { ...row, [field]: next } : row),
+          });
+        });
+      });
+      if (!saved) toast.error(t("appointmentStatus.saveFailed"));
     },
-    [clinicId, keep, queryClient, t, whileSaving],
+    [clinicId, queryClient, t, whileSaving],
   );
 
   return {

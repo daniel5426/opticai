@@ -1,5 +1,7 @@
 # Prysm UI Design Guide
 
+Last Updated: 2026-12-14
+
 Prysm uses a restrained, operational interface for optical-clinic workflows. The UI should feel calm, precise, and familiar across pages. Prefer established shared components and nearby production pages over introducing a new visual pattern.
 
 ## Core principles

@@ -8,7 +8,7 @@ import {
   appointmentStatusIcon,
 } from "@/components/appointments/appointment-status";
 import { apiClient } from "@/lib/api-client";
-import { createAppointment, saveAppointmentStatus } from "@/lib/db/appointments-db";
+import { changedAppointmentStatus, createAppointment, saveAppointmentStatus, updateAppointment } from "@/lib/db/appointments-db";
 
 afterEach(async () => {
   await i18n.changeLanguage("en");
@@ -102,6 +102,23 @@ it("sends a new appointment's recorded answers and leaves the rest unknown", asy
   await createAppointment({ client_id: 3, time: "10:00", confirmed: true, arrived: null });
   expect(create).toHaveBeenCalledWith(expect.objectContaining({ client_id: 3, confirmed: true }));
   expect(create.mock.calls[0][0]).not.toHaveProperty("arrived");
+});
+
+it("leaves existing status alone unless the edit deliberately changes it", async () => {
+  const appointment = { id: 11, client_id: 3, time: "10:30", confirmed: false, arrived: true };
+  const update = vi.fn(async () => ({ data: appointment }));
+  const client = apiClient as Partial<typeof apiClient>;
+  client.updateAppointment = update;
+  try {
+    await updateAppointment(appointment);
+    expect(update).toHaveBeenLastCalledWith(11, { id: 11, client_id: 3, time: "10:30" });
+
+    const statusChange = changedAppointmentStatus(appointment, { ...appointment, confirmed: true });
+    await updateAppointment(appointment, statusChange);
+    expect(update).toHaveBeenLastCalledWith(11, { id: 11, client_id: 3, time: "10:30", confirmed: true });
+  } finally {
+    delete client.updateAppointment;
+  }
 });
 
 it("a click beside the open popover only closes it, and opening it tells the calendar", async () => {

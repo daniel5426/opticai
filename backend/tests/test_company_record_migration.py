@@ -22,7 +22,7 @@ def pg_engine(tmp_path_factory):
         pytest.skip('Disposable PostgreSQL binaries unavailable')
     root = tmp_path_factory.mktemp('company-record-pg')
     data, socket = root/'data', Path(tempfile.mkdtemp(prefix='opticai-pg-', dir='/tmp'))
-    subprocess.run([str(PG_BIN/'initdb'),'-D',str(data),'-A','trust','-U','company_test','--no-locale'],check=True,capture_output=True)
+    subprocess.run([str(PG_BIN/'initdb'),'-D',str(data),'-A','trust','-U','company_test','--no-locale','--encoding=UTF8'],check=True,capture_output=True)
     subprocess.run([str(PG_BIN/'pg_ctl'),'-D',str(data),'-l',str(root/'postgres.log'),'-o',f"-F -k {socket} -h '' -p 55439",'-w','start'],check=True,capture_output=True)
     url = URL.create('postgresql+psycopg2',username='company_test',host=str(socket),port=55439,database='postgres')
     # This target is newly created by this fixture, never DATABASE_URL or a shared host.

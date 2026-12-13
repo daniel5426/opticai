@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import {
   appointmentSaveErrorMessage,
-  saveAppointmentStatus,
+  saveAppointmentStatusField,
   createAppointment,
   updateAppointment,
   deleteAppointment,
@@ -665,19 +665,14 @@ export default function HomePage() {
   const changeAppointmentStatus = useCallback(
     async (appointment: Appointment, field: AppointmentStatusField, value: boolean) => {
       if (!appointment.id) return;
-      const previous = appointment[field] ?? null;
       const setField = (next: boolean | null) =>
         setAppointments((prev) =>
           prev.map((apt) => (apt.id === appointment.id ? { ...apt, [field]: next } : apt)),
         );
-      setField(value);
       setStatusSaves((count) => count + 1);
-      const response = await saveAppointmentStatus(appointment.id, { [field]: value })
+      const saved = await saveAppointmentStatusField(appointment.id, field, appointment[field] ?? null, value, setField)
         .finally(() => setStatusSaves((count) => count - 1));
-      if (response.error) {
-        setField(previous);
-        toast.error(t("appointmentStatus.saveFailed"));
-      }
+      if (!saved) toast.error(t("appointmentStatus.saveFailed"));
     },
     [t],
   );
@@ -925,7 +920,8 @@ export default function HomePage() {
       }
 
       if (editingAppointment) {
-        const updatedAppointment = { ...formData, id: editingAppointment.id };
+        const { confirmed: _confirmed, arrived: _arrived, ...details } = formData;
+        const updatedAppointment = { ...details, id: editingAppointment.id };
         const result = await updateAppointment(updatedAppointment);
         if (result) {
           toast.success("התור עודכן בהצלחה");
@@ -1356,6 +1352,8 @@ export default function HomePage() {
     );
   }
 
+  const editingStatus = appointments.find((appointment) => appointment.id === editingAppointment?.id);
+
   return (
     <>
       <SiteHeader title={t("schedule")} />
@@ -1458,7 +1456,7 @@ export default function HomePage() {
           onClose={closeAllDialogs}
           editingAppointment={editingAppointment}
           selectedClient={selectedClient}
-          formData={formData}
+          formData={editingStatus ? { ...formData, confirmed: editingStatus.confirmed, arrived: editingStatus.arrived } : formData}
           conflict={isCreateModalOpen ? formConflict : null}
           users={users}
           examLayouts={activeExamLayouts}
@@ -1468,12 +1466,11 @@ export default function HomePage() {
               handleExamLayoutChange(value as number | null);
               return;
             }
-            setFormData((prev) => ({ ...prev, [field]: value }));
-            // A saved appointment's status saves at once, as it does from the calendar.
-            const current = appointments.find((apt) => apt.id === editingAppointment?.id);
-            if (current && (field === "confirmed" || field === "arrived")) {
-              void changeAppointmentStatus(current, field, value as boolean);
+            if (editingStatus && (field === "confirmed" || field === "arrived")) {
+              void changeAppointmentStatus(editingStatus, field, value as boolean);
+              return;
             }
+            setFormData((prev) => ({ ...prev, [field]: value }));
           }}
           onSave={handleSaveAppointment}
           onDelete={handleDeleteAppointment}

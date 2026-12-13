@@ -199,15 +199,18 @@ def enqueue(db, appointment, previous_owner_id=None, previous_event_id=None, *, 
     appointment.calendar_sync_owned = True
 
 
-def push_entry(db, entry, delete=False):
-    """Send a Prysm change to a calendar entry that came from Google back to its event.
-
-    Best effort: the Prysm change is already saved. If Google cannot be reached, the
-    next change made in Google wins, as it does today.
-    """
-    if not entry.google_event_id or not entry.google_user_id:
+def push_entry(db, entry, *, delete=False, changed_title=None):
+    """Attempt a provider write for an entry mirrored from an active branch route."""
+    if not entry.google_event_id or not entry.google_user_id or not entry.google_calendar_id:
         return False
-    owner = db.get(User, entry.google_user_id)
+    # Preference and connection changes lock this same row.
+    owner = db.query(User).filter_by(id=entry.google_user_id).populate_existing().with_for_update().first()
+    if (not owner or not owner.is_active or not owner.google_account_connected
+            or not owner.google_calendar_sync_enabled or owner.company_id != entry.company_id
+            or (owner.role_level < 4 and owner.clinic_id != entry.clinic_id)
+            or owner.google_token_key_id != token_key_id()
+            or dedicated_calendars(owner).get(entry.google_calendar_id) != entry.clinic_id):
+        return False
     url = events_url(entry.google_calendar_id) + '/' + quote(entry.google_event_id, safe='')
     try:
         if delete:
@@ -218,8 +221,8 @@ def push_entry(db, entry, delete=False):
             end = start + timedelta(minutes=entry.duration or 30)
             body = {'start': {'dateTime': start.isoformat(), 'timeZone': 'Asia/Jerusalem'},
                     'end': {'dateTime': end.isoformat(), 'timeZone': 'Asia/Jerusalem'}}
-            if entry.text:
-                body['summary'] = entry.text
+            if changed_title is not None:
+                body['summary'] = changed_title
             response = calendar_request(owner, 'PATCH', url, json=body)
             ok = response.ok
     except (CalendarError, requests.RequestException, ValueError):

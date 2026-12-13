@@ -324,7 +324,7 @@ export function DayTimeline({
                     "relative flex size-full flex-col overflow-hidden rounded-[5px] px-2 text-start leading-tight",
                     item.kind === "appointment" && appointmentStatusIcon(item.source) && "pe-7",
                     height < 44 ? "justify-center" : "py-1.5",
-                    item.kind === "event" && "bg-[color-mix(in_srgb,hsl(var(--foreground))_12%,hsl(var(--background)))] text-foreground",
+                    item.kind === "event" && !item.source.from_google && "bg-[color-mix(in_srgb,hsl(var(--foreground))_12%,hsl(var(--background)))] text-foreground",
                     selected && "ring-foreground ring-offset-background touch-none ring-2 ring-offset-1",
                   )}
                   style={chipStyle(item.color)}

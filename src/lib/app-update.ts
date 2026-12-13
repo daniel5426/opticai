@@ -34,11 +34,12 @@ export function pageIsBusy(): boolean {
  * Refreshes the page without signing anyone out. Opening a page does not renew a sign-in that ran out
  * while the tab was asleep, so it is renewed first. Stays on the page if the server cannot be reached.
  */
-export async function refreshPage(): Promise<void> {
+export async function refreshPage(canNavigate?: () => boolean): Promise<void> {
   if (localStorage.getItem("auth_token")) {
     const session = await apiClient.getCurrentSession();
     if (session.error && !session.status) return;
   }
+  if (canNavigate && !canNavigate()) return;
   // Opened afresh rather than reloaded: a reload keeps the old zoom on a phone.
   if (window.location.hash) window.location.reload();
   else window.location.replace(window.location.href);

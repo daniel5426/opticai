@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta
 from unittest.mock import Mock
 
+import pytest
 from fastapi import HTTPException
 
 from models import CalendarEvent, GoogleCalendarSync
@@ -146,6 +147,9 @@ def test_primary_or_shared_calendars_and_older_connections_never_import(setup, m
 def phone_entry(s, text='Lens delivery'):
     from EndPoints import calendar_events
     s.http.app.include_router(calendar_events.router)
+    s.user.google_calendar_per_branch = True
+    s.user.google_token_key_id = calendar.token_key_id()
+    s.user.google_calendar_routes = {str(s.b.id): {'calendar_id': BRANCH_CALENDAR, 'enabled': True}}
     entry = CalendarEvent(company_id=s.user.company_id, clinic_id=s.b.id, user_id=s.user.id,
         date=datetime.now(pull.CLINIC_TIME).date() + timedelta(days=1), time='09:00', duration=20, text=text,
         google_user_id=s.user.id, google_calendar_id=BRANCH_CALENDAR, google_event_id='phone-1')
@@ -179,3 +183,37 @@ def test_deleting_a_phone_entry_in_prysm_removes_it_from_google(setup):
     assert s.http.delete(f'/calendar-events/{entry.id}').status_code == 200
     assert s.network.call_args.args[0] == 'DELETE'
     assert s.db.query(CalendarEvent).count() == 0
+
+
+def test_moving_a_titled_entry_only_sends_summary_if_the_title_changed(setup):
+    s = setup
+    entry = phone_entry(s)
+    body = {'date': entry.date.isoformat(), 'time': '10:30', 'duration': 30, 'text': entry.text}
+    assert s.http.put(f'/calendar-events/{entry.id}', json=body).status_code == 200
+    assert 'summary' not in s.network.call_args.kwargs['json']
+
+    assert s.http.put(f'/calendar-events/{entry.id}', json={**body, 'text': ''}).status_code == 200
+    assert s.network.call_args.kwargs['json']['summary'] == ''
+
+
+@pytest.mark.parametrize('disabled', ['paused', 'detached', 'rerouted', 'other_key'])
+def test_edit_and_delete_stay_local_without_a_current_google_route(setup, disabled):
+    s = setup
+    entry = phone_entry(s)
+    if disabled == 'paused':
+        s.user.google_calendar_sync_enabled = False
+    elif disabled == 'other_key':
+        s.user.google_token_key_id = 'different-environment'
+    else:
+        s.user.google_calendar_routes = {str(s.b.id): {
+            'calendar_id': BRANCH_CALENDAR if disabled == 'detached' else 'other-calendar',
+            'enabled': disabled != 'detached',
+        }}
+    s.db.commit()
+
+    body = {'date': entry.date.isoformat(), 'time': '10:30', 'duration': 30, 'text': entry.text}
+    moved = s.http.put(f'/calendar-events/{entry.id}', json=body)
+    assert moved.status_code == 200
+    assert moved.json()['time'] == '10:30'
+    assert s.http.delete(f'/calendar-events/{entry.id}').status_code == 200
+    s.network.assert_not_called()
