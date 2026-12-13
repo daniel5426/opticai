@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import {
   appointmentSaveErrorMessage,
+  saveAppointmentStatus,
   createAppointment,
   updateAppointment,
   deleteAppointment,
@@ -669,8 +670,7 @@ export default function HomePage() {
         );
       setField(value);
       setStatusSaves((count) => count + 1);
-      const response = await apiClient
-        .updateAppointmentStatus(appointment.id, { [field]: value })
+      const response = await saveAppointmentStatus(appointment.id, { [field]: value })
         .finally(() => setStatusSaves((count) => count - 1));
       if (response.error) {
         setField(previous);
