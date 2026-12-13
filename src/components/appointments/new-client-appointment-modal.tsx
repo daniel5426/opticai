@@ -38,7 +38,7 @@ export function NewClientAppointmentModal({
   saving: boolean;
   onChange: (
     field: keyof NewClientAppointmentFormValues,
-    value: string | number | null | undefined,
+    value: string | number | boolean | null | undefined,
   ) => void;
   onSave: () => void;
   idPrefix?: string;

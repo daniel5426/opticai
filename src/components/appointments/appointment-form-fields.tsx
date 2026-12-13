@@ -20,10 +20,11 @@ import {
   MAX_APPOINTMENT_DURATION,
   MIN_APPOINTMENT_DURATION,
 } from "@/lib/appointment-duration";
+import { AppointmentStatusRow } from "@/components/appointments/appointment-status";
 
 export type AppointmentFormValues = Pick<
   Appointment,
-  "date" | "duration" | "exam_layout_id" | "exam_name" | "note" | "time" | "user_id"
+  "date" | "duration" | "exam_layout_id" | "exam_name" | "note" | "time" | "user_id" | "confirmed" | "arrived"
 >;
 
 function clockAfter(time: string | undefined, minutes: number): string {
@@ -46,7 +47,7 @@ export function AppointmentFormFields({
   examLayouts: ExamLayout[];
   onChange: (
     field: keyof AppointmentFormValues,
-    value: string | number | null | undefined,
+    value: string | number | boolean | null | undefined,
   ) => void;
   autoDefaultToCurrentUser?: boolean;
   idPrefix?: string;
@@ -60,6 +61,7 @@ export function AppointmentFormFields({
 
   return (
     <>
+      <AppointmentStatusRow status={formData} onChange={onChange} />
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label
