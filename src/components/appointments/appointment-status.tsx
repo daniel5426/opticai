@@ -177,16 +177,19 @@ export function AppointmentStatusRow({
         </span>
         {t("appointmentStatus.title")}
       </div>
-      {(["confirmed", "arrived"] as const).map((field) => (
-        <label key={field} className="flex cursor-pointer items-center gap-2 text-sm">
-          {t(`appointmentStatus.${field}Question`)}
-          <Switch
-            checked={status[field] === true}
-            aria-label={t(`appointmentStatus.${field}Question`)}
-            onCheckedChange={(checked) => onChange(field, checked)}
-          />
-        </label>
-      ))}
+      {/* A little in from the far edge, with room between the two answers. */}
+      <div className="flex items-center gap-10 sm:me-8">
+        {(["confirmed", "arrived"] as const).map((field) => (
+          <label key={field} className="flex cursor-pointer items-center gap-2.5 text-sm">
+            {t(`appointmentStatus.${field}Question`)}
+            <Switch
+              checked={status[field] === true}
+              aria-label={t(`appointmentStatus.${field}Question`)}
+              onCheckedChange={(checked) => onChange(field, checked)}
+            />
+          </label>
+        ))}
+      </div>
     </div>
   );
 }
