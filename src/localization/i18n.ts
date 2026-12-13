@@ -1,3 +1,4 @@
+import mobileTranslations from "./mobile.json";
 import terminalPaymentTranslations from "./terminal-payments.json";
 import googleCalendarTranslations from "./google-calendar.json";
 import printingTranslations from "./printing.json";
@@ -1493,4 +1494,8 @@ for (const [language, translations] of Object.entries(printPreviewTranslations))
 
 for (const [language, translations] of Object.entries(printingTranslations)) {
   i18n.addResourceBundle(language, "translation", { printing: translations }, true, true);
+}
+
+for (const [language, translations] of Object.entries(mobileTranslations)) {
+  i18n.addResourceBundle(language, "translation", { mobile: translations }, true, true);
 }

@@ -34,6 +34,7 @@ import AllUsersPage from "@/pages/AllUsersPage";
 import AuthCallbackPage from "@/pages/AuthCallbackPage";
 import GoogleAuthCallbackPage from "@/pages/GoogleAuthCallbackPage";
 import { normalizeColumnFiltersParam } from "@/lib/column-filters";
+import { withPhoneScreen } from "@/mobile/phone-shell-context";
 
 const getSearchString = (search: Record<string, unknown>, key: string) =>
   typeof search[key] === "string" ? (search[key] as string) : ""
@@ -83,7 +84,7 @@ export const DashboardRoute = createRoute({
     clinicId: typeof search.clinicId === "string" ? (search.clinicId as string) : undefined,
     refresh: typeof search.refresh === "string" ? (search.refresh as string) : undefined,
   }),
-  component: HomePage,
+  component: withPhoneScreen(HomePage, () => import("@/mobile/PhoneCalendarPage")),
 });
 
 export const ControlCenterRoute = createRoute({
@@ -101,7 +102,7 @@ export const ControlCenterDashboardRoute = createRoute({
     companyName: search.companyName as string,
     fromSetup: search.fromSetup as string,
   }),
-  component: ControlCenterDashboardPage,
+  component: withPhoneScreen(ControlCenterDashboardPage, () => import("@/mobile/PhoneDashboardPage")),
 });
 
 export const ControlCenterUsersRoute = createRoute({
@@ -293,7 +294,7 @@ export const SettingsRoute = createRoute({
 export const AIAssistantRoute = createRoute({
   getParentRoute: () => RootRoute,
   path: "/ai-assistant",
-  component: AIAssistantPage,
+  component: withPhoneScreen(AIAssistantPage, () => import("@/mobile/PhoneAssistantPage")),
 });
 
 
@@ -318,7 +319,7 @@ export const ExamLayoutEditorDetailRoute = createRoute({
 export const WorkerStatsRoute = createRoute({
   getParentRoute: () => RootRoute,
   path: "/worker-stats",
-  component: WorkerStatsPage,
+  component: withPhoneScreen(WorkerStatsPage, () => import("@/mobile/PhoneAttendancePage")),
 });
 
 export const CampaignsRoute = createRoute({

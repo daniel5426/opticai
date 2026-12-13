@@ -27,6 +27,8 @@ import { useTranslation } from "react-i18next";
 import { formatIsoDate } from "@/lib/iso-date";
 import { clientFullName } from "@/lib/client-name";
 import { getClientGenderLabel } from "@/lib/client-details-editor";
+import { isComputerOnlyClientTab } from "@/mobile/computer-only";
+import { usePhoneShell } from "@/mobile/phone-shell-context";
 
 interface SiteHeaderProps {
   title: string;
@@ -206,6 +208,7 @@ export function SiteHeader({
 }: SiteHeaderProps) {
   const { direction } = useAppLocale();
   const { t } = useTranslation();
+  const onPhone = usePhoneShell();
   const clientHeaderTabs = [
     { value: "details", label: t("clientDetails") },
     { value: "medical", label: t("medicalRecord") },
@@ -214,7 +217,7 @@ export function SiteHeader({
     { value: "referrals", label: t("referrals") },
     { value: "appointments", label: t("appointments") },
     { value: "files", label: t("files") },
-  ];
+  ].filter((tab) => !onPhone || !isComputerOnlyClientTab(tab.value));
   const hasCustomExamInfo = React.isValidElement(examInfo);
   const { currentClient, toggleSidebar } = useClientSidebar();
   const displayName = clientFullName(currentClient);

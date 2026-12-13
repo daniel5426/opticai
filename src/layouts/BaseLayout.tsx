@@ -1,5 +1,5 @@
 import { GlobalAgentPanel } from '@/components/agent/GlobalAgentPanel';
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useLayoutEffect, useMemo } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -37,6 +37,10 @@ import {
   getDirection,
   normalizeLocale,
 } from "@/localization/locale";
+import { PhoneShell } from "@/mobile/PhoneShell";
+import { PhoneShellContext } from "@/mobile/phone-shell-context";
+import { chooseDesktopSite, isPhoneBrowser, prefersDesktopSite, setPhoneViewport } from "@/mobile/phone-device";
+import { AppUpdateWatcher } from "@/components/app-update-watcher";
 
 function SubscriptionBanner({
   subscription,
@@ -296,6 +300,18 @@ function BaseLayoutContent({ children }: { children: React.ReactNode }) {
     ROLE_LEVELS.ceo,
   );
 
+  // Managers get their own layout on a phone. Decided per page, never while one is open:
+  // swapping layouts rebuilds the page and would drop an unsaved form.
+  const isPhone = useMemo(isPhoneBrowser, [location.pathname]);
+  const isAppPage = shouldShowSidebar || isControlCenterRoute;
+  const phoneManager = isPhone && isAppPage && canAccessControlCenter;
+  const showPhoneShell = phoneManager && !prefersDesktopSite();
+  // Other staff keep the zoomed-out desktop pages on a phone; sign-in screens fit the phone.
+  const phoneViewport = showPhoneShell || !isAppPage || !currentUser;
+  useLayoutEffect(() => {
+    if (isPhone && !isUserLoading) setPhoneViewport(phoneViewport);
+  }, [isPhone, isUserLoading, phoneViewport]);
+
   // Don't show loading screen on callback route (OAuth popup)
   // Use window.location directly for this check to be ultra-reliable during boot
   const currentPath =
@@ -428,7 +444,17 @@ function BaseLayoutContent({ children }: { children: React.ReactNode }) {
           <ClientSidebarProvider>
             <PrysmAgentProvider>
             <NavigationGuardProvider>
-              {isControlCenterRoute &&
+              <AppUpdateWatcher />
+              {phoneManager && !showPhoneShell && (
+                <Button className="fixed bottom-8 left-1/2 z-40 h-14 -translate-x-1/2 rounded-full px-8 text-2xl shadow-lg" onClick={() => chooseDesktopSite(false)}>
+                  {t("mobile.phoneSite")}
+                </Button>
+              )}
+              {showPhoneShell ? (
+                <PhoneShellContext.Provider value>
+                  <PhoneShell banner={<SubscriptionBanner subscription={subscription} direction={direction} />}>{children}</PhoneShell>
+                </PhoneShellContext.Provider>
+              ) : isControlCenterRoute &&
               currentUser &&
               !canAccessControlCenter ? (
                 // Access denied for non-CEO trying to access control center
@@ -533,7 +559,8 @@ function BaseLayoutContent({ children }: { children: React.ReactNode }) {
             </PrysmAgentProvider>
           </ClientSidebarProvider>
         </SettingsContext.Provider>
-        <Toaster />
+        {/* At the top on a phone, clear of the tab bar. */}
+        <Toaster {...(showPhoneShell && { position: "top-center", mobileOffset: { top: "calc(12px + env(safe-area-inset-top))" } })} />
       </>
     </>
   );

@@ -109,6 +109,18 @@ Prysm uses a restrained, operational interface for optical-clinic workflows. The
 - Tables may scroll horizontally or vertically rather than compressing critical values into unreadable layouts.
 - Avoid fixed widths except for predictable controls such as filters, icon actions, and identifiers.
 
+## Phone layout for managers
+
+- Managers (`role_level` 4 and up) who open the web app on a phone get `src/mobile/PhoneShell.tsx`: branch name on top, the screen, and a bottom tab bar with Calendar, Dashboard, Assistant, Attendance and More. Other staff, tablets and the desktop app keep the desktop layout.
+- Routes stay the same. A page gets its own phone screen through `withPhoneScreen` in `routes.tsx`; every other page renders inside the shell and must stay usable at 375px.
+- On entry a manager with several branches picks one from large tiles (`BranchPicker`), once a day per tab. The same screen switches branch later.
+- The layout is chosen per page, never while a page is open, so resizing a window cannot drop an unsaved form.
+- Use `PhoneSheet` for details and forms, `PhoneSegments` for a choice of a few, and targets of at least 44px. Field text is 16px or larger, or iOS zooms in on focus.
+- Phone forms use the phone's own date, time and list pickers. This is the one exception to the shared `DateInput`, `TimeInput` and `Select`.
+- Exams, referrals and exam layouts stay on the computer: no menu entries, no client tabs, and a short notice if a link leads there (`src/mobile/computer-only.ts`). Phone settings cover only clinic hours, holidays, notifications, users, the personal profile and appearance.
+- The calendar has day, month and list views. A tap opens or adds; press and hold lifts an item to move it, drop it on another day, or drag its top and bottom handles. Dragging the hours or pinching stretches the day, and a double tap on the hours resets it. Everything a gesture does to an item is also possible from the edit form.
+- Keep it plain: white background, hairlines between sections, solid blocks in the examiner's color, plain list rows. No gradients, floating cards, colored side stripes or icon badges.
+
 ## Campaign workspaces
 
 - Keep four sections: Audience, Content, Review & send, and Results. Place scheduling and its per-send spending cap in Review & send, alongside the audience and cost quote.

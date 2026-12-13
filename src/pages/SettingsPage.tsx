@@ -14,6 +14,7 @@ import React, {
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { usePhoneShell } from "@/mobile/phone-shell-context";
 import { toast } from "sonner";
 import { Settings, User, Clinic } from "@/lib/db/schema-interface";
 import { getUsersByClinic, updateUser, deleteUser } from "@/lib/db/users-db";
@@ -176,7 +177,9 @@ function sortSettingsValue(value: unknown): unknown {
 export default function SettingsPage() {
   const { messaging_topup } = useSearch({ from: "/settings" });
   const returnedTopupId = messagingTopupIdFromSearch(messaging_topup);
-  const [section, setSection] = useState(campaignsEnabled && returnedTopupId ? "messaging" : "personal-profile");
+  // On a phone: only what a manager changes on the go. The rest stays on the computer.
+  const onPhone = usePhoneShell();
+  const [section, setSection] = useState(campaignsEnabled && returnedTopupId ? "messaging" : onPhone ? "preferences" : "personal-profile");
   useEffect(() => {
     if (campaignsEnabled && returnedTopupId) setSection("messaging");
   }, [returnedTopupId]);
@@ -744,17 +747,17 @@ export default function SettingsPage() {
   return (
     <>
       <SiteHeader title={t("settingsTitle")} />
-      <div className="flex h-[calc(100vh-4rem)] flex-col" dir={direction}>
+      <div className="flex h-[calc(100vh-4rem)] flex-col max-sm:h-full" dir={direction}>
         {/* Fixed Header */}
         <div className="shrink-0 bg-transparent pt-5 pb-2">
-          <div className="mx-auto flex max-w-4xl items-start justify-between">
+          <div className="mx-auto flex max-w-4xl items-start justify-between max-sm:items-center max-sm:px-4 max-sm:[&_p]:hidden">
             <div className="space-y-2 text-start">
               <h1 className="text-2xl font-bold">{t("clinicSettings")}</h1>
               <p className="text-muted-foreground">
                 {t("clinicSettingsDescription")}
               </p>
             </div>
-            <div className={section === "messaging" && !hasSettingsUnsavedChanges ? "hidden" : "flex items-center gap-3 pt-6 pl-1"}>
+            <div className={section === "messaging" && !hasSettingsUnsavedChanges ? "hidden" : "flex items-center gap-3 pt-6 pl-1 max-sm:p-0"}>
               {hasSettingsUnsavedChanges && !saving && (
                 <div className="animate-fade-in flex items-center gap-1.5 text-xs font-medium text-amber-600">
                   <span className="h-2 w-2 rounded-full bg-amber-500" />
@@ -814,12 +817,12 @@ export default function SettingsPage() {
               dir={direction}
             >
               <div
-                className="flex h-full flex-row-reverse gap-6 p-6"
+                className="flex h-full min-w-0 flex-1 flex-row-reverse gap-6 p-6 max-sm:flex-col-reverse max-sm:gap-3 max-sm:px-4 max-sm:py-2"
                 dir={direction}
               >
                 {/* Scrollable Content Area */}
                 <div
-                  className="min-w-0 flex-1 overflow-y-auto pe-2 pb-8"
+                  className="min-w-0 flex-1 overflow-y-auto pe-2 pb-8 max-sm:min-h-0 max-sm:pe-0"
                   style={{ scrollbarWidth: "none" }}
                 >
                   <TabsContent value="profile" className="mt-0 space-y-6">
@@ -954,15 +957,17 @@ export default function SettingsPage() {
                 {/* Fixed vertical settings navigation */}
                 <div className="shrink-0">
                   <TabsList
-                    className="flex h-fit w-48 flex-col p-1"
+                    className="flex h-fit w-48 flex-col p-1 max-sm:no-scrollbar max-sm:w-full max-sm:flex-row max-sm:justify-start max-sm:overflow-x-auto max-sm:[&>button]:w-auto max-sm:[&>button]:shrink-0 max-sm:[&>button]:whitespace-nowrap"
                     dir={direction}
                   >
+                    {!onPhone && (
                     <TabsTrigger
                       value="profile"
                       className="w-full justify-start text-start"
                     >
                       {t("clinicProfile")}
                     </TabsTrigger>
+                    )}
                     <TabsTrigger
                       value="preferences"
                       className="w-full justify-start text-start"
@@ -975,23 +980,25 @@ export default function SettingsPage() {
                     >
                       {t("notifications")}
                     </TabsTrigger>
-                    {currentClinic?.id && isRoleAtLeast(currentUser?.role_level, ROLE_LEVELS.manager) && (
+                    {!onPhone && currentClinic?.id && isRoleAtLeast(currentUser?.role_level, ROLE_LEVELS.manager) && (
                       <TabsTrigger value="terminal-payments" className="w-full justify-start text-start">{t("terminal.title")}</TabsTrigger>
                     )}
-                    {campaignsEnabled && <TabsTrigger value="messaging" className="w-full justify-start text-start">{t("campaign.usageTitle")}</TabsTrigger>}
+                    {!onPhone && campaignsEnabled && <TabsTrigger value="messaging" className="w-full justify-start text-start">{t("campaign.usageTitle")}</TabsTrigger>}
+                    {!onPhone && (
                     <TabsTrigger
                       value="email"
                       className="w-full justify-start text-start"
                     >
                       {t("emailSettings")}
                     </TabsTrigger>
+                    )}
                     <TabsTrigger
                       value="personal-profile"
                       className="w-full justify-start text-start"
                     >
                       {t("personalProfile")}
                     </TabsTrigger>
-                    <TabsTrigger value="discounts" className="w-full justify-start text-start">{t("discounts.title")}</TabsTrigger>
+                    {!onPhone && <TabsTrigger value="discounts" className="w-full justify-start text-start">{t("discounts.title")}</TabsTrigger>}
                     <TabsTrigger
                       value="appearance"
                       className="w-full justify-start text-start"
@@ -1032,13 +1039,15 @@ export default function SettingsPage() {
                         {t("holidays")}
                       </TabsTrigger>
                     )}
+                    {!onPhone && (
                     <TabsTrigger
                       value="field-data"
                       className="w-full justify-start text-start"
                     >
                       {t("fieldData")}
                     </TabsTrigger>
-                    {isRoleAtLeast(
+                    )}
+                    {!onPhone && isRoleAtLeast(
                       currentUser?.role_level,
                       ROLE_LEVELS.worker,
                     ) && (
@@ -1049,7 +1058,7 @@ export default function SettingsPage() {
                         {t("trashTitle")}
                       </TabsTrigger>
                     )}
-                    {isRoleAtLeast(
+                    {!onPhone && isRoleAtLeast(
                       currentUser?.role_level,
                       ROLE_LEVELS.ceo,
                     ) && (
@@ -1060,12 +1069,14 @@ export default function SettingsPage() {
                         {t("dangerZone")}
                       </TabsTrigger>
                     )}
+                    {!onPhone && (
                     <TabsTrigger
                       value="about"
                       className="w-full justify-start text-start"
                     >
                       {t("aboutApp")}
                     </TabsTrigger>
+                    )}
                   </TabsList>
                 </div>
               </div>

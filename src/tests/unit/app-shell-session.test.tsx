@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUser } from '@/contexts/UserContext';
 import { apiClient, type SubscriptionSummary } from '@/lib/api-client';
 import BaseLayout from '@/layouts/BaseLayout';
@@ -16,6 +16,8 @@ vi.mock('@tanstack/react-router', () => ({
   useRouter: () => ({ latestLocation: { pathname: route.latestPathname } }),
 }));
 vi.mock('@/components/agent/GlobalAgentPanel', () => ({ GlobalAgentPanel: () => null }));
+vi.mock('@/components/app-update-watcher', () => ({ AppUpdateWatcher: () => null }));
+vi.mock('@/mobile/PhoneShell', () => ({ PhoneShell: ({ children }: any) => <div data-testid="phone-shell">{children}</div> }));
 vi.mock('@/components/ClientSidebar', () => ({ ClientSidebar: () => null }));
 vi.mock('@/contexts/PrysmAgentContext', () => ({ PrysmAgentProvider: ({ children }: any) => children }));
 vi.mock('@/contexts/ClientSidebarContext', () => ({ ClientSidebarProvider: ({ children }: any) => children }));
@@ -123,4 +125,44 @@ it.each(['/user-selection', '/control-center', '/auth/callback', '/oauth/callbac
   expect(screen.getByText('Protected page')).toBeInTheDocument();
   expect(screen.queryByTestId('shell')).not.toBeInTheDocument();
   expect(route.navigate).not.toHaveBeenCalled();
+});
+
+describe('on a phone', () => {
+  const screenSize = (width: number, height: number) =>
+    vi.stubGlobal('screen', { width, height });
+  beforeEach(() => {
+    screenSize(390, 844);
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { maxTouchPoints: 5 }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    document.querySelector('meta[name="viewport"]')?.remove();
+  });
+
+  it('gives managers the phone layout, fitted to the screen', async () => {
+    render(app());
+    expect(await screen.findByTestId('phone-shell')).toContainElement(screen.getByText('Protected page'));
+    expect(screen.queryByTestId('shell')).not.toBeInTheDocument();
+    expect(document.querySelector('meta[name="viewport"]')).toHaveAttribute('content', expect.stringContaining('width=device-width'));
+  });
+  it('keeps the desktop layout for other staff', async () => {
+    session({ ...staff, currentUser: { id: 8, role_level: 3 } });
+    render(app());
+    expect(await screen.findByTestId('shell')).toBeInTheDocument();
+    expect(screen.queryByTestId('phone-shell')).not.toBeInTheDocument();
+    expect(document.querySelector('meta[name="viewport"]')).toBeNull();
+  });
+  it('keeps the desktop layout for a manager who asked for it, with a way back', async () => {
+    await i18n.changeLanguage('en');
+    localStorage.setItem('prysm:desktop-site', '1');
+    render(app());
+    expect(await screen.findByTestId('shell')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to the phone view' })).toBeInTheDocument();
+  });
+  it('keeps the desktop layout on a touch computer', async () => {
+    screenSize(1366, 768);
+    render(app());
+    expect(await screen.findByTestId('shell')).toBeInTheDocument();
+  });
 });

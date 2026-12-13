@@ -49,7 +49,7 @@ export function formatDuration(t: (key: string) => string, minutes: number) {
 }
 
 /** A length of time with its units small beside each number. */
-function Duration({ minutes, className = "" }: { minutes: number; className?: string }) {
+export function Duration({ minutes, className = "" }: { minutes: number; className?: string }) {
   const { t } = useTranslation();
   const { direction } = useAppLocale();
   const { hours, minutes: rest } = durationParts(minutes);
@@ -84,7 +84,7 @@ function toMinutes(time?: string | null) {
   return Number.isFinite(hours) && Number.isFinite(minutes) ? hours * 60 + minutes : null;
 }
 
-function AddShift({ users, defaultDate }: { users: User[]; defaultDate: string }) {
+export function AddShift({ users, defaultDate }: { users: User[]; defaultDate: string }) {
   const { t } = useTranslation();
   const { direction } = useAppLocale();
   const queryClient = useQueryClient();
@@ -172,7 +172,7 @@ function AddShift({ users, defaultDate }: { users: User[]; defaultDate: string }
 }
 
 /** One worker's shifts in the period: day, hours, where in the day, and how long. */
-function WorkerShifts({ userId, from, to, canEdit, canDelete }: { userId: number; from: string; to: string; canEdit: boolean; canDelete: boolean }) {
+export function WorkerShifts({ userId, from, to, canEdit, canDelete }: { userId: number; from: string; to: string; canEdit: boolean; canDelete: boolean }) {
   const { t } = useTranslation();
   const { locale, direction } = useAppLocale();
   const queryClient = useQueryClient();
