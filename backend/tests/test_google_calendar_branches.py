@@ -141,3 +141,41 @@ def test_primary_or_shared_calendars_and_older_connections_never_import(setup, m
     assert calendar.dedicated_calendars(s.user) == {}
     s.user.google_calendar_routes = {str(s.a.id): {'calendar_id': BRANCH_CALENDAR, 'enabled': False}}
     assert calendar.dedicated_calendars(s.user) == {}
+
+
+def phone_entry(s, text='Lens delivery'):
+    from EndPoints import calendar_events
+    s.http.app.include_router(calendar_events.router)
+    entry = CalendarEvent(company_id=s.user.company_id, clinic_id=s.b.id, user_id=s.user.id,
+        date=datetime.now(pull.CLINIC_TIME).date() + timedelta(days=1), time='09:00', duration=20, text=text,
+        google_user_id=s.user.id, google_calendar_id=BRANCH_CALENDAR, google_event_id='phone-1')
+    s.db.add(entry)
+    s.db.commit()
+    s.network.reset_mock()
+    s.network.return_value = response(data={'etag': 'moved'})
+    return entry
+
+
+def test_moving_a_phone_entry_in_prysm_moves_it_in_google(setup):
+    s = setup
+    entry = phone_entry(s, text='')
+    listed = s.http.get('/calendar-events', params={'clinic_id': s.b.id}).json()
+    assert listed[0]['from_google'] is True
+    body = {'date': entry.date.isoformat(), 'time': '10:30', 'duration': 45, 'text': ''}
+    moved = s.http.put(f'/calendar-events/{entry.id}', json=body)
+    assert moved.status_code == 200, moved.text
+    method, url = s.network.call_args.args[:2]
+    sent = s.network.call_args.kwargs['json']
+    assert method == 'PATCH' and url.endswith('/phone-1') and BRANCH_CALENDAR.replace('@', '%40') in url
+    assert sent['start']['dateTime'][10:19] == 'T10:30:00' and sent['end']['dateTime'][10:19] == 'T11:15:00'
+    assert 'summary' not in sent
+    # Prysm's own entries still need a title.
+    assert s.http.post('/calendar-events', json={**body, 'clinic_id': s.b.id}).status_code == 422
+
+
+def test_deleting_a_phone_entry_in_prysm_removes_it_from_google(setup):
+    s = setup
+    entry = phone_entry(s)
+    assert s.http.delete(f'/calendar-events/{entry.id}').status_code == 200
+    assert s.network.call_args.args[0] == 'DELETE'
+    assert s.db.query(CalendarEvent).count() == 0

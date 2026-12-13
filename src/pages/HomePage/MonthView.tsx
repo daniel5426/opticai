@@ -124,14 +124,16 @@ export function MonthView({
                 <button
                   key={`event-${event.id}`}
                   type="button"
-                  className="block w-full truncate rounded border border-amber-300 bg-amber-50 p-1 text-start text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-100"
-                  title={`${formatAppointmentTime(event.time)} - ${event.text}`}
+                  className={`block w-full truncate rounded border p-1 text-start text-xs ${event.from_google
+                    ? "border-sky-300 bg-sky-50 text-sky-950 dark:border-sky-700 dark:bg-sky-950/60 dark:text-sky-100"
+                    : "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-100"}`}
+                  title={`${formatAppointmentTime(event.time)} - ${event.text || t("calendarEventFromGoogle")}`}
                   onClick={(clickEvent) => {
                     clickEvent.stopPropagation();
                     onEventClick(event);
                   }}
                 >
-                  {formatAppointmentTime(event.time)} {event.text}
+                  {formatAppointmentTime(event.time)} {event.text || t("calendarEventFromGoogle")}
                 </button>
               ))}
               {dayAppointments.slice(0, 3).map((appointment) => (

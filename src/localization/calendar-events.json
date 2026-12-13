@@ -18,7 +18,9 @@
     "calendarEventDeleted": "Event deleted",
     "calendarEventSaveFailed": "The event could not be saved",
     "calendarEventDeleteFailed": "The event could not be deleted",
-    "calendarEventLabel": "Event"
+    "calendarEventLabel": "Event",
+    "calendarEventFromGoogle": "Appointment from Google Calendar",
+    "calendarEventFromGoogleHint": "Added in Google Calendar. Moving or deleting it here also updates Google."
   },
   "he": {
     "calendarEventMenu": "אירוע כללי",
@@ -40,7 +42,9 @@
     "calendarEventDeleted": "האירוע נמחק",
     "calendarEventSaveFailed": "לא הצלחנו לשמור את האירוע",
     "calendarEventDeleteFailed": "לא הצלחנו למחוק את האירוע",
-    "calendarEventLabel": "אירוע"
+    "calendarEventLabel": "אירוע",
+    "calendarEventFromGoogle": "תור מיומן Google",
+    "calendarEventFromGoogleHint": "נוסף ביומן Google. הזזה או מחיקה כאן מתעדכנות גם ב-Google."
   },
   "fr": {
     "calendarEventMenu": "Événement général",
@@ -61,6 +65,8 @@
     "calendarEventDeleted": "Événement supprimé",
     "calendarEventSaveFailed": "Impossible d'enregistrer l'événement",
     "calendarEventDeleteFailed": "Impossible de supprimer l'événement",
-    "calendarEventLabel": "Événement"
+    "calendarEventLabel": "Événement",
+    "calendarEventFromGoogle": "Rendez-vous de Google Agenda",
+    "calendarEventFromGoogleHint": "Ajouté dans Google Agenda. Le déplacer ou le supprimer ici met aussi à jour Google."
   }
 }

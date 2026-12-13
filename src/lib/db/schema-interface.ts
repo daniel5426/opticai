@@ -550,6 +550,8 @@ export interface CalendarEvent {
   time: string;
   duration: number;
   text: string;
+  /** Added in Google Calendar (for example on a phone); changes here are sent back to Google. */
+  from_google?: boolean;
 }
 
 export interface Appointment {

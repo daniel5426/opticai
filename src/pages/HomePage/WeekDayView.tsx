@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/tooltip";
 import { CalendarHoliday } from "@/lib/clinic-holidays";
 import { User, Client, Appointment, CalendarEvent } from "@/lib/db/schema-interface";
-import { MessageCircle, StickyNote } from "lucide-react";
+import { CalendarDays, MessageCircle, StickyNote } from "lucide-react";
 import { AppointmentBlock, DragPosition, ResizeData, DragData } from "./types";
 import { formatAppointmentTime, getAppointmentTimeRange, minutesToTime, timeToMinutes } from "./utils";
 import {
@@ -172,7 +172,11 @@ interface WeekDayViewProps {
   suppressClickRef: React.MutableRefObject<boolean>;
   getEventsForDate: (date: Date) => CalendarEvent[];
   onEventClick: (event: CalendarEvent) => void;
+  onEventChange: (event: CalendarEvent, changes: Pick<CalendarEvent, "date" | "time" | "duration">) => void;
 }
+
+type EventDrag = { event: CalendarEvent; date: string; time: string; duration: number };
+const EVENT_SNAP_MINUTES = 5;
 
 export function WeekDayView({
   hourHeight,
@@ -202,6 +206,7 @@ export function WeekDayView({
   suppressClickRef,
   getEventsForDate,
   onEventClick,
+  onEventChange,
 }: WeekDayViewProps) {
   const { locale } = useAppLocale();
   const { t } = useTranslation();
@@ -209,6 +214,60 @@ export function WeekDayView({
   const calendarHeight = (totalWorkMinutes / 60) * hourHeight;
   const showQuarters = hourHeight >= QUARTER_LABELS_MIN_HOUR_HEIGHT;
   const toPx = (minutes: number) => (minutes / 60) * hourHeight;
+  const [eventDrag, setEventDrag] = React.useState<EventDrag | null>(null);
+  const suppressEventClick = React.useRef(false);
+  const firstMinutes = timeSlots[0]?.startMinutes ?? 0;
+  const lastMinutes = firstMinutes + totalWorkMinutes;
+
+  // General events move by dragging the card and change length by dragging its bottom edge.
+  const startEventDrag = (mouseEvent: React.MouseEvent, event: CalendarEvent, mode: "move" | "resize") => {
+    if (mouseEvent.button !== 0 || isMoveMode || !event.id) return;
+    mouseEvent.preventDefault();
+    mouseEvent.stopPropagation();
+    const startX = mouseEvent.clientX;
+    const startY = mouseEvent.clientY;
+    const startMinutes = timeToMinutes(event.time);
+    const snap = (minutes: number) => Math.round(minutes / EVENT_SNAP_MINUTES) * EVENT_SNAP_MINUTES;
+    let latest: EventDrag = { event, date: event.date, time: event.time, duration: event.duration };
+    let moved = false;
+    const handleMove = (moveEvent: MouseEvent) => {
+      if (!moved && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < 4) return;
+      moved = true;
+      const deltaMinutes = ((moveEvent.clientY - startY) / hourHeight) * 60;
+      if (mode === "resize") {
+        const duration = Math.max(EVENT_SNAP_MINUTES, Math.min(lastMinutes - startMinutes, snap(event.duration + deltaMinutes)));
+        latest = { ...latest, duration };
+      } else {
+        const column = (document.elementsFromPoint?.(moveEvent.clientX, moveEvent.clientY) ?? [])
+          .map((element) => element.closest<HTMLElement>("[data-calendar-date]"))
+          .find(Boolean);
+        const start = Math.max(firstMinutes, Math.min(lastMinutes - event.duration, snap(startMinutes + deltaMinutes)));
+        latest = { ...latest, date: column?.dataset.calendarDate ?? latest.date, time: minutesToTime(start) };
+      }
+      setEventDrag(latest);
+    };
+    const handleUp = () => {
+      window.removeEventListener("mousemove", handleMove);
+      window.removeEventListener("mouseup", handleUp);
+      document.body.style.cursor = "";
+      setEventDrag(null);
+      if (!moved) return;
+      suppressEventClick.current = true;
+      const { date, time, duration } = latest;
+      if (date !== event.date || time !== event.time || duration !== event.duration) onEventChange(event, { date, time, duration });
+    };
+    document.body.style.cursor = mode === "resize" ? "ns-resize" : "grabbing";
+    window.addEventListener("mousemove", handleMove);
+    window.addEventListener("mouseup", handleUp);
+  };
+
+  const eventsForColumn = (date: Date) => {
+    const key = format(date, "yyyy-MM-dd");
+    const events = getEventsForDate(date).filter((event) => event.id !== eventDrag?.event.id);
+    return eventDrag?.date === key
+      ? [...events, { ...eventDrag.event, date: eventDrag.date, time: eventDrag.time, duration: eventDrag.duration }]
+      : events;
+  };
 
   // With quarter hours on screen, a click books the quarter it lands on.
   const slotTimeAt = (
@@ -383,6 +442,7 @@ export function WeekDayView({
                 <div
                   key={dateIndex}
                   className="relative"
+                  data-calendar-date={format(date, "yyyy-MM-dd")}
                   onClickCapture={(event) =>
                     handleMoveModeColumnClick(event, date)
                   }
@@ -451,29 +511,56 @@ export function WeekDayView({
                     ))}
 
                     {/* General events, under any appointment at the same time */}
-                    {getEventsForDate(date).map((event) => {
-                      const start = timeToMinutes(event.time) - (timeSlots[0]?.startMinutes ?? 0);
+                    {eventsForColumn(date).map((event) => {
+                      const start = timeToMinutes(event.time) - firstMinutes;
                       const height = Math.max(toPx(event.duration), 16);
                       const timeRange = getAppointmentTimeRange(event.time, event.duration);
+                      const label = event.from_google ? t("calendarEventFromGoogle") : t("calendarEventLabel");
+                      const text = event.text || (event.from_google ? t("calendarEventFromGoogle") : "");
+                      const dragging = eventDrag?.event.id === event.id;
+                      const Icon = event.from_google ? CalendarDays : StickyNote;
                       return (
-                        <button
+                        <div
                           key={`event-${event.id}`}
-                          type="button"
-                          className="absolute inset-x-0 z-[1] flex flex-col overflow-hidden rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-start text-[11px] leading-4 text-amber-950 shadow-sm transition-shadow hover:shadow-md dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-100"
+                          role="button"
+                          tabIndex={0}
+                          className={`group/event absolute inset-x-0 flex select-none flex-col overflow-hidden rounded-md border px-1.5 py-0.5 text-start text-[11px] leading-4 shadow-sm transition-shadow hover:shadow-md ${
+                            dragging ? "z-40 cursor-grabbing shadow-lg ring-2 ring-primary/40" : "z-[1] cursor-grab"
+                          } ${event.from_google
+                            ? "border-sky-300 bg-sky-50 text-sky-950 dark:border-sky-700 dark:bg-sky-950/60 dark:text-sky-100"
+                            : "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-100"}`}
                           style={{ top: `${toPx(start)}px`, height: `${height}px` }}
-                          title={`${t("calendarEventLabel")} • ${timeRange} • ${event.text}`}
+                          title={[label, timeRange, event.text].filter(Boolean).join(" • ")}
+                          onMouseDown={(mouseEvent) => startEventDrag(mouseEvent, event, "move")}
+                          onKeyDown={(keyEvent) => {
+                            if (keyEvent.key === "Enter" || keyEvent.key === " ") {
+                              keyEvent.preventDefault();
+                              onEventClick(event);
+                            }
+                          }}
                           onClick={(clickEvent) => {
                             clickEvent.stopPropagation();
+                            if (suppressEventClick.current) {
+                              suppressEventClick.current = false;
+                              return;
+                            }
                             if (!isMoveMode) onEventClick(event);
                           }}
                         >
                           <span className="flex min-w-0 items-center gap-1 font-medium">
-                            <StickyNote className="h-3 w-3 shrink-0" aria-hidden />
-                            <span className="shrink-0 tabular-nums" dir="ltr">{formatAppointmentTime(event.time)}</span>
-                            {height < 32 && <span className="min-w-0 truncate">{event.text}</span>}
+                            <Icon className="h-3 w-3 shrink-0" aria-hidden />
+                            <span className="shrink-0 tabular-nums" dir="ltr">
+                              {dragging ? timeRange : formatAppointmentTime(event.time)}
+                            </span>
+                            {height < 32 && <span className="min-w-0 truncate">{text}</span>}
                           </span>
-                          {height >= 32 && <span className="line-clamp-3 min-w-0 break-words whitespace-pre-line">{event.text}</span>}
-                        </button>
+                          {height >= 32 && <span className="line-clamp-3 min-w-0 break-words whitespace-pre-line">{text}</span>}
+                          <span
+                            aria-hidden
+                            className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize"
+                            onMouseDown={(mouseEvent) => startEventDrag(mouseEvent, event, "resize")}
+                          />
+                        </div>
                       );
                     })}
 
