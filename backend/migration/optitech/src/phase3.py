@@ -2740,6 +2740,10 @@ def upsert_appointments(
                 "note": note,
                 "google_calendar_event_id": None,
             }
+            # OptiTech marks an appointment that took place; it says nothing about one
+            # that didn't yet, so only a "yes" is carried over and the rest stay unknown.
+            if seed.took_place:
+                payload["arrived"] = True
             record_unmapped_values(
                 unmapped_report,
                 domain="appointments",

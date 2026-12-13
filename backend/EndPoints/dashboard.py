@@ -53,6 +53,8 @@ def get_home_dashboard(
             Appointment.exam_name,
             Appointment.exam_layout_id,
             Appointment.note,
+            Appointment.confirmed,
+            Appointment.arrived,
         )
         .filter(and_(*filters))
         .order_by(Appointment.date.asc(), Appointment.time.asc())
@@ -69,6 +71,8 @@ def get_home_dashboard(
             "exam_name": r.exam_name,
             "exam_layout_id": r.exam_layout_id,
             "note": r.note,
+            "confirmed": r.confirmed,
+            "arrived": r.arrived,
         }
         for r in appts_rows
     ]

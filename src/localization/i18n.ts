@@ -26,6 +26,7 @@ import orderGroupTranslations from "./order-groups.json";
 import workerAttendanceTranslations from "./worker-attendance.json";
 import clinicReportTranslations from "./clinic-reports.json";
 import calendarEventTranslations from "./calendar-events.json";
+import appointmentStatusTranslations from "./appointment-status.json";
 import orderWorkspaceTranslations from "./order-workspace.json";
 import aiTranslations from "./ai.json";
 import agentTranslations from "./agent.json";
@@ -1386,6 +1387,10 @@ for (const [language, translations] of Object.entries(clinicReportTranslations))
 
 for (const [language, translations] of Object.entries(calendarEventTranslations)) {
   i18n.addResourceBundle(language, "translation", translations, true, true);
+}
+
+for (const [language, translations] of Object.entries(appointmentStatusTranslations)) {
+  i18n.addResourceBundle(language, "translation", { appointmentStatus: translations }, true, true);
 }
 
 for (const [language, translations] of Object.entries(orderWorkspaceTranslations)) {

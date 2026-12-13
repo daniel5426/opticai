@@ -7,7 +7,7 @@ from typing import List, Optional
 from datetime import date, datetime
 from database import get_db
 from models import Appointment, Client, User, Clinic
-from schemas import AppointmentCreate, AppointmentUpdate, Appointment as AppointmentSchema
+from schemas import AppointmentCreate, AppointmentUpdate, AppointmentStatusUpdate, Appointment as AppointmentSchema
 from auth import get_current_user
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions
 from utils.table_search import build_all_terms_search_condition, search_blob, spaced_concat
@@ -333,6 +333,25 @@ def update_appointment(
         pass
     db.refresh(db_appointment)
     db_appointment.calendar_sync_owned = True
+    return db_appointment
+
+@router.patch("/{appointment_id}/status", response_model=AppointmentSchema)
+def update_appointment_status(
+    appointment_id: int,
+    status: AppointmentStatusUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Set whether the client confirmed and whether they arrived.
+
+    A light write of its own: it doesn't move the appointment, so it skips the overlap
+    check and the Google calendar sync that a full update runs.
+    """
+    db_appointment = get_scoped_appointment(db, current_user, appointment_id)
+    for field, value in status.model_dump(exclude_unset=True).items():
+        setattr(db_appointment, field, value)
+    db.commit()
+    db.refresh(db_appointment)
     return db_appointment
 
 @router.delete("/{appointment_id}")

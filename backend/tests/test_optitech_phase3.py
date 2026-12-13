@@ -703,6 +703,38 @@ def test_upsert_appointments_skips_unmapped_client():
     assert db.query(Appointment).count() == 0
 
 
+def test_upsert_appointments_marks_took_place_as_arrived_and_leaves_the_rest_unknown():
+    db = _build_session()
+    _, clinic = _create_company_and_clinic(db)
+
+    def seed(number: str, took_place: str):
+        return records.normalize_appointment_row(
+            {
+                "AptNum": number,
+                "AptDate": "03/25/06 00:00:00",
+                "StarTime": "12/30/99 10:00:00",
+                "EndTime": "12/30/99 10:15:00",
+                "PerID": "100",
+                "UserID": "0",
+                "AptDesc": "Exam",
+                "TookPlace": took_place,
+            }
+        )
+
+    phase3.upsert_appointments(
+        db,
+        seeds=[seed("1", "-1"), seed("2", "0")],
+        clinic=clinic,
+        client_map={100: 100},
+        user_map={},
+        unmapped_report={},
+    )
+
+    by_note = {row.note: row for row in db.query(Appointment).all()}
+    assert [(row.arrived, row.confirmed) for row in by_note.values() if "True" in row.note] == [(True, None)]
+    assert [(row.arrived, row.confirmed) for row in by_note.values() if "False" in row.note] == [(None, None)]
+
+
 def test_work_shift_payload_reconstructs_missing_times():
     complete = records.normalize_work_shift_row(
         {

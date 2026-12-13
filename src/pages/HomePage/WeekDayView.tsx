@@ -20,6 +20,10 @@ import {
   hourHeightForDrag,
 } from "./calendar-zoom";
 import { clientFullName } from "@/lib/client-name";
+import {
+  AppointmentStatusControl,
+  type AppointmentStatusField,
+} from "@/components/appointments/appointment-status";
 
 const QUARTERS = [15, 30, 45];
 
@@ -163,6 +167,12 @@ interface WeekDayViewProps {
     appointment: Appointment,
   ) => void;
   onAppointmentSelect: (appointment: Appointment) => void;
+  /** Saves whether the client confirmed or arrived. */
+  onAppointmentStatusChange: (
+    appointment: Appointment,
+    field: AppointmentStatusField,
+    value: boolean,
+  ) => void;
   isMoveMode: boolean;
   draggedBlockId: number | null;
   dragPosition: DragPosition | null;
@@ -193,6 +203,7 @@ export function WeekDayView({
   openEditDialog,
   onAppointmentContextMenu,
   onAppointmentSelect,
+  onAppointmentStatusChange,
   isMoveMode,
   draggedBlockId,
   dragPosition,
@@ -638,9 +649,22 @@ export function WeekDayView({
                             }}
                           />
 
+                          {/* Whether the client confirmed and arrived; on the left, away from the right-aligned text */}
+                          <AppointmentStatusControl
+                            status={block}
+                            onChange={(field, value) =>
+                              onAppointmentStatusChange(block, field, value)
+                            }
+                            className={`absolute top-[3px] left-[3px] z-10 ${
+                              block.arrived != null || block.confirmed != null
+                                ? "bg-white text-neutral-800 hover:bg-white/85"
+                                : "bg-black/10 text-white/85 hover:bg-black/20"
+                            }`}
+                          />
+
                           {/* Main content - draggable area */}
                           <div
-                            className="relative z-0 flex h-full flex-col justify-start px-1 py-[0.5px]"
+                            className="relative z-0 flex h-full flex-col justify-start py-[0.5px] pr-1 pl-[19px]"
                             style={{
                               cursor: resizeData ? "default" : "move",
                               marginTop: "1px",
