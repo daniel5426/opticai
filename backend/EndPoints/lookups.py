@@ -9,11 +9,13 @@ from models import (
     LookupCleaningSolution, LookupDisinfectionSolution, LookupRinsingSolution,
     LookupManufacturingLab, LookupAdvisor, LookupVAMeter, LookupVADecimal,
     LookupFrameSupplier, LookupContactLensSupplier, LookupFrameColor, LookupContactLensColor,
+    LookupGlassesType,
 )
 from pydantic import BaseModel
 from auth import get_current_user
 from models import User
 from security.scope import assert_clinic_scope
+from services.lookup_defaults import ADDITION_GLASSES_TYPE_VALUES
 
 router = APIRouter(prefix="/lookups", tags=["lookups"])
 
@@ -31,6 +33,7 @@ LOOKUP_MODELS = {
     'contact-lens-colors': LookupContactLensColor,
     'materials': LookupMaterial,
     'coatings': LookupCoating,
+    'glasses-types': LookupGlassesType,
     'manufacturers': LookupManufacturer,
     'frame-models': LookupFrameModel,
     'contact-lens-types': LookupContactLensType,
@@ -84,6 +87,12 @@ def _normalize_name(name: str) -> str:
     if not value:
         raise HTTPException(status_code=400, detail="Name is required")
     return value
+
+
+def _require_not_addition_glasses_type(lookup_type: str, lookup) -> None:
+    """The glasses types filled from the exam's Addition card stay in the list as they are."""
+    if lookup_type == "glasses-types" and lookup.name in ADDITION_GLASSES_TYPE_VALUES:
+        raise HTTPException(status_code=400, detail="This glasses type comes from the Addition card and cannot be changed")
 
 
 def _get_scoped_lookup(db: Session, model_class, lookup_id: int, clinic_id: int):
@@ -171,6 +180,8 @@ def update_lookup(
     model_class = _get_lookup_model(lookup_type)
     db_lookup = _get_scoped_lookup(db, model_class, lookup_id, clinic_id)
     name = _normalize_name(lookup.name)
+    if name != db_lookup.name:
+        _require_not_addition_glasses_type(lookup_type, db_lookup)
 
     existing = (
         db.query(model_class)
@@ -199,6 +210,7 @@ def delete_lookup(
     assert_clinic_scope(db, current_user, clinic_id)
     model_class = _get_lookup_model(lookup_type)
     lookup = _get_scoped_lookup(db, model_class, lookup_id, clinic_id)
+    _require_not_addition_glasses_type(lookup_type, lookup)
     db.delete(lookup)
     db.commit()
     return {"message": "Lookup deleted successfully"}

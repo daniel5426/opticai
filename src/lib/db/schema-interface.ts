@@ -965,6 +965,13 @@ export interface LookupCoating {
   created_at?: string;
 }
 
+export interface LookupGlassesType {
+  id?: number;
+  clinic_id?: number;
+  name: string;
+  created_at?: string;
+}
+
 export interface LookupManufacturer {
   id?: number;
   clinic_id?: number;

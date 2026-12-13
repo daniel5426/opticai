@@ -23,7 +23,6 @@ import { ToggleTextNumberInput } from "@/components/exam/shared/ToggleTextNumber
 import { copyEyeRowFields } from "@/components/exam/shared/copyEyeRowFields";
 import {
   ORDER_GLASSES_TYPE_LABELS,
-  ORDER_GLASSES_TYPES,
   isAdditionAddType,
   isSphAddType,
   normalizeOrderGlassesType,
@@ -35,6 +34,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useAppLocale } from "@/localization/use-app-locale";
 import { getPrescriptionPowerWarningMessage } from "@/utils/optometry-utils";
 import { OrderPrescriptionSourceButton, type OrderPrescriptionSource } from "@/components/orders/OrderPrescriptionSourceButton";
+import { glassesTypeOptions, glassesTypeSelectValue } from "@/lib/glasses-type-options";
 
 interface OrderFinalPrescriptionTabProps {
   finalPrescriptionData: FinalPrescriptionExam;
@@ -49,6 +49,8 @@ interface OrderFinalPrescriptionTabProps {
   /** Shown beside the title: the order's dominant eye, or the client's latest exam's. */
   dominantEye?: DominantEye | null;
   dominantEyeFromExam?: boolean;
+  /** The clinic's glasses type list, in order; the built-in types while it is not loaded. */
+  glassesTypeNames?: string[];
 }
 
 const toAdd = (value: unknown) => {
@@ -65,17 +67,20 @@ export function OrderFinalPrescriptionTab({
   prescriptionSource,
   dominantEye,
   dominantEyeFromExam = false,
+  glassesTypeNames,
 }: OrderFinalPrescriptionTabProps) {
   const { t } = useTranslation();
   const { direction } = useAppLocale();
   const [hoveredEye, setHoveredEye] = useState<"R" | "L" | null>(null);
   const selectedAddType = normalizeOrderGlassesType(finalPrescriptionData.add_type) || "";
+  // The select also shows a type typed in the clinic's list, or one no longer in it.
+  const selectedGlassesType = glassesTypeSelectValue(finalPrescriptionData.add_type);
   // Eyes whose SPH took the near or intermediate addition, as long as SPH still matches it.
   const sphAdditions = (["R", "L"] as const).flatMap((eye) => {
     const view = sphAdditionFor(finalPrescriptionData as Record<string, unknown>, eye);
     return view ? [{ eye, view }] : [];
   });
-  const visibleAddTypeOptions = [...ORDER_GLASSES_TYPES];
+  const glassesTypeChoices = glassesTypeOptions(glassesTypeNames, finalPrescriptionData.add_type);
 
   const { fieldWarnings, handleAxisChange, handleAxisBlur } = useAxisWarning(
     finalPrescriptionData,
@@ -304,7 +309,7 @@ export function OrderFinalPrescriptionTab({
           <div className="relative flex items-center" style={{ minHeight: 24 }}>
             <div className="absolute left-0 py-0 flex h-6 items-center justify-start">
               <Select
-                value={selectedAddType || undefined}
+                value={selectedGlassesType || undefined}
                 onValueChange={handleAddTypeChange}
                 disabled={!isEditing}
                 clearable={false}
@@ -319,13 +324,14 @@ export function OrderFinalPrescriptionTab({
                   <SelectValue placeholder={t("orderGlassesType")} />
                 </SelectTrigger>
                 <SelectContent align="start" sideOffset={4} className="min-w-[72px]">
-                  {visibleAddTypeOptions.map((type) => (
+                  {glassesTypeChoices.map((option) => (
                     <SelectItem
-                      key={type}
-                      value={type}
+                      key={option.value}
+                      value={option.value}
                       className="justify-center text-xs font-medium"
+                      title={option.notInList ? t("orderGlassesTypeNotInList") : undefined}
                     >
-                      {ORDER_GLASSES_TYPE_LABELS[type]}
+                      <span dir="auto">{option.label}</span>
                     </SelectItem>
                   ))}
                 </SelectContent>

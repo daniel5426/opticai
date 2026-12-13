@@ -1375,6 +1375,12 @@ class LookupCoating(ClinicScopedLookupMixin, Base):
     __tablename__ = "lookup_coating"
 
 
+class LookupGlassesType(ClinicScopedLookupMixin, Base):
+    """The order card's glasses type choices. Orders keep the chosen value itself, so renaming
+    or deleting a choice never changes an existing order."""
+    __tablename__ = "lookup_glasses_type"
+
+
 class LookupManufacturer(ClinicScopedLookupMixin, Base):
     __tablename__ = "lookup_manufacturer"
 
