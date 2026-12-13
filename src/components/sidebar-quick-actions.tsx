@@ -79,6 +79,8 @@ type AppointmentDraft = Pick<
   | "note"
   | "time"
   | "user_id"
+  | "confirmed"
+  | "arrived"
 >;
 
 type NewClientAppointmentDraft = Omit<AppointmentDraft, "client_id"> & {

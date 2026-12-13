@@ -2,48 +2,33 @@ import React from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import i18n from "@/localization/i18n";
-import { AppointmentModal } from "@/pages/HomePage/AppointmentModal";
-
-vi.mock("@/components/GuardedRouterLink", () => ({ GuardedRouterLink: ({ children }: any) => <a>{children}</a> }));
-vi.mock("@/components/appointments/appointment-form-fields", () => ({ AppointmentFormFields: () => null }));
+import { AppointmentFormFields } from "@/components/appointments/appointment-form-fields";
 
 afterEach(async () => {
   await i18n.changeLanguage("en");
 });
 
-const props = {
-  isOpen: true,
-  onClose: vi.fn(),
-  selectedClient: null,
-  formData: { client_id: 1 },
-  users: [],
-  examLayouts: [],
-  saving: false,
-  onFieldChange: vi.fn(),
-  onSave: vi.fn(),
-  onDelete: vi.fn(),
-  onStartExam: vi.fn(),
-};
-
-it("shows the saved status in the edit dialog and saves a switch at once", async () => {
+// Every dialog that creates or edits an appointment uses these fields.
+it("puts the status switches in every appointment form, in Hebrew", async () => {
   await i18n.changeLanguage("he");
-  const onStatusChange = vi.fn();
+  const onChange = vi.fn();
   render(
-    <AppointmentModal
-      {...props}
-      editingAppointment={{ id: 5, client_id: 1 }}
-      status={{ confirmed: true, arrived: null }}
-      onStatusChange={onStatusChange}
+    <AppointmentFormFields
+      formData={{ duration: 30, confirmed: true, arrived: null }}
+      users={[]}
+      examLayouts={[]}
+      onChange={onChange}
     />,
   );
   expect(screen.getByText("סטטוס תור")).toBeInTheDocument();
   expect(screen.getByRole("switch", { name: "אישר הגעה?" })).toHaveAttribute("aria-checked", "true");
+  expect(screen.getByRole("switch", { name: "הגיע?" })).toHaveAttribute("aria-checked", "false");
   fireEvent.click(screen.getByRole("switch", { name: "הגיע?" }));
-  expect(onStatusChange).toHaveBeenCalledWith("arrived", true);
-  expect(props.onSave).not.toHaveBeenCalled();
+  expect(onChange).toHaveBeenCalledWith("arrived", true);
 });
 
-it("has no status for an appointment that isn't saved yet", () => {
-  render(<AppointmentModal {...props} editingAppointment={null} onStatusChange={vi.fn()} />);
-  expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+it("starts a new appointment as unknown", () => {
+  render(<AppointmentFormFields formData={{ duration: 30 }} users={[]} examLayouts={[]} onChange={vi.fn()} />);
+  expect(screen.getAllByRole("switch").map((item) => item.getAttribute("aria-checked"))).toEqual(["false", "false"]);
+  expect(document.querySelector("[data-appointment-status-row] [aria-hidden] span")?.textContent).toBe("?");
 });

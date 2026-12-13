@@ -120,3 +120,48 @@ export function AppointmentStatusControl({
     </span>
   );
 }
+
+/** Whether the client confirmed and arrived: one quiet line with the calendar's tick and two switches. */
+export function AppointmentStatusRow({
+  status,
+  onChange,
+}: {
+  status: AppointmentStatus;
+  onChange: (field: AppointmentStatusField, value: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const mark = appointmentStatusIcon(status);
+  const Mark = mark?.icon;
+  return (
+    <div
+      className="border-border/60 bg-muted/40 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border px-3 py-2"
+      data-appointment-status-row
+    >
+      <div className="text-muted-foreground flex min-w-0 flex-1 items-center gap-2 text-xs font-medium">
+        <span
+          className={`flex size-5 shrink-0 items-center justify-center rounded-full ${
+            mark?.key === "arrived"
+              ? "bg-emerald-500/15 text-emerald-600"
+              : mark
+                ? "bg-primary/10 text-primary"
+                : "bg-muted text-muted-foreground"
+          }`}
+          aria-hidden="true"
+        >
+          {Mark ? <Mark className="size-3" strokeWidth={2.75} /> : <span className="text-[10px]">?</span>}
+        </span>
+        {t("appointmentStatus.title")}
+      </div>
+      {(["confirmed", "arrived"] as const).map((field) => (
+        <label key={field} className="flex cursor-pointer items-center gap-2 text-sm">
+          {t(`appointmentStatus.${field}Question`)}
+          <Switch
+            checked={status[field] === true}
+            aria-label={t(`appointmentStatus.${field}Question`)}
+            onCheckedChange={(checked) => onChange(field, checked)}
+          />
+        </label>
+      ))}
+    </div>
+  );
+}

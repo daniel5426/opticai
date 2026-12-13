@@ -291,6 +291,8 @@ export function AppointmentsTable({
     exam_name: string;
     exam_layout_id: number | null;
     note: string;
+    confirmed?: boolean | null;
+    arrived?: boolean | null;
   }>({
     first_name: "",
     last_name: "",
@@ -619,6 +621,8 @@ export function AppointmentsTable({
       exam_name: appointment.exam_name || "",
       exam_layout_id: appointment.exam_layout_id || null,
       note: appointment.note || "",
+      confirmed: appointment.confirmed ?? null,
+      arrived: appointment.arrived ?? null,
     };
     savedAppointment.current = stableSaveJson(draft);
     setAppointmentFormData(draft);
@@ -889,6 +893,8 @@ export function AppointmentsTable({
           exam_name: newClientFormData.exam_name,
           exam_layout_id: newClientFormData.exam_layout_id,
           note: newClientFormData.note,
+          confirmed: newClientFormData.confirmed ?? null,
+          arrived: newClientFormData.arrived ?? null,
         };
 
         const result = await createAppointment(appointmentData);
@@ -926,6 +932,8 @@ export function AppointmentsTable({
         exam_name: newClientFormData.exam_name,
         exam_layout_id: newClientFormData.exam_layout_id,
         note: newClientFormData.note,
+        confirmed: newClientFormData.confirmed ?? null,
+        arrived: newClientFormData.arrived ?? null,
       };
 
       const result = await createAppointment(appointmentData);

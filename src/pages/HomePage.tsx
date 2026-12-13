@@ -197,6 +197,8 @@ export default function HomePage() {
     exam_name: "",
     exam_layout_id: null as number | null,
     note: "",
+    confirmed: null as boolean | null,
+    arrived: null as boolean | null,
   });
 
   const calendarRef = useRef<HTMLDivElement | null>(null);
@@ -859,6 +861,8 @@ export default function HomePage() {
           exam_name: appointment.exam_name || "",
           exam_layout_id: appointment.exam_layout_id || null,
           note: appointment.note || "",
+          confirmed: appointment.confirmed ?? null,
+          arrived: appointment.arrived ?? null,
         });
         // Try to resolve client from local map first
         const localClient = clientsMap.get(appointment.client_id);
@@ -948,6 +952,8 @@ export default function HomePage() {
           exam_name: formData.exam_name,
           exam_layout_id: formData.exam_layout_id,
           note: formData.note,
+          confirmed: formData.confirmed ?? null,
+          arrived: formData.arrived ?? null,
         };
 
         console.log("Sending appointment data from HomePage:", appointmentData);
@@ -1112,6 +1118,8 @@ export default function HomePage() {
       exam_name: "",
       exam_layout_id: null,
       note: "",
+      confirmed: null,
+      arrived: null,
     });
     setIsNewClientAppointmentOpen(true);
   }, [
@@ -1155,6 +1163,8 @@ export default function HomePage() {
         exam_name: newClientFormData.exam_name,
         exam_layout_id: newClientFormData.exam_layout_id,
         note: newClientFormData.note,
+        confirmed: newClientFormData.confirmed,
+        arrived: newClientFormData.arrived,
       });
       if (result) {
         setClients((prev) => [...prev, newClient]);
@@ -1441,19 +1451,15 @@ export default function HomePage() {
               return;
             }
             setFormData((prev) => ({ ...prev, [field]: value }));
+            // A saved appointment's status saves at once, as it does from the calendar.
+            const current = appointments.find((apt) => apt.id === editingAppointment?.id);
+            if (current && (field === "confirmed" || field === "arrived")) {
+              void changeAppointmentStatus(current, field, value as boolean);
+            }
           }}
           onSave={handleSaveAppointment}
           onDelete={handleDeleteAppointment}
           onStartExam={() => handleStartExam()}
-          status={
-            editingAppointment
-              ? appointments.find((apt) => apt.id === editingAppointment.id) ?? editingAppointment
-              : undefined
-          }
-          onStatusChange={(field, value) => {
-            const current = appointments.find((apt) => apt.id === editingAppointment?.id);
-            if (current) void changeAppointmentStatus(current, field, value);
-          }}
         />
 
         {slotMenu && (

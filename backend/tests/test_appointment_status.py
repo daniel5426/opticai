@@ -78,3 +78,18 @@ def test_status_respects_company_scope(db):
     assert error.value.status_code in (403, 404)
     db.expire_all()
     assert db.get(Appointment, 1).confirmed is None
+
+
+def test_new_appointment_keeps_the_status_chosen_in_its_form(db, monkeypatch):
+    from schemas import AppointmentCreate
+
+    monkeypatch.setattr(appointments_endpoint, "reconcile_calendar_owner", lambda *_args, **_kwargs: None)
+    appointment = db.get(Appointment, 1)
+    created = appointments_endpoint.create_appointment(
+        AppointmentCreate(client_id=appointment.client_id, clinic_id=appointment.clinic_id, time="10:00", confirmed=True),
+        db=db,
+        current_user=db.get(User, 1),
+    )
+    db.expire_all()
+    stored = db.get(Appointment, created.id)
+    assert (stored.confirmed, stored.arrived) == (True, None)
