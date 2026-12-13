@@ -22,6 +22,22 @@ export function appointmentStatusIcon(status: AppointmentStatus): { icon: Lucide
 
 const FIELDS: AppointmentStatusField[] = ["confirmed", "arrived"];
 
+/**
+ * A click that only closes the popover does nothing else: without this, a click on the
+ * calendar beside it would also offer a new appointment there.
+ */
+function swallowNextClick(event: { target: EventTarget | null }) {
+  // A status icon, this one or another, still opens or closes its popover.
+  if ((event.target as Element | null)?.closest?.("[data-appointment-status]")) return;
+  const stop = (event: Event) => {
+    event.stopPropagation();
+    event.preventDefault();
+  };
+  window.addEventListener("click", stop, { capture: true, once: true });
+  // A press that ends in a drag, not a click, must not eat a later click.
+  window.setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 600);
+}
+
 /** The two yes/no switches; an unrecorded one carries a small question mark. */
 export function AppointmentStatusSwitches({
   status,
@@ -73,12 +89,15 @@ export function AppointmentStatusControl({
   tone = "light",
   reveal = "hover",
   className,
+  onOpenChange,
 }: {
   status: AppointmentStatus;
   onChange: (field: AppointmentStatusField, value: boolean) => void;
   tone?: "light" | "dark";
   reveal?: "hover" | "never";
   className?: string;
+  /** Lets the calendar close its own menus when this opens. */
+  onOpenChange?: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   const { direction } = useAppLocale();
@@ -94,7 +113,7 @@ export function AppointmentStatusControl({
   return (
     // React events from the portalled popover bubble through here too, so stop them all here.
     <span className="contents" onClick={stop} onMouseDown={stop} onPointerDown={stop} onDoubleClick={stop} onContextMenu={stop}>
-      <Popover>
+      <Popover onOpenChange={onOpenChange}>
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -113,7 +132,13 @@ export function AppointmentStatusControl({
             <Icon className="size-3" strokeWidth={2.75} aria-hidden="true" />
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" sideOffset={6} className="w-auto min-w-44 p-1.5 text-sm" dir={direction}>
+        <PopoverContent
+          align="start"
+          sideOffset={6}
+          className="w-auto min-w-44 p-1.5 text-sm"
+          dir={direction}
+          onPointerDownOutside={swallowNextClick}
+        >
           <AppointmentStatusSwitches status={status} onChange={onChange} />
         </PopoverContent>
       </Popover>

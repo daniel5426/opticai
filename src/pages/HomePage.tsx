@@ -1412,6 +1412,10 @@ export default function HomePage() {
                     onAppointmentContextMenu={handleAppointmentContextMenu}
                     onAppointmentSelect={setSelectedAppointmentForCopy}
                     onAppointmentStatusChange={changeAppointmentStatus}
+                    onAppointmentStatusOpen={() => {
+                      setSlotMenu(null);
+                      setAppointmentMenu(null);
+                    }}
                     isMoveMode={Boolean(movingAppointment)}
                     draggedBlockId={draggedBlockId}
                     dragPosition={dragPosition}
