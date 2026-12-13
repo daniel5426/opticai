@@ -86,6 +86,7 @@ import { useDragAndResize } from "./HomePage/useDragAndResize";
 import { readStoredHourHeight, storeHourHeight } from "./HomePage/calendar-zoom";
 import { useSettings } from "@/hooks/useSettings";
 import { apiClient } from "@/lib/api-client";
+import type { AppointmentStatusField } from "@/components/appointments/appointment-status";
 import { CalendarHoliday, holidaysByDate } from "@/lib/clinic-holidays";
 import { useTranslation } from "react-i18next";
 import { useAppLocale } from "@/localization/use-app-locale";
@@ -654,6 +655,25 @@ export default function HomePage() {
     });
     setSelectedClient(null);
   }, [currentUser?.id, APPOINTMENT_DURATION]);
+
+  // Saves whether the client confirmed or arrived at once, and puts it back if the save fails.
+  const changeAppointmentStatus = useCallback(
+    async (appointment: Appointment, field: AppointmentStatusField, value: boolean) => {
+      if (!appointment.id) return;
+      const previous = appointment[field] ?? null;
+      const setField = (next: boolean | null) =>
+        setAppointments((prev) =>
+          prev.map((apt) => (apt.id === appointment.id ? { ...apt, [field]: next } : apt)),
+        );
+      setField(value);
+      const response = await apiClient.updateAppointmentStatus(appointment.id, { [field]: value });
+      if (response.error) {
+        setField(previous);
+        toast.error(t("appointmentStatus.saveFailed"));
+      }
+    },
+    [t],
+  );
 
   // Handle time slot click for creating appointments
   const moveAppointmentToSlot = useCallback(
@@ -1375,6 +1395,7 @@ export default function HomePage() {
                     openEditDialog={openEditDialog}
                     onAppointmentContextMenu={handleAppointmentContextMenu}
                     onAppointmentSelect={setSelectedAppointmentForCopy}
+                    onAppointmentStatusChange={changeAppointmentStatus}
                     isMoveMode={Boolean(movingAppointment)}
                     draggedBlockId={draggedBlockId}
                     dragPosition={dragPosition}

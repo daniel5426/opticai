@@ -1372,6 +1372,13 @@ class ApiClient {
     });
   }
 
+  async updateAppointmentStatus(id: number, status: { confirmed?: boolean | null; arrived?: boolean | null }) {
+    return this.request<Appointment>(`/appointments/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(status),
+    });
+  }
+
   async deleteAppointment(id: number) {
     return this.request(`/appointments/${id}`, {
       method: 'DELETE',

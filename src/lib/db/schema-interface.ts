@@ -568,6 +568,10 @@ export interface Appointment {
   google_calendar_event_id?: string;
   client_full_name?: string;
   examiner_name?: string;
+  /** Whether the client confirmed they are coming; null or missing means unknown. */
+  confirmed?: boolean | null;
+  /** Whether the client arrived; null or missing means unknown. */
+  arrived?: boolean | null;
 }
 
 export interface ContactLensDiameters {

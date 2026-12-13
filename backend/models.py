@@ -1186,6 +1186,9 @@ class Appointment(SoftDeletableMixin, Base):
     exam_layout_id = Column(Integer, ForeignKey("exam_layouts.id", ondelete="SET NULL"), nullable=True)
     note = Column(Text)
     google_calendar_event_id = Column(String)
+    # Null means not recorded yet (unknown), not "no".
+    confirmed = Column(Boolean, nullable=True)
+    arrived = Column(Boolean, nullable=True)
 
 class CalendarEvent(Base):
     """A general calendar entry with free text and no client, such as a meeting or a delivery."""
