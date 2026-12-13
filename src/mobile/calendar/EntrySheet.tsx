@@ -271,14 +271,14 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
 
         {isAppointment && (
           <>
+            <PhoneField label={t("mobile.note")} htmlFor="phone-note">
+              <textarea id="phone-note" rows={2} className={cn(phoneFieldClassName, "h-auto min-h-16 resize-none py-3")} value={form.note} onChange={(change) => set({ note: change.target.value })} />
+            </PhoneField>
             <AppointmentStatusSwitches
               status={form}
               onChange={(field, value) => set({ [field]: value })}
               className="bg-foreground/5 divide-border/60 divide-y rounded-lg px-1.5 py-0.5 text-base [&_label]:min-h-12 [&_label]:hover:bg-transparent"
             />
-            <PhoneField label={t("mobile.note")} htmlFor="phone-note">
-              <textarea id="phone-note" rows={2} className={cn(phoneFieldClassName, "h-auto min-h-16 resize-none py-3")} value={form.note} onChange={(change) => set({ note: change.target.value })} />
-            </PhoneField>
           </>
         )}
       </form>
