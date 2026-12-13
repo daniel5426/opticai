@@ -1,6 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Check, HelpCircle, UserCheck, UserX, X, type LucideIcon } from "lucide-react";
+import { Check, CheckCheck, type LucideIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { useAppLocale } from "@/localization/use-app-locale";
@@ -10,23 +10,20 @@ import { cn } from "@/utils/tailwind";
 export type AppointmentStatus = { confirmed?: boolean | null; arrived?: boolean | null };
 export type AppointmentStatusField = keyof AppointmentStatus;
 
-/** What the appointment's icon shows: whether they arrived once that is known, else whether they confirmed. */
-export function appointmentStatusIcon(status: AppointmentStatus): { icon: LucideIcon; key: string } {
-  if (status.arrived === true) return { icon: UserCheck, key: "arrived" };
-  if (status.arrived === false) return { icon: UserX, key: "notArrived" };
+/**
+ * The mark an appointment shows, read like message ticks: one tick once the client confirmed,
+ * a green double tick once they arrived. Nothing while neither is a "yes".
+ */
+export function appointmentStatusIcon(status: AppointmentStatus): { icon: LucideIcon; key: "arrived" | "confirmed" } | null {
+  if (status.arrived === true) return { icon: CheckCheck, key: "arrived" };
   if (status.confirmed === true) return { icon: Check, key: "confirmed" };
-  if (status.confirmed === false) return { icon: X, key: "notConfirmed" };
-  return { icon: HelpCircle, key: "unknown" };
+  return null;
 }
 
 const FIELDS: AppointmentStatusField[] = ["confirmed", "arrived"];
 
-/**
- * A small icon on an appointment showing whether the client confirmed and arrived.
- * Clicking it opens two switches that save at once. Clicks stay here, so the card under it
- * neither opens nor starts a drag.
- */
-export function AppointmentStatusControl({
+/** The two yes/no switches; an unrecorded one carries a small question mark. */
+export function AppointmentStatusSwitches({
   status,
   onChange,
   className,
@@ -36,9 +33,62 @@ export function AppointmentStatusControl({
   className?: string;
 }) {
   const { t } = useTranslation();
+  return (
+    <div className={className}>
+      {FIELDS.map((field) => {
+        const value = status[field];
+        return (
+          <label key={field} className="hover:bg-muted/60 flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5">
+            <span className="flex-1">{t(`appointmentStatus.${field}Question`)}</span>
+            {value == null && (
+              <span
+                className="text-muted-foreground bg-muted flex size-4 items-center justify-center rounded-full text-[10px] font-medium"
+                title={t("appointmentStatus.unknown")}
+                aria-hidden="true"
+              >
+                ?
+              </span>
+            )}
+            <Switch
+              checked={value === true}
+              aria-label={t(`appointmentStatus.${field}Question`)}
+              onCheckedChange={(checked) => onChange(field, checked)}
+            />
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * The mark on an appointment card, which opens the switches. `tone` is the card's text color.
+ * With nothing to show it stays out of sight, and `reveal` decides whether it then appears
+ * on hover (a pointer) or not at all (a phone, which has the switches in the appointment's sheet).
+ * Clicks stay here, so the card under it neither opens nor starts a drag.
+ */
+export function AppointmentStatusControl({
+  status,
+  onChange,
+  tone = "light",
+  reveal = "hover",
+  className,
+}: {
+  status: AppointmentStatus;
+  onChange: (field: AppointmentStatusField, value: boolean) => void;
+  tone?: "light" | "dark";
+  reveal?: "hover" | "never";
+  className?: string;
+}) {
+  const { t } = useTranslation();
   const { direction } = useAppLocale();
-  const { icon: Icon, key } = appointmentStatusIcon(status);
-  const label = t(`appointmentStatus.${key}`);
+  const mark = appointmentStatusIcon(status);
+  if (!mark && reveal === "never") return null;
+  const Icon = mark?.icon ?? Check;
+  const label = [
+    status.confirmed === true && t("appointmentStatus.confirmed"),
+    status.arrived === true && t("appointmentStatus.arrived"),
+  ].filter(Boolean).join(" · ") || t("appointmentStatus.unknown");
   const stop = (event: React.SyntheticEvent) => event.stopPropagation();
 
   return (
@@ -50,41 +100,21 @@ export function AppointmentStatusControl({
             type="button"
             aria-label={`${t("appointmentStatus.title")}: ${label}`}
             title={label}
-            data-appointment-status={key}
+            data-appointment-status={mark?.key ?? "unknown"}
             className={cn(
-              "flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-1",
+              "flex h-4 min-w-4 shrink-0 cursor-pointer items-center justify-center rounded-full px-0.5 shadow-xs transition-[opacity,background-color] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 data-[state=open]:opacity-100",
+              mark?.key === "arrived" && "bg-white text-emerald-600",
+              mark?.key === "confirmed" && (tone === "light" ? "bg-white/25 text-white" : "bg-black/10 text-black/75"),
+              !mark && "opacity-0 shadow-none group-hover:opacity-100",
+              !mark && (tone === "light" ? "bg-black/10 text-white/70 hover:bg-black/20" : "bg-black/5 text-black/45 hover:bg-black/10"),
               className,
             )}
           >
-            <Icon className="size-3" strokeWidth={2.5} aria-hidden="true" />
+            <Icon className="size-3" strokeWidth={2.75} aria-hidden="true" />
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" sideOffset={6} className="w-auto min-w-44 p-1.5" dir={direction}>
-          {FIELDS.map((field) => {
-            const value = status[field];
-            return (
-              <label
-                key={field}
-                className="hover:bg-muted/60 flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-sm"
-              >
-                <span className="flex-1">{t(`appointmentStatus.${field}Question`)}</span>
-                {value == null && (
-                  <span
-                    className="text-muted-foreground bg-muted flex size-4 items-center justify-center rounded-full text-[10px] font-medium"
-                    title={t("appointmentStatus.unknown")}
-                    aria-hidden="true"
-                  >
-                    ?
-                  </span>
-                )}
-                <Switch
-                  checked={value === true}
-                  aria-label={t(`appointmentStatus.${field}Question`)}
-                  onCheckedChange={(checked) => onChange(field, checked)}
-                />
-              </label>
-            );
-          })}
+        <PopoverContent align="start" sideOffset={6} className="w-auto min-w-44 p-1.5 text-sm" dir={direction}>
+          <AppointmentStatusSwitches status={status} onChange={onChange} />
         </PopoverContent>
       </Popover>
     </span>
