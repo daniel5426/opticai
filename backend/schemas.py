@@ -478,9 +478,17 @@ class AppointmentBase(BaseModel):
     exam_layout_id: Optional[int] = None
     note: Optional[str] = None
     google_calendar_event_id: Optional[str] = None
+    # None means unknown: not yet recorded.
+    confirmed: Optional[bool] = None
+    arrived: Optional[bool] = None
 
 class AppointmentCreate(AppointmentBase):
     pass
+
+class AppointmentStatusUpdate(BaseModel):
+    """Only the fields sent change; null sets a field back to unknown."""
+    confirmed: Optional[bool] = None
+    arrived: Optional[bool] = None
 
 class AppointmentUpdate(AppointmentBase):
     client_id: Optional[int] = None

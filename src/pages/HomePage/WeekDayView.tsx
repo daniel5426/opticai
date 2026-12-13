@@ -20,6 +20,11 @@ import {
   hourHeightForDrag,
 } from "./calendar-zoom";
 import { clientFullName } from "@/lib/client-name";
+import {
+  AppointmentStatusControl,
+  appointmentStatusIcon,
+  type AppointmentStatusField,
+} from "@/components/appointments/appointment-status";
 
 const QUARTERS = [15, 30, 45];
 
@@ -163,6 +168,14 @@ interface WeekDayViewProps {
     appointment: Appointment,
   ) => void;
   onAppointmentSelect: (appointment: Appointment) => void;
+  /** Called when an appointment's status popover opens, to close the calendar's menus. */
+  onAppointmentStatusOpen?: () => void;
+  /** Saves whether the client confirmed or arrived. */
+  onAppointmentStatusChange: (
+    appointment: Appointment,
+    field: AppointmentStatusField,
+    value: boolean,
+  ) => void;
   isMoveMode: boolean;
   draggedBlockId: number | null;
   dragPosition: DragPosition | null;
@@ -197,6 +210,8 @@ export function WeekDayView({
   openEditDialog,
   onAppointmentContextMenu,
   onAppointmentSelect,
+  onAppointmentStatusChange,
+  onAppointmentStatusOpen,
   isMoveMode,
   draggedBlockId,
   dragPosition,
@@ -725,9 +740,21 @@ export function WeekDayView({
                             }}
                           />
 
+                          {/* A tick once the client confirmed, a green double tick once they arrived; on hover otherwise */}
+                          <AppointmentStatusControl
+                            status={block}
+                            onChange={(field, value) =>
+                              onAppointmentStatusChange(block, field, value)
+                            }
+                            className="absolute top-[3px] left-[3px] z-10"
+                            onOpenChange={(open) => open && onAppointmentStatusOpen?.()}
+                          />
+
                           {/* Main content - draggable area */}
                           <div
-                            className="relative z-0 flex h-full flex-col justify-start px-1 py-[0.5px]"
+                            className={`relative z-0 flex h-full flex-col justify-start py-[0.5px] pr-1 ${
+                              appointmentStatusIcon(block) ? "pl-[19px]" : "pl-1"
+                            }`}
                             style={{
                               cursor: resizeData ? "default" : "move",
                               marginTop: "1px",

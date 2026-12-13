@@ -31,8 +31,10 @@ interface AppointmentModalProps {
       | "exam_name"
       | "note"
       | "time"
-      | "user_id",
-    value: string | number | null | undefined,
+      | "user_id"
+      | "confirmed"
+      | "arrived",
+    value: string | number | boolean | null | undefined,
   ) => void;
   onSave: () => void;
   onDelete: (appointmentId: number) => void;

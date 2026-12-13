@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import {
   appointmentSaveErrorMessage,
+  saveAppointmentStatus,
   createAppointment,
   updateAppointment,
   deleteAppointment,
@@ -86,6 +87,7 @@ import { useDragAndResize } from "./HomePage/useDragAndResize";
 import { readStoredHourHeight, storeHourHeight } from "./HomePage/calendar-zoom";
 import { useSettings } from "@/hooks/useSettings";
 import { apiClient } from "@/lib/api-client";
+import type { AppointmentStatusField } from "@/components/appointments/appointment-status";
 import { CalendarHoliday, holidaysByDate } from "@/lib/clinic-holidays";
 import { useTranslation } from "react-i18next";
 import { useAppLocale } from "@/localization/use-app-locale";
@@ -179,6 +181,8 @@ export default function HomePage() {
     appointment: Appointment;
   } | null>(null);
   const [saving, setSaving] = useState(false);
+  // Status saves in flight; live refreshes wait for them so an older copy cannot flash back.
+  const [statusSaves, setStatusSaves] = useState(0);
   const [isSavingNewClientAppointment, setIsSavingNewClientAppointment] =
     useState(false);
   const [newClientFormData, setNewClientFormData] = useState({
@@ -193,6 +197,8 @@ export default function HomePage() {
     exam_name: "",
     exam_layout_id: null as number | null,
     note: "",
+    confirmed: null as boolean | null,
+    arrived: null as boolean | null,
   });
 
   const calendarRef = useRef<HTMLDivElement | null>(null);
@@ -552,7 +558,7 @@ export default function HomePage() {
 
   useEffect(() => {
     const clinicId = currentClinic?.id;
-    if (!clinicId || loading || saving || isSavingNewClientAppointment || editingAppointment || movingAppointment || draggedData || resizeData) return;
+    if (!clinicId || loading || saving || statusSaves || isSavingNewClientAppointment || editingAppointment || movingAppointment || draggedData || resizeData) return;
     let cancelled = false;
     let checking = false;
     const refresh = async () => {
@@ -582,7 +588,7 @@ export default function HomePage() {
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [currentClinic?.id, loading, saving, isSavingNewClientAppointment, editingAppointment, movingAppointment, draggedData, resizeData, loadData]);
+  }, [currentClinic?.id, loading, saving, statusSaves, isSavingNewClientAppointment, editingAppointment, movingAppointment, draggedData, resizeData, loadData]);
 
   // Get dynamic appointment time range for resizing (must be after useDragAndResize)
   const getDynamicTimeRange = useCallback(
@@ -654,6 +660,27 @@ export default function HomePage() {
     });
     setSelectedClient(null);
   }, [currentUser?.id, APPOINTMENT_DURATION]);
+
+  // Saves whether the client confirmed or arrived at once, and puts it back if the save fails.
+  const changeAppointmentStatus = useCallback(
+    async (appointment: Appointment, field: AppointmentStatusField, value: boolean) => {
+      if (!appointment.id) return;
+      const previous = appointment[field] ?? null;
+      const setField = (next: boolean | null) =>
+        setAppointments((prev) =>
+          prev.map((apt) => (apt.id === appointment.id ? { ...apt, [field]: next } : apt)),
+        );
+      setField(value);
+      setStatusSaves((count) => count + 1);
+      const response = await saveAppointmentStatus(appointment.id, { [field]: value })
+        .finally(() => setStatusSaves((count) => count - 1));
+      if (response.error) {
+        setField(previous);
+        toast.error(t("appointmentStatus.saveFailed"));
+      }
+    },
+    [t],
+  );
 
   // Handle time slot click for creating appointments
   const moveAppointmentToSlot = useCallback(
@@ -834,6 +861,8 @@ export default function HomePage() {
           exam_name: appointment.exam_name || "",
           exam_layout_id: appointment.exam_layout_id || null,
           note: appointment.note || "",
+          confirmed: appointment.confirmed ?? null,
+          arrived: appointment.arrived ?? null,
         });
         // Try to resolve client from local map first
         const localClient = clientsMap.get(appointment.client_id);
@@ -903,7 +932,8 @@ export default function HomePage() {
           await ensureBoardClient(updatedAppointment.client_id, selectedClient);
           setAppointments((prev) =>
             prev.map((apt) =>
-              apt.id === updatedAppointment.id ? updatedAppointment : apt,
+              // Keep what the form doesn't carry, such as the status saved by its switches.
+              apt.id === updatedAppointment.id ? { ...apt, ...updatedAppointment } : apt,
             ),
           );
           closeAllDialogs();
@@ -922,6 +952,8 @@ export default function HomePage() {
           exam_name: formData.exam_name,
           exam_layout_id: formData.exam_layout_id,
           note: formData.note,
+          confirmed: formData.confirmed ?? null,
+          arrived: formData.arrived ?? null,
         };
 
         console.log("Sending appointment data from HomePage:", appointmentData);
@@ -1099,6 +1131,8 @@ export default function HomePage() {
       exam_name: "",
       exam_layout_id: null,
       note: "",
+      confirmed: null,
+      arrived: null,
     });
     setIsNewClientAppointmentOpen(true);
   }, [
@@ -1142,6 +1176,8 @@ export default function HomePage() {
         exam_name: newClientFormData.exam_name,
         exam_layout_id: newClientFormData.exam_layout_id,
         note: newClientFormData.note,
+        confirmed: newClientFormData.confirmed,
+        arrived: newClientFormData.arrived,
       });
       if (result) {
         setClients((prev) => [...prev, newClient]);
@@ -1388,6 +1424,11 @@ export default function HomePage() {
                     openEditDialog={openEditDialog}
                     onAppointmentContextMenu={handleAppointmentContextMenu}
                     onAppointmentSelect={setSelectedAppointmentForCopy}
+                    onAppointmentStatusChange={changeAppointmentStatus}
+                    onAppointmentStatusOpen={() => {
+                      setSlotMenu(null);
+                      setAppointmentMenu(null);
+                    }}
                     isMoveMode={Boolean(movingAppointment)}
                     draggedBlockId={draggedBlockId}
                     dragPosition={dragPosition}
@@ -1428,6 +1469,11 @@ export default function HomePage() {
               return;
             }
             setFormData((prev) => ({ ...prev, [field]: value }));
+            // A saved appointment's status saves at once, as it does from the calendar.
+            const current = appointments.find((apt) => apt.id === editingAppointment?.id);
+            if (current && (field === "confirmed" || field === "arrived")) {
+              void changeAppointmentStatus(current, field, value as boolean);
+            }
           }}
           onSave={handleSaveAppointment}
           onDelete={handleDeleteAppointment}
