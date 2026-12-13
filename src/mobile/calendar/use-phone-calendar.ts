@@ -9,7 +9,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { apiClient } from "@/lib/api-client";
 import { clientFullName } from "@/lib/client-name";
 import { holidaysByDate, type CalendarHoliday } from "@/lib/clinic-holidays";
-import { appointmentSaveErrorMessage, updateAppointment } from "@/lib/db/appointments-db";
+import { appointmentSaveErrorMessage, saveAppointmentStatus, updateAppointment } from "@/lib/db/appointments-db";
 import { saveCalendarEvent } from "@/lib/db/calendar-events-db";
 import type { DashboardHomeResponse } from "@/lib/db/dashboard-db";
 import { getAllExamLayouts } from "@/lib/db/exam-layouts-db";
@@ -230,7 +230,7 @@ export function usePhoneCalendar(day: Date, range: { start: string; end: string 
       if (!appointment.id) return;
       await queryClient.cancelQueries({ queryKey: ["mobile", "calendar", clinicId] });
       keep({ appointment: { ...appointment, [field]: value } });
-      const response = await whileSaving(() => apiClient.updateAppointmentStatus(appointment.id!, { [field]: value }));
+      const response = await whileSaving(() => saveAppointmentStatus(appointment.id!, { [field]: value }));
       if (response.error) {
         // Set explicitly: a field the appointment never had would otherwise keep the new value.
         keep({ appointment: { ...appointment, [field]: appointment[field] ?? null } });
