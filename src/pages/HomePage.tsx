@@ -928,7 +928,8 @@ export default function HomePage() {
           await ensureBoardClient(updatedAppointment.client_id, selectedClient);
           setAppointments((prev) =>
             prev.map((apt) =>
-              apt.id === updatedAppointment.id ? updatedAppointment : apt,
+              // Keep what the form doesn't carry, such as the status saved by its switches.
+              apt.id === updatedAppointment.id ? { ...apt, ...updatedAppointment } : apt,
             ),
           );
           closeAllDialogs();
@@ -1444,6 +1445,15 @@ export default function HomePage() {
           onSave={handleSaveAppointment}
           onDelete={handleDeleteAppointment}
           onStartExam={() => handleStartExam()}
+          status={
+            editingAppointment
+              ? appointments.find((apt) => apt.id === editingAppointment.id) ?? editingAppointment
+              : undefined
+          }
+          onStatusChange={(field, value) => {
+            const current = appointments.find((apt) => apt.id === editingAppointment?.id);
+            if (current) void changeAppointmentStatus(current, field, value);
+          }}
         />
 
         {slotMenu && (
