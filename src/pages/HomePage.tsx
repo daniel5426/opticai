@@ -180,6 +180,8 @@ export default function HomePage() {
     appointment: Appointment;
   } | null>(null);
   const [saving, setSaving] = useState(false);
+  // Status saves in flight; live refreshes wait for them so an older copy cannot flash back.
+  const [statusSaves, setStatusSaves] = useState(0);
   const [isSavingNewClientAppointment, setIsSavingNewClientAppointment] =
     useState(false);
   const [newClientFormData, setNewClientFormData] = useState({
@@ -553,7 +555,7 @@ export default function HomePage() {
 
   useEffect(() => {
     const clinicId = currentClinic?.id;
-    if (!clinicId || loading || saving || isSavingNewClientAppointment || editingAppointment || movingAppointment || draggedData || resizeData) return;
+    if (!clinicId || loading || saving || statusSaves || isSavingNewClientAppointment || editingAppointment || movingAppointment || draggedData || resizeData) return;
     let cancelled = false;
     let checking = false;
     const refresh = async () => {
@@ -583,7 +585,7 @@ export default function HomePage() {
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [currentClinic?.id, loading, saving, isSavingNewClientAppointment, editingAppointment, movingAppointment, draggedData, resizeData, loadData]);
+  }, [currentClinic?.id, loading, saving, statusSaves, isSavingNewClientAppointment, editingAppointment, movingAppointment, draggedData, resizeData, loadData]);
 
   // Get dynamic appointment time range for resizing (must be after useDragAndResize)
   const getDynamicTimeRange = useCallback(
@@ -666,7 +668,10 @@ export default function HomePage() {
           prev.map((apt) => (apt.id === appointment.id ? { ...apt, [field]: next } : apt)),
         );
       setField(value);
-      const response = await apiClient.updateAppointmentStatus(appointment.id, { [field]: value });
+      setStatusSaves((count) => count + 1);
+      const response = await apiClient
+        .updateAppointmentStatus(appointment.id, { [field]: value })
+        .finally(() => setStatusSaves((count) => count - 1));
       if (response.error) {
         setField(previous);
         toast.error(t("appointmentStatus.saveFailed"));
