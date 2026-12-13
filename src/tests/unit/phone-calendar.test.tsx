@@ -19,6 +19,7 @@ vi.mock("@/lib/api-client", () => ({
     getDashboardCalendarRevision: vi.fn(),
     getClinicHolidays: vi.fn(async () => ({ data: [] })),
     updateAppointment: vi.fn(),
+    updateAppointmentStatus: vi.fn(),
     createAppointment: vi.fn(),
     calendarEventRequest: vi.fn(),
     getRecentClients: vi.fn(),
@@ -59,6 +60,8 @@ beforeEach(async () => {
     pointerType: string;
     constructor(type: string, init: any) { super(type, init); this.pointerId = init.pointerId; this.pointerType = init.pointerType; }
   });
+  // The status switches measure themselves; jsdom has no ResizeObserver.
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
   vi.mocked(useUser).mockReturnValue({ currentUser: manager, currentClinic: { id: 1, name: "Tel Aviv" } } as any);
   vi.mocked(apiClient.getDashboardHome).mockResolvedValue(home() as any);
@@ -81,6 +84,25 @@ it("opens an appointment with a call button and its note", async () => {
   expect(sheet.getByRole("link", { name: "050-1234567" })).toHaveAttribute("href", "tel:0501234567");
   expect(sheet.getByText("Bring old glasses")).toBeInTheDocument();
   expect(apiClient.updateAppointment).not.toHaveBeenCalled();
+});
+it("shows no mark until a yes, takes it from the appointment's sheet, and undoes a refused save", async () => {
+  vi.mocked(apiClient.updateAppointmentStatus).mockResolvedValueOnce({ data: { ...appointment, arrived: true } } as any);
+  app();
+  const block = await screen.findByRole("button", { name: /Levi Noa/ });
+  expect(screen.queryByRole("button", { name: /Appointment status/ })).not.toBeInTheDocument();
+  touch("Down", block, 100);
+  touch("Up", block, 100);
+  const sheet = within(await screen.findByRole("dialog", { name: "Levi Noa" }));
+  fireEvent.click(sheet.getByRole("switch", { name: "Arrived?" }));
+  await waitFor(() => expect(apiClient.updateAppointmentStatus).toHaveBeenCalledWith(11, { arrived: true }));
+  expect(sheet.getByRole("switch", { name: "Arrived?" })).toHaveAttribute("aria-checked", "true");
+  // The chip under the sheet now carries the green double tick.
+  expect(await screen.findByRole("button", { name: "Appointment status: Arrived", hidden: true })).toHaveAttribute("data-appointment-status", "arrived");
+
+  vi.mocked(apiClient.updateAppointmentStatus).mockResolvedValueOnce({ error: "failed" } as any);
+  fireEvent.click(sheet.getByRole("switch", { name: "Confirmed?" }));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("The appointment status could not be saved"));
+  expect(sheet.getByRole("switch", { name: "Confirmed?" })).toHaveAttribute("aria-checked", "false");
 });
 it("moves an appointment after press and hold, and can undo it", async () => {
   app();
@@ -149,9 +171,12 @@ it("adds an appointment for a recently seen client, by the client's own id", asy
   fireEvent.click(await screen.findByRole("button", { name: /Cohen Avi/ }));
   fireEvent.change(screen.getByLabelText("Time"), { target: { value: "12:00" } });
   fireEvent.click(screen.getByRole("button", { name: "45" }));
+  // A new appointment starts unknown; a status set here is saved with it.
+  expect(screen.getByRole("switch", { name: "Arrived?" })).toHaveAttribute("aria-checked", "false");
+  fireEvent.click(screen.getByRole("switch", { name: "Confirmed?" }));
   fireEvent.click(screen.getByRole("button", { name: "Save appointment" }));
   expect(await screen.findByRole("button", { name: /^12:00–12:45 Cohen Avi/ })).toBeInTheDocument();
-  expect(apiClient.createAppointment).toHaveBeenCalledWith(expect.objectContaining({ client_id: 502, clinic_id: 1, user_id: 7, date: today, time: "12:00", duration: 45 }));
+  expect(apiClient.createAppointment).toHaveBeenCalledWith(expect.objectContaining({ client_id: 502, clinic_id: 1, user_id: 7, date: today, time: "12:00", duration: 45, confirmed: true }));
 });
 it("warns when the examiner is already taken", async () => {
   app();
