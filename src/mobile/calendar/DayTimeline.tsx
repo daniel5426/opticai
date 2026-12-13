@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { useAppLocale } from "@/localization/use-app-locale";
 import { cn } from "@/utils/tailwind";
 import { clampHourHeight, hourHeightForDrag } from "@/pages/HomePage/calendar-zoom";
+import { AppointmentStatusControl, type AppointmentStatusField } from "@/components/appointments/appointment-status";
+import type { Appointment } from "@/lib/db/schema-interface";
 import { PHONE_HOUR_HEIGHT, chipStyle, clock, dragged, placeItems, visibleHours, type CalendarItem, type DragMode } from "./day-layout";
 
 const HOLD_MS = 350;
@@ -33,6 +35,7 @@ export function DayTimeline({
   onOpen,
   onCreate,
   onReschedule,
+  onStatusChange,
   onDragDay,
   onDragging,
   onSwipe,
@@ -49,6 +52,8 @@ export function DayTimeline({
   onOpen: (item: CalendarItem) => void;
   onCreate: (start: number) => void;
   onReschedule: (item: CalendarItem, to: { date: string; start: number; duration: number }) => void;
+  /** Saves whether an appointment's client confirmed or arrived. */
+  onStatusChange: (appointment: Appointment, field: AppointmentStatusField, value: boolean) => void;
   onDragDay: (day: string | null) => void;
   onDragging: (dragging: boolean) => void;
   onSwipe: (direction: "next" | "previous") => void;
@@ -317,6 +322,7 @@ export function DayTimeline({
                   aria-label={`${time} ${item.title}${item.subtitle ? `, ${item.subtitle}` : ""}`}
                   className={cn(
                     "relative flex size-full flex-col overflow-hidden rounded-[5px] px-2 text-start leading-tight",
+                    item.kind === "appointment" && "pe-7",
                     height < 44 ? "justify-center" : "py-1.5",
                     item.kind === "event" && "bg-[color-mix(in_srgb,hsl(var(--foreground))_12%,hsl(var(--background)))] text-foreground",
                     selected && "ring-foreground ring-offset-background touch-none ring-2 ring-offset-1",
@@ -334,6 +340,22 @@ export function DayTimeline({
                     </span>
                   )}
                 </button>
+                {item.kind === "appointment" && !active && (
+                  // Beside the chip, not in it: a tap here opens the status, not the appointment.
+                  <AppointmentStatusControl
+                    status={item.source}
+                    onChange={(field, value) => onStatusChange(item.source as Appointment, field, value)}
+                    className={cn(
+                      "absolute end-1.5 z-10 size-5",
+                      height < 44 ? "top-1/2 -translate-y-1/2" : "top-1.5",
+                      item.source.arrived != null || item.source.confirmed != null
+                        ? "bg-white text-neutral-800"
+                        : chipStyle(item.color)?.color === "#111"
+                          ? "bg-black/10 text-black/70"
+                          : "bg-black/10 text-white/85",
+                    )}
+                  />
+                )}
                 {selected && (["start", "end"] as const).map((edge) => (
                   <span
                     key={edge}

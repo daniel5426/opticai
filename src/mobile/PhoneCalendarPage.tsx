@@ -246,6 +246,7 @@ export default function PhoneCalendarPage() {
           onOpen={setOpenItem}
           onCreate={create}
           onReschedule={(item, to) => void calendar.reschedule(item, to)}
+          onStatusChange={(appointment, field, value) => void calendar.setStatus(appointment, field, value)}
           onDragDay={setDropDay}
           onDragging={setDragging}
           onSwipe={(where) => setDay(addDays(day, where === "next" ? 1 : -1))}

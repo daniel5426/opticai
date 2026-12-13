@@ -19,6 +19,7 @@ vi.mock("@/lib/api-client", () => ({
     getDashboardCalendarRevision: vi.fn(),
     getClinicHolidays: vi.fn(async () => ({ data: [] })),
     updateAppointment: vi.fn(),
+    updateAppointmentStatus: vi.fn(),
     createAppointment: vi.fn(),
     calendarEventRequest: vi.fn(),
     getRecentClients: vi.fn(),
@@ -81,6 +82,21 @@ it("opens an appointment with a call button and its note", async () => {
   expect(sheet.getByRole("link", { name: "050-1234567" })).toHaveAttribute("href", "tel:0501234567");
   expect(sheet.getByText("Bring old glasses")).toBeInTheDocument();
   expect(apiClient.updateAppointment).not.toHaveBeenCalled();
+});
+it("marks arrival from the appointment's status icon without opening it, and undoes a refused save", async () => {
+  vi.mocked(apiClient.updateAppointmentStatus).mockResolvedValueOnce({ data: { ...appointment, arrived: true } } as any);
+  app();
+  const icon = await screen.findByRole("button", { name: "Appointment status: Not recorded yet" });
+  fireEvent.click(icon);
+  fireEvent.click(await screen.findByRole("switch", { name: "Arrived?" }));
+  await waitFor(() => expect(apiClient.updateAppointmentStatus).toHaveBeenCalledWith(11, { arrived: true }));
+  expect(await screen.findByRole("button", { name: "Appointment status: Arrived" })).toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "Levi Noa" })).not.toBeInTheDocument();
+
+  vi.mocked(apiClient.updateAppointmentStatus).mockResolvedValueOnce({ error: "failed" } as any);
+  fireEvent.click(screen.getByRole("switch", { name: "Confirmed?" }));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("The appointment status could not be saved"));
+  expect(screen.getByRole("switch", { name: "Confirmed?" })).toHaveAttribute("aria-checked", "false");
 });
 it("moves an appointment after press and hold, and can undo it", async () => {
   app();

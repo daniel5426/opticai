@@ -15,6 +15,7 @@ import type { DashboardHomeResponse } from "@/lib/db/dashboard-db";
 import { getAllExamLayouts } from "@/lib/db/exam-layouts-db";
 import type { Appointment, CalendarEvent, Client, User } from "@/lib/db/schema-interface";
 import { createUserColorMap, isUserOnVacation } from "@/pages/HomePage/utils";
+import type { AppointmentStatusField } from "@/components/appointments/appointment-status";
 import { clock, minutesOf, type CalendarItem } from "./day-layout";
 
 const REFRESH_MS = 4000;
@@ -223,6 +224,22 @@ export function usePhoneCalendar(day: Date, range: { start: string; end: string 
     [clinicId, keep, onVacation, queryClient, t, whileSaving],
   );
 
+  /** Saves whether the client confirmed or arrived at once, and puts it back if the save fails. */
+  const setStatus = useCallback(
+    async (appointment: Appointment, field: AppointmentStatusField, value: boolean) => {
+      if (!appointment.id) return;
+      await queryClient.cancelQueries({ queryKey: ["mobile", "calendar", clinicId] });
+      keep({ appointment: { ...appointment, [field]: value } });
+      const response = await whileSaving(() => apiClient.updateAppointmentStatus(appointment.id!, { [field]: value }));
+      if (response.error) {
+        // Set explicitly: a field the appointment never had would otherwise keep the new value.
+        keep({ appointment: { ...appointment, [field]: appointment[field] ?? null } });
+        toast.error(t("appointmentStatus.saveFailed"));
+      }
+    },
+    [clinicId, keep, queryClient, t, whileSaving],
+  );
+
   return {
     clinicId,
     isLoading: query.isLoading,
@@ -241,6 +258,7 @@ export function usePhoneCalendar(day: Date, range: { start: string; end: string 
     whileSaving,
     onVacation,
     reschedule,
+    setStatus,
   };
 }
 
