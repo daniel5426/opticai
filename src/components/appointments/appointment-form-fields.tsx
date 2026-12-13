@@ -61,7 +61,6 @@ export function AppointmentFormFields({
 
   return (
     <>
-      <AppointmentStatusRow status={formData} onChange={onChange} />
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label
@@ -200,6 +199,8 @@ export function AppointmentFormFields({
           dir="rtl"
         />
       </div>
+
+      <AppointmentStatusRow status={formData} onChange={onChange} />
     </>
   );
 }
