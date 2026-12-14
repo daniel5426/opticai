@@ -19,6 +19,7 @@ import companyClientTranslations from "./company-clients.json";
 import supplyTranslations from "./supply.json";
 import billingTranslations from "./billing.json";
 import examListTranslations from "./exam-list.json";
+import examPrescriptionPrintTranslations from "./exam-prescription-print.json";
 import authLoginTranslations from "./auth-login.json";
 import globalSearchTranslations from "./global-search.json";
 import appearanceTranslations from "./appearance.json";
@@ -1415,6 +1416,9 @@ for (const [language, translations] of Object.entries(authLoginTranslations)) {
 
 for (const [language, translations] of Object.entries(examListTranslations)) {
   i18n.addResourceBundle(language, "translation", { examList: translations }, true, true);
+}
+for (const [language, translations] of Object.entries(examPrescriptionPrintTranslations)) {
+  i18n.addResourceBundle(language, "translation", { examPrescriptionPrint: translations }, true, true);
 }
 
 for (const [language, translations] of Object.entries(columnFilterTranslations)) {
