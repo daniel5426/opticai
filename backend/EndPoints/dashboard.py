@@ -138,18 +138,21 @@ def get_home_dashboard(
             "break_end_time": s.break_end_time,
         }
 
-    # Users of the clinic with minimal fields required by the dashboard
+    # Users of the clinic, plus the company's CEOs (they have no clinic of their
+    # own), as /users/clinic/{id} lists them: anyone booking can pick them.
+    company_id = db.query(Clinic.company_id).filter(Clinic.id == clinic_id).scalar()
     users_rows = (
         db.query(
             User.id,
             User.full_name,
             User.username,
             User.role_level,
+            User.is_active,
             User.primary_theme_color,
             User.system_vacation_dates,
             User.added_vacation_dates,
         )
-        .filter(User.clinic_id == clinic_id)
+        .filter((User.clinic_id == clinic_id) | ((User.role_level >= CEO_LEVEL) & (User.company_id == company_id)))
         .order_by(User.id.asc())
         .all()
     )
@@ -159,6 +162,7 @@ def get_home_dashboard(
             "full_name": r.full_name,
             "username": r.username,
             "role_level": r.role_level,
+            "is_active": r.is_active,
             "primary_theme_color": r.primary_theme_color,
             "system_vacation_dates": r.system_vacation_dates or [],
             "added_vacation_dates": r.added_vacation_dates or [],
