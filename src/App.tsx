@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import "./localization/i18n";
 import { router } from "@/routes/router";
 import { keepModifiedLinkClicksInApp } from "@/lib/in-app-link-clicks";
+import { keepDigitsInNumericFields } from "@/lib/numeric-field-keys";
 import { isMessagingTopupId } from "@/lib/messaging-topup-return";
 import { RouterProvider } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -82,6 +83,9 @@ export default function App() {
     if (!window.electronAPI?.platform) return;
     return keepModifiedLinkClicksInApp();
   }, []);
+
+  // A stuck Shift key must not turn digits into !@# in number fields.
+  useEffect(() => keepDigitsInNumericFields(), []);
 
   useEffect(() => {
     // Listen for Google OAuth codes from other tabs (system browser redirect)
