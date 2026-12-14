@@ -18,7 +18,6 @@ export interface PrescriptionDocument {
   clientIdNumber: string;
   examDate: string;
   examiner: string;
-  issuedDate: string;
 }
 
 function htmlText(value?: string | number | null): string {
@@ -58,9 +57,6 @@ const CSS = `
   .extra { margin-top: 10px; font-size: 10.5pt; }
   .extra span { display: inline-block; margin-inline-end: 22px; }
   .extra .k { color: #6b7280; margin-inline-end: 4px; }
-  .sign { display: flex; justify-content: space-between; gap: 40px; margin-top: 70px; break-inside: avoid; }
-  .sign div { flex: 1; text-align: center; border-top: 1px solid #1f2937; padding-top: 6px; font-size: 10pt; color: #374151; }
-  .sign .who { display: block; font-weight: 700; color: #1f2937; }
   .ltr { direction: ltr; unicode-bidi: isolate; }
 `;
 
@@ -101,8 +97,7 @@ export function renderPrescriptionHtml(doc: PrescriptionDocument, t: Translate, 
   ];
   const extra = extras.length ? `<div class="extra">${extras.map(([name, value]) => `<span><span class="k">${name}:</span>${value}</span>`).join("")}</div>` : "";
 
-  const sign = `<div class="sign"><div><span class="who">${htmlText(doc.examiner) || "&nbsp;"}</span>${k("signature")}</div><div><span class="who">&nbsp;</span>${k("stamp")}</div><div><span class="who ltr">${htmlText(doc.issuedDate)}</span>${k("issued")}</div></div>`;
 
   const title = k(data.kind === "contact" ? "titleContact" : "titleGlasses");
-  return `<!doctype html><html dir="${dir}" lang="${htmlText(language)}"><head><meta charset="utf-8" /><title>${title}</title><style>${CSS}</style></head><body>${header}<h1>${title}</h1>${details}${table}${extra}${sign}</body></html>`;
+  return `<!doctype html><html dir="${dir}" lang="${htmlText(language)}"><head><meta charset="utf-8" /><title>${title}</title><style>${CSS}</style></head><body>${header}<h1>${title}</h1>${details}${table}${extra}</body></html>`;
 }

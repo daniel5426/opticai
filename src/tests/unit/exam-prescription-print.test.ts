@@ -133,20 +133,19 @@ describe("renderPrescriptionHtml", () => {
       clientIdNumber: "123456782",
       examDate: "01/12/2026",
       examiner: "ד\"ר לוי",
-      issuedDate: "14/12/2026",
     },
     he,
     "he",
     "rtl",
   );
 
-  it("is a Hebrew RTL document with the branch, client, exam and signature", () => {
+  it("is a Hebrew RTL document with the branch, client and exam, without signature lines", () => {
     expect(html).toContain('<html dir="rtl" lang="he">');
     expect(html).toContain("סניף &lt;מרכז&gt;");
     expect(html).toContain("03-1234567");
     expect(html).toContain("123456782");
     expect(html).toContain("מרשם משקפיים");
-    expect(html).toContain("חתימת הבודק");
+    expect(html).not.toContain("class=\"sign\"");
     expect(html).toContain("<th>SPH</th>");
   });
 
