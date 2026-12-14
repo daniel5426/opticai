@@ -133,6 +133,7 @@ describe("renderPrescriptionHtml", () => {
       clientIdNumber: "123456782",
       examDate: "01/12/2026",
       examiner: "ד\"ר לוי",
+      printedDate: "14/12/2026",
     },
     he,
     "he",
@@ -145,6 +146,8 @@ describe("renderPrescriptionHtml", () => {
     expect(html).toContain("03-1234567");
     expect(html).toContain("123456782");
     expect(html).toContain("מרשם משקפיים");
+    expect(html).toContain("תאריך הדפסה");
+    expect(html).toContain("14/12/2026");
     expect(html).not.toContain("class=\"sign\"");
     expect(html).toContain("<th>SPH</th>");
   });

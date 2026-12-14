@@ -18,6 +18,7 @@ export interface PrescriptionDocument {
   clientIdNumber: string;
   examDate: string;
   examiner: string;
+  printedDate: string;
 }
 
 function htmlText(value?: string | number | null): string {
@@ -38,16 +39,21 @@ const CSS = `
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; color: #1f2937; background: #fff; font: 11pt/1.45 Arial, Assistant, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .branch { display: flex; align-items: center; gap: 14px; padding-bottom: 10px; border-bottom: 2px solid #2256aa; }
+  .branch .main { flex: 1; }
+  .branch .printed { align-self: flex-start; text-align: end; white-space: nowrap; }
+  .branch .printed .k { display: block; font-size: 8.5pt; color: #6b7280; }
+  .branch .printed .v { font-size: 10.5pt; font-weight: 700; }
   .branch img { max-height: 60px; max-width: 150px; object-fit: contain; }
   .branch .name { font-size: 17pt; font-weight: 700; color: #2256aa; }
   .branch .company { font-size: 10pt; color: #6b7280; }
   .branch .lines { font-size: 9.5pt; color: #4b5563; margin-top: 2px; }
   .branch .lines span + span::before { content: " · "; color: #9ca3af; }
   h1 { text-align: center; font-size: 18pt; margin: 22px 0 16px; letter-spacing: .3px; }
-  .details { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
-  .details td { padding: 6px 8px; border: 1px solid #d9dee7; width: 25%; vertical-align: top; }
-  .details .k { display: block; font-size: 8.5pt; color: #6b7280; }
-  .details .v { font-weight: 700; }
+  .details { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1.2fr; background: #f5f7fb; border-radius: 10px; padding: 12px 0; margin-bottom: 22px; break-inside: avoid; }
+  .details .item { padding: 0 16px; min-width: 0; }
+  .details .item + .item { border-inline-start: 1px solid #dde3ec; }
+  .details .k { display: block; font-size: 8.5pt; color: #6b7280; margin-bottom: 3px; }
+  .details .v { display: block; font-size: 11.5pt; font-weight: 700; color: #111827; overflow-wrap: anywhere; }
   .rx { width: 100%; border-collapse: collapse; table-layout: fixed; direction: ltr; text-align: center; break-inside: avoid; }
   .rx th, .rx td { border: 1px solid #c9d1de; padding: 8px 4px; overflow-wrap: anywhere; }
   .rx th { background: #eef2f8; color: #374151; font-size: 9.5pt; font-weight: 700; }
@@ -74,15 +80,15 @@ export function renderPrescriptionHtml(doc: PrescriptionDocument, t: Translate, 
     .filter(Boolean)
     .map((part) => `<span>${part}</span>`)
     .join("");
-  const header = `<header class="branch">${logo ? `<img src="${htmlText(logo)}" alt="" />` : ""}<div>
+  const header = `<header class="branch">${logo ? `<img src="${htmlText(logo)}" alt="" />` : ""}<div class="main">
     <div class="name">${htmlText(branch.name)}</div>
     ${branch.company && branch.company !== branch.name ? `<div class="company">${htmlText(branch.company)}</div>` : ""}
     ${contact ? `<div class="lines">${contact}</div>` : ""}
-  </div></header>`;
+  </div><div class="printed"><span class="k">${k("printed")}</span><span class="v ltr">${htmlText(doc.printedDate)}</span></div></header>`;
 
-  const cell = (key: string, value: string, ltr = false) =>
-    `<td><span class="k">${k(key)}</span><span class="v${ltr ? " ltr" : ""}">${htmlText(value) || "&nbsp;"}</span></td>`;
-  const details = `<table class="details"><tr>${cell("client", doc.clientName)}${cell("idNumber", doc.clientIdNumber, true)}${cell("examDate", doc.examDate, true)}${cell("examiner", doc.examiner)}</tr></table>`;
+  const item = (key: string, value: string, ltr = false) =>
+    `<div class="item"><span class="k">${k(key)}</span><span class="v"${ltr ? ' dir="ltr"' : ""}>${htmlText(value) || "—"}</span></div>`;
+  const details = `<section class="details">${item("client", doc.clientName)}${item("idNumber", doc.clientIdNumber, true)}${item("examDate", doc.examDate, true)}${item("examiner", doc.examiner)}</section>`;
 
   const label = (column: PrescriptionPrintData["columns"][number]) => (column.labelKey ? k(column.labelKey) : htmlText(column.label));
   const row = (eye: "r" | "l") =>
@@ -96,7 +102,6 @@ export function renderPrescriptionHtml(doc: PrescriptionDocument, t: Translate, 
     ...data.combined.map((entry) => [k(entry.labelKey), `<span class="ltr">${htmlText(entry.value)}</span>`]),
   ];
   const extra = extras.length ? `<div class="extra">${extras.map(([name, value]) => `<span><span class="k">${name}:</span>${value}</span>`).join("")}</div>` : "";
-
 
   const title = k(data.kind === "contact" ? "titleContact" : "titleGlasses");
   return `<!doctype html><html dir="${dir}" lang="${htmlText(language)}"><head><meta charset="utf-8" /><title>${title}</title><style>${CSS}</style></head><body>${header}<h1>${title}</h1>${details}${table}${extra}</body></html>`;

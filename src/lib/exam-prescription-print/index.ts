@@ -88,6 +88,7 @@ export async function printExamPrescription(
       clientIdNumber: client?.national_id || "",
       examDate: dateText(page.exam?.exam_date ?? exam.exam_date, language),
       examiner,
+      printedDate: dateText(new Date(), language),
     },
     t,
     language,
