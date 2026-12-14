@@ -26,8 +26,8 @@
     "lensType": "Lens type",
     "manufacturer": "Manufacturer",
     "combinedVa": "Combined VA",
-    "totalPd": "Total PD",
-    "totalPdNear": "Total near PD",
+    "combinedPd": "Combined PD",
+    "combinedPdNear": "Combined near PD",
     "glassesType": "Glasses type",
     "glassesTypes": {
       "far": "Distance",
@@ -66,8 +66,8 @@
     "lensType": "סוג עדשה",
     "manufacturer": "יצרן",
     "combinedVa": "VA משולב",
-    "totalPd": "PD כולל",
-    "totalPdNear": "PD קרוב כולל",
+    "combinedPd": "PD משולב",
+    "combinedPdNear": "PD קרוב משולב",
     "glassesType": "סוג משקפיים",
     "glassesTypes": {
       "far": "רחוק",
@@ -106,8 +106,8 @@
     "lensType": "Type de lentille",
     "manufacturer": "Fabricant",
     "combinedVa": "AV binoculaire",
-    "totalPd": "EP totale",
-    "totalPdNear": "EP près totale",
+    "combinedPd": "EP binoculaire",
+    "combinedPdNear": "EP près binoculaire",
     "glassesType": "Type de lunettes",
     "glassesTypes": {
       "far": "Vision de loin",

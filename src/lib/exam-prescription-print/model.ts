@@ -193,8 +193,8 @@ export function extractExamPrescription(page: ExamPrintPage): ExamPrescriptionRe
     kind === "glasses"
       ? [
           { labelKey: "combinedVa", value: toDisplayString(block.comb_va) },
-          { labelKey: "totalPd", value: formatPlainNumber(block.comb_pd_far ?? block.comb_pd) },
-          { labelKey: "totalPdNear", value: formatPlainNumber(block.comb_pd_close) },
+          { labelKey: "combinedPd", value: formatPlainNumber(block.comb_pd_far ?? block.comb_pd) },
+          { labelKey: "combinedPdNear", value: formatPlainNumber(block.comb_pd_close) },
         ]
       : [{ labelKey: "combinedVa", value: toDisplayString(block.comb_va) }];
 

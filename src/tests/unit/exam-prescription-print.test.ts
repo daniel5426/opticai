@@ -32,7 +32,7 @@ describe("extractExamPrescription", () => {
     expect(strip(column("add").l)).toBe("+2.00");
     expect([column("pd").r, column("pd").l]).toEqual(["31.5", "32"]);
     expect(result.data.columns.map((entry) => entry.key)).toEqual(["sph", "cyl", "ax", "add", "prism", "base", "va", "pd"]);
-    expect(result.data.combined).toEqual([{ labelKey: "combinedVa", value: "6/6" }, { labelKey: "totalPd", value: "63.5" }]);
+    expect(result.data.combined).toEqual([{ labelKey: "combinedVa", value: "6/6" }, { labelKey: "combinedPd", value: "63.5" }]);
     expect(result.data.glassesType).toBe("mul");
   });
 
