@@ -50,7 +50,7 @@ const CSS = `
   .branch .lines span + span::before { content: " · "; color: #9ca3af; }
   h1 { text-align: center; font-size: 18pt; margin: 22px 0 16px; letter-spacing: .3px; }
   .details { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1.2fr; background: #f5f7fb; border-radius: 10px; padding: 12px 0; margin-bottom: 22px; break-inside: avoid; }
-  .details .item { padding: 0 16px; min-width: 0; }
+  .details .item { padding: 0 16px; min-width: 0; text-align: center; }
   .details .item + .item { border-inline-start: 1px solid #dde3ec; }
   .details .k { display: block; font-size: 8.5pt; color: #6b7280; margin-bottom: 3px; }
   .details .v { display: block; font-size: 11.5pt; font-weight: 700; color: #111827; overflow-wrap: anywhere; }
