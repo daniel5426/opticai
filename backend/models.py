@@ -1619,6 +1619,8 @@ from services.company_record_ownership import install_ownership_validation
 install_ownership_validation()
 from services.calendar_revision import install_calendar_revision
 install_calendar_revision()
+from services.appointment_arrival import install_appointment_arrival
+install_appointment_arrival()
 # A clinic that imported an old system's orders carries on that system's order numbering.
 from services.order_numbers import install_order_numbers
 install_order_numbers()
