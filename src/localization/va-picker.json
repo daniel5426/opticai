@@ -1,0 +1,14 @@
+{
+  "en": {
+    "label": "Visual acuity",
+    "modifier": "Letters gained or missed (±)"
+  },
+  "he": {
+    "label": "חדות ראייה",
+    "modifier": "אותיות נוספות או חסרות (±)"
+  },
+  "fr": {
+    "label": "Acuité visuelle",
+    "modifier": "Lettres en plus ou en moins (±)"
+  }
+}
