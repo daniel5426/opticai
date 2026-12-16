@@ -94,6 +94,6 @@ export async function printExamPrescription(
     language,
     dir,
   );
-  await printHtml(html);
+  await printHtml(html, { kind: "prescription" });
   return result;
 }

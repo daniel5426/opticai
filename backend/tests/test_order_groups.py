@@ -350,7 +350,7 @@ def test_same_group_lists_once_for_participants_and_payer(context):
     data=payload(clinic,clients);data['payer_client_id']=extra.id
     first=save_group(db,user,data,creation_key='list-once')
     for client in [*clients,extra]:
-        result=list_groups(client_id=client.id,clinic_id=clinic.id,limit=25,offset=0,q=None,kind=None,status=None,order='date_desc',db=db,user=user)
+        result=list_groups(client_id=client.id,clinic_id=clinic.id,limit=25,offset=0,q=None,kind=None,status=None,order='date_desc',client_fields=None,db=db,user=user)
         assert result['total']==1
         assert result['items'][0]['id']==first['id']
 
@@ -453,7 +453,7 @@ def test_legacy_single_order_full_save_and_shared_reads_remain_compatible(contex
 def list_history(db, user, clinic, **overrides):
     from EndPoints.order_groups import list_groups
     options = dict(client_id=None, clinic_id=clinic.id, limit=25, offset=0,
-                   q=None, kind=None, status=None, order='date_desc', db=db, user=user)
+                   q=None, kind=None, status=None, order='date_desc', client_fields=None, db=db, user=user)
     return list_groups(**(options | overrides))
 
 
