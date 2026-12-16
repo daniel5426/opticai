@@ -750,9 +750,17 @@ def reconcile_order_allocations(
     selections: Iterable[dict[str, Any]] | None,
     contact: bool,
 ) -> list[OrderInventoryAllocation]:
-    allowed_components = {"contact_right", "contact_left"} if contact else {"frame", "lens_right", "lens_left"}
+    from services.products_orders import is_product_component, is_products_order
     existing_rows = _allocation_query(db, order, contact=contact).with_for_update().all()
     existing = {row.component: row for row in existing_rows}
+    products = is_products_order(order)
+    if products:
+        # One component per product line, of any catalogue category.
+        selections = list(selections or [])
+        sent = {str(item.get("component") or "") for item in selections if isinstance(item, dict)}
+        allowed_components = {component for component in {*existing, *sent} if is_product_component(component)}
+    else:
+        allowed_components = {"contact_right", "contact_left"} if contact else {"frame", "lens_right", "lens_left"}
 
     # The editor resubmits its current allocations. Avoid catalog and balance work
     # when neither the selections, product snapshot nor fulfillment state changed.
@@ -810,7 +818,7 @@ def reconcile_order_allocations(
                     )
                 continue
             product = db.query(CatalogProduct).filter(CatalogProduct.id == variant.product_id).one()
-            expected_category = "contact_lens" if contact else "spectacle_lens" if component.startswith("lens_") else "frame"
+            expected_category = product.category if products else "contact_lens" if contact else "spectacle_lens" if component.startswith("lens_") else "frame"
             if product.category != expected_category or variant.archived_at is not None or product.archived_at is not None:
                 raise HTTPException(status_code=409, detail="Catalog variant is not available")
             if source == "inventory" and not variant.is_stockable:

@@ -357,6 +357,7 @@ def save_group(db, user, payload, group_id=None, creation_key=None, *, commit=Tr
     from services.inventory_service import reconcile_order_allocations, allocation_dict
     from services.prescription_search_index import rebuild_order_index, rebuild_contact_lens_order_index
     from services.trash_service import move_to_trash
+    from services.products_orders import PRODUCTS_ORDER_TYPE, is_products_order, sync_product_allocations
     if group_id is None:
         if not creation_key or len(creation_key) > 64:
             raise HTTPException(422, "A creation idempotency key is required")
@@ -419,6 +420,8 @@ def save_group(db, user, payload, group_id=None, creation_key=None, *, commit=Tr
                 if data.get("id") not in (None, order.id) or data.get("client_id") != order.client_id:
                     raise HTTPException(422, "Order identity cannot change")
                 updates = _prepare_update_payload(db, user, order, model, data)
+                if kind == "regular" and "type" in updates and (updates["type"] == PRODUCTS_ORDER_TYPE) != is_products_order(order):
+                    raise HTTPException(422, "An order's kind cannot change")
                 index_changed = any(key in updates and updates[key] != getattr(order, key) for key in ("order_data", "order_date", "client_id"))
                 for key, value in updates.items():
                     if key not in {"id", "clinic_id", "client_id", "deleted_at", "deleted_by_user_id", "trash_item_id"}:
@@ -466,6 +469,9 @@ def save_group(db, user, payload, group_id=None, creation_key=None, *, commit=Tr
         billing_data = payload.get("billing")
         if billing_data is not None:
             billing = write_group_billing(db, group, billing_data, payload.get("line_items"), client_keys, removed)
+            db.flush()
+            for entry_id, allocations in sync_product_allocations(db, user, resolve_company_id(db, user), group).items():
+                saved_allocations[entry_id] = [allocation_dict(row) for row in allocations]
             if not group.legacy_write_protected and len(live_entries) == 1:
                 billing.order_id = live_entries[0].order_id
                 billing.contact_lens_id = live_entries[0].contact_lens_id
@@ -601,6 +607,10 @@ def patch_group_billing(db, user, group_id, payload, request_key=None):
                 if delta:
                     db.add(BillingPayment(billing_id=billing.id, amount=float(delta), kind="adjustment", paid_at=date.today(), currency=billing.currency))
                     billing.prepayment_amount = float(paid)
+        if include_lines:
+            from services.products_orders import sync_product_allocations
+            db.flush()
+            sync_product_allocations(db, user, resolve_company_id(db, user), group)
         group.revision += 1
         # Serialize before commit expires ORM objects; no post-commit read round trips.
         db.flush()

@@ -545,9 +545,11 @@ def get_client_orders_context(
         .order_by(OpticalExam.exam_date.desc().nulls_last(), OpticalExam.id.desc())
         .first()
     )
+    from services.products_orders import glasses_order_filter
     latest_regular_order = (
+        # An earlier order is a source to copy a prescription from, which a products order has none of.
         db.query(Order.id)
-        .filter(Order.client_id == client_id)
+        .filter(Order.client_id == client_id, glasses_order_filter())
         .order_by(Order.order_date.desc().nulls_last(), Order.id.desc())
         .first()
     )

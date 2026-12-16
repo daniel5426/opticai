@@ -12,9 +12,20 @@ from schemas import BillingPaymentCreate, OrderGroupSave, OrderGroupBillingPatch
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions, parse_column_filters
 from services.order_numbers import order_number_matches
 from utils.client_field_search import ClientFieldSearch, client_field_params, matching_client_ids
+from services.products_orders import PRODUCTS_ORDER_TYPE, glasses_order_filter, names_products_order
 from utils.table_search import build_all_terms_search_condition, search_blob, spaced_concat
 
 router = APIRouter(prefix="/order-groups", tags=["order-groups"])
+
+# What the list filters by. A products order is an Order of its own type; "regular" means glasses.
+LIST_KINDS = {"regular", "contact", "products"}
+
+
+def _order_kind_filters(kinds):
+    """Conditions on Order for the chosen kinds, none when both kinds kept in it are wanted."""
+    if {"regular", "products"} <= kinds:
+        return []
+    return [Order.type == PRODUCTS_ORDER_TYPE if "products" in kinds else glasses_order_filter()]
 
 
 @router.get("/capabilities")
@@ -48,10 +59,10 @@ def order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filte
     """Groups plus ungrouped legacy orders as one union, filtered by the toolbar and the column filters."""
     allowed = get_record_clinic_ids(db, user, clinic_id)
     q = (q or "").strip() or None
-    if kind not in (None, "all", "regular", "contact"):
+    if kind not in (None, "all", *LIST_KINDS):
         raise HTTPException(422, "Unknown order kind")
     # Toolbar selects and column filters narrow the same sets; both must match.
-    kinds = {kind} if kind in ("regular", "contact") else {"regular", "contact"}
+    kinds = {kind} if kind in LIST_KINDS else set(LIST_KINDS)
     statuses = {status} if status and status != "all" else None
     column_filters = parse_column_filters(filters)
     filter_kinds = set(_option_values(column_filters, "kinds"))
@@ -77,7 +88,7 @@ def order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filte
         # ("first last") finds the client like a single name does.
         matched_clients = db.query(Client.id).filter(build_all_terms_search_condition(
             q, text_expressions=[search_blob(Client.first_name, Client.last_name, Client.national_id, Client.phone_mobile)]))
-        matched_entries = db.query(OrderGroupEntry.group_id).outerjoin(Order, OrderGroupEntry.order_id == Order.id).outerjoin(ContactLensOrder, OrderGroupEntry.contact_lens_id == ContactLensOrder.id).filter(or_(Order.client_id.in_(matched_clients), ContactLensOrder.client_id.in_(matched_clients), Order.type.ilike(f"%{q}%"), ContactLensOrder.type.ilike(f"%{q}%"),
+        matched_entries = db.query(OrderGroupEntry.group_id).outerjoin(Order, OrderGroupEntry.order_id == Order.id).outerjoin(ContactLensOrder, OrderGroupEntry.contact_lens_id == ContactLensOrder.id).filter(or_(Order.client_id.in_(matched_clients), ContactLensOrder.client_id.in_(matched_clients), Order.type.ilike(f"%{q}%"), *([Order.type == PRODUCTS_ORDER_TYPE] if names_products_order(q) else []), ContactLensOrder.type.ilike(f"%{q}%"),
             # An order number finds its order, including an imported order's number from the old system.
             order_number_matches(Order, q), order_number_matches(ContactLensOrder, q)))
         query = query.filter(or_(OrderGroup.payer_client_id.in_(matched_clients), OrderGroup.id.in_(matched_entries)))
@@ -95,29 +106,30 @@ def order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filte
     if named_payers is not None:
         query = query.filter(OrderGroup.payer_client_id.in_(named_payers))
     query = query.filter(*build_column_filter_conditions(filters, {"date": ColumnFilter(OrderGroup.opened_date, "date"), "clinic": lookup_filter(OrderGroup.clinic_id)}))
-    if kinds != {"regular", "contact"} or statuses is not None:
-        regular = db.query(OrderGroupEntry.group_id).join(Order, OrderGroupEntry.order_id == Order.id)
+    if kinds != LIST_KINDS or statuses is not None:
+        regular = db.query(OrderGroupEntry.group_id).join(Order, OrderGroupEntry.order_id == Order.id).filter(*_order_kind_filters(kinds))
         contact = db.query(OrderGroupEntry.group_id).join(ContactLensOrder, OrderGroupEntry.contact_lens_id == ContactLensOrder.id)
         if statuses is not None:
             regular = regular.filter(Order.order_data["details"]["order_status"].as_string().in_(statuses))
             contact = contact.filter(ContactLensOrder.order_status.in_(statuses))
         choices = []
-        if "regular" in kinds: choices.append(OrderGroup.id.in_(regular))
+        if kinds & {"regular", "products"}: choices.append(OrderGroup.id.in_(regular))
         if "contact" in kinds: choices.append(OrderGroup.id.in_(contact))
         query = query.filter(or_(*choices) if choices else false())
     # Imports and older installations may contain orders without group entries.
     # Include them in the same SQL page; reading history must not write records.
     candidates = [query.with_entities(OrderGroup.id.label("id"), OrderGroup.opened_date.label("opened_date"), literal("group").label("kind")).statement]
     for model, entry_column, order_kind in ((Order, OrderGroupEntry.order_id, "regular"), (ContactLensOrder, OrderGroupEntry.contact_lens_id, "contact")):
-        if order_kind not in kinds:
+        if not kinds & ({"contact"} if order_kind == "contact" else {"regular", "products"}):
             continue
         legacy = select(model.id.label("id"), model.order_date.label("opened_date"), literal(order_kind).label("kind")).where(
             model.clinic_id.in_(allowed), model.deleted_at.is_(None),
-            ~exists().where(entry_column == model.id))
+            ~exists().where(entry_column == model.id), *(_order_kind_filters(kinds) if model is Order else []))
         if client_id:
             legacy = legacy.where(model.client_id == client_id)
         if q:
-            legacy = legacy.where(or_(model.client_id.in_(matched_clients), model.type.ilike(f"%{q}%"), order_number_matches(model, q)))
+            legacy = legacy.where(or_(model.client_id.in_(matched_clients), model.type.ilike(f"%{q}%"), order_number_matches(model, q),
+                *([model.type == PRODUCTS_ORDER_TYPE] if model is Order and names_products_order(q) else [])))
         if statuses is not None:
             legacy = legacy.where((model.order_data["details"]["order_status"].as_string() if order_kind == "regular" else model.order_status).in_(statuses))
         # A standalone order's client is both its participant and its payer.
