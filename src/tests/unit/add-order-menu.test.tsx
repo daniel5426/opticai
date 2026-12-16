@@ -46,6 +46,13 @@ describe.each(['he', 'en', 'fr'])('%s add order menu', locale => {
     fireEvent.click(screen.getByRole('menuitem', { name: i18n.t('orderGroupEmptyOrder') }));
     expect(fixture.navigate).toHaveBeenCalledWith({ to: '/clients/$clientId/orders/new', params: { clientId: '7' }, search: kind === 'contact' ? { type: 'contact' } : {} });
   });
+  it('creates a products order in one click', async () => {
+    mount(7);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: i18n.t('orderGroupAddOrder') }));
+    await user.click(await screen.findByRole('menuitem', { name: i18n.t('orderGroupProducts') }));
+    expect(fixture.navigate).toHaveBeenCalledWith({ to: '/clients/$clientId/orders/new', params: { clientId: '7' }, search: { type: 'products' } });
+  });
   it.each([
     ['regular', 'order', 11], ['contact', 'order', 22], ['regular', 'exam', 33], ['contact', 'exam', 33],
   ] as const)('imports the correct %s %s source', async (kind, source, id) => {

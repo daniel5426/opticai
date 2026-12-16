@@ -1,5 +1,6 @@
 import type {
   Billing,
+  BillingPayment,
   Client,
   Clinic,
   ContactLensOrderEntity,
@@ -19,6 +20,10 @@ export interface LoadedOrderExportContext {
   user?: User | null;
   billing?: Billing | null;
   lineItems: OrderLineItem[];
+  /** Loaded for a products order, whose form lists them. */
+  payments?: BillingPayment[];
+  /** The order's entry in its group, when a group is printed: it tells the order's own products. */
+  entryId?: number;
   clinicsById: Record<number, Clinic>;
   logo?: PrintLogo | null;
 }
@@ -32,7 +37,20 @@ export interface RegularOrderPrintLineItem {
   line_total: string;
 }
 
+/** What the form of a products order shows instead of a prescription, lenses and a frame. */
+export interface ProductsPrintModel {
+  /** Description, quantity, price, discount and total of the order's own products. */
+  rows: string[][];
+  /** The same for the whole invoice, which a group's last page shows. */
+  invoice_rows: string[][];
+  /** Date, kind and amount. */
+  payments: string[][];
+  subtotal: string;
+  discount: string;
+}
+
 export interface RegularOrderPrintModel {
+  products?: ProductsPrintModel;
   clinic_name: string;
   clinic_info: string;
   /** The store's address and contact details, printed beside its logo. */

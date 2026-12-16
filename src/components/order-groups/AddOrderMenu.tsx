@@ -6,6 +6,7 @@ import { ChevronRight, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiClient } from '@/lib/api-client';
 import type { ClientOrdersContext } from '@/lib/db/schema-interface';
+import type { NewOrderKind } from '@/lib/products-order';
 import { useAppLocale } from '@/localization/use-app-locale';
 import { Button } from '@/components/ui/button';
 import { ClientSelectModal } from '@/components/ClientSelectModal';
@@ -14,14 +15,18 @@ import {
   DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuPortal,
 } from '@/components/ui/dropdown-menu';
 
-type Selection = { kind: 'regular' | 'contact'; source?: 'order' | 'exam' };
+type Selection = { kind: NewOrderKind; source?: 'order' | 'exam' };
 
 function sourceId(context: ClientOrdersContext, selection: Selection) {
   return selection.source === 'exam' ? context.latest_exam_id
     : selection.kind === 'contact' ? context.latest_contact_order_id : context.latest_regular_order_id;
 }
 
-export function AddOrderMenu({ clientId, disabled }: { clientId?: number; disabled?: boolean }) {
+export function AddOrderMenu({ clientId, disabled, products = true }: {
+  clientId?: number; disabled?: boolean;
+  /** Off on a server too old to save products orders. */
+  products?: boolean;
+}) {
   const { t } = useTranslation();
   const { direction } = useAppLocale();
   const navigate = useNavigate();
@@ -58,7 +63,7 @@ export function AddOrderMenu({ clientId, disabled }: { clientId?: number; disabl
         to: '/clients/$clientId/orders/new',
         params: { clientId: String(id) },
         search: {
-          ...(selection.kind === 'contact' ? { type: 'contact' } : {}),
+          ...(selection.kind === 'regular' ? {} : { type: selection.kind }),
           ...(importId ? {
             importSourceId: String(importId),
             importSourceType: selection.source === 'exam' ? 'exam' : 'order-prescription',
@@ -101,6 +106,7 @@ export function AddOrderMenu({ clientId, disabled }: { clientId?: number; disabl
             </DropdownMenuItem>)}
           </DropdownMenuSubContent></DropdownMenuPortal>
         </DropdownMenuSub>)}
+        {products && <DropdownMenuItem onSelect={() => select({ kind: 'products' })}>{t('orderGroupProducts')}</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
     <ClientSelectModal isOpen={pending !== null} onClose={() => setPending(null)} onClientSelect={id => {

@@ -44,7 +44,7 @@ export function serializeEntry(workspace: EntryWorkspace, state: Record<string, 
   return { client_key: workspace.key, position: 0, kind: workspace.kind, ...(state.bagNumberSuggested ? { bag_number_suggested: true } : {}), order: { ...workspace.record, ...base, client_id: workspace.client.id, order_data: orderData }, ...(state.inventorySelectionsLoaded ? {inventory_selections: state.inventorySelections.map(({component,variant_id,quantity,fulfillment_source}: InventorySelection) => ({component,variant_id,quantity,fulfillment_source}))} : {}) };
 }
 
-const nextDraftLineId = (lines: OrderLineItem[]) => -(Math.max(0, ...lines.map(item => Math.abs(item.id || 0))) + 1);
+export const nextDraftLineId = (lines: OrderLineItem[]) => -(Math.max(0, ...lines.map(item => Math.abs(item.id || 0))) + 1);
 
 export function applySuggestion(lines: GroupLineItem[], key: string, slot: string, variant: CatalogVariant | null, quantity: number, currency: string): GroupLineItem[] {
   const index = lines.findIndex(item => item.source_client_key === key && item.source_slot === slot);

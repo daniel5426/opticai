@@ -887,6 +887,8 @@ class OrderLineItemUpdate(BaseModel):
 
 class OrderLineItem(OrderLineItemBase):
     id: int
+    # Which order of a group the line belongs to (read only).
+    source_entry_id: Optional[int] = None
     
     class Config:
         from_attributes = True

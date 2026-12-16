@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import { OPTITECH_EXAM_KINDS } from '@/lib/optitech-exam-tabs';
+import { isProductsOrder } from '@/lib/products-order';
 
 export const OPTICPLUS_CARD_TYPES = [
   'opticplus-prescription-details', 'opticplus-contact-fitting', 'opticplus-measurements',
@@ -36,7 +37,8 @@ export function hasOpticPlusLayout(value: { instance?: { layout_data?: string | 
 }
 
 export const importedOrderName = (t: TFunction, type?: string | null) => type === 'glasses'
-  ? String(t('orderGroupGlasses')) : type === 'contact-lens' ? String(t('orderGroupContact')) : type || '';
+  ? String(t('orderGroupGlasses')) : type === 'contact-lens' ? String(t('orderGroupContact'))
+    : isProductsOrder({ type }) ? String(t('orderGroupProducts')) : type || '';
 
 /** Date-only presentation without repairing invalid legacy calendar values. */
 export function opticPlusDisplayValue(t: TFunction, value: unknown, locale: string): string {

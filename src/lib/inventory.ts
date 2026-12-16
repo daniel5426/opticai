@@ -2,6 +2,8 @@ import i18n from "@/localization/i18n";
 export type InventoryCategory = "frame" | "contact_lens" | "spectacle_lens";
 export type FulfillmentSource = "inventory" | "supplier_ordered";
 export type InventoryComponent = "frame" | "contact_right" | "contact_left" | "lens_right" | "lens_left";
+/** A catalogue line of a products order; there is one per line. */
+export type ProductLineComponent = `product_${string}`;
 
 export interface CatalogProduct {
   id: number;
@@ -47,7 +49,7 @@ export interface CatalogVariant {
 }
 
 export interface InventorySelection {
-  component: InventoryComponent;
+  component: InventoryComponent | ProductLineComponent;
   variant_id: number;
   quantity: number;
   fulfillment_source: FulfillmentSource;

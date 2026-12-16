@@ -17,6 +17,7 @@ import { findLatestContactLensOrderLenses, fillOldContactLenses } from "@/lib/ol
 import { examPageDataQueryKey, getExamPageData, getExamsByClientId } from "@/lib/db/exams-db";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getOrdersByClientId } from "@/lib/db/orders-db";
+import { isProductsOrder } from "@/lib/products-order";
 import { OpticalExam, Client, ExamLayout } from "@/lib/db/schema-interface";
 import { getAllExamLayouts, getExamLayoutById } from "@/lib/db/exam-layouts-db";
 import { Button } from "@/components/ui/button";
@@ -1101,7 +1102,7 @@ function ExamForm({
       autoImportAttemptedRef.current = true;
 
       try {
-        const orders = await getOrdersByClientId(Number(clientId));
+        const orders = (await getOrdersByClientId(Number(clientId)))?.filter((order) => !isProductsOrder(order));
         if (!orders || orders.length === 0) return;
 
         const sortedOrders = orders.sort((a, b) => {

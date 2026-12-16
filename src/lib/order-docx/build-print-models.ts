@@ -20,10 +20,12 @@ import {
 import type {
   ContactOrderPrintModel,
   LoadedOrderExportContext,
+  ProductsPrintModel,
   RegularOrderPrintLineItem,
   RegularOrderPrintModel,
 } from "./types";
 import { clientFullName } from "@/lib/client-name";
+import { isProductsOrder } from "@/lib/products-order";
 
 function getClientLabel(context: LoadedOrderExportContext) {
   const client = context.client;
@@ -127,6 +129,28 @@ function getLineItemRows(
   }));
 }
 
+function getProducts(context: LoadedOrderExportContext): ProductsPrintModel {
+  const { billing, lineItems, entryId } = context;
+  const currency = billing?.currency || "ILS";
+  const rows = (items: OrderLineItem[]) => getLineItemRows(items, currency).map((row, index) => {
+    const item = items[index];
+    const discount = Number(item?.discount) ? formatCurrency(item.discount, item.currency || currency) : "";
+    return [row.line_description, row.line_quantity, row.line_price,
+      item?.discount_percent ? `${discount} (${formatPlainNumber(item.discount_percent)}%)` : discount, row.line_total];
+  });
+  const own = lineItems.filter((item) => item.source_entry_id === entryId);
+  const discount = (Number(billing?.total_before_discount) || 0) - (Number(billing?.total_after_discount) || 0);
+  return {
+    rows: own.length || entryId === undefined ? rows(entryId === undefined ? lineItems : own) : [],
+    invoice_rows: lineItems.length ? rows(lineItems) : [],
+    payments: (context.payments || []).map((payment) => [formatDate(payment.paid_at),
+      i18n.t(payment.kind === "adjustment" ? "orderGroupAdjustment" : "orderGroupPayment"),
+      formatCurrency(payment.amount, payment.currency || currency)]),
+    subtotal: formatCurrency(billing?.total_before_discount, currency),
+    discount: discount > 0 ? formatCurrency(discount, currency) : "",
+  };
+}
+
 function getLensValue<T = string>(
   current: unknown,
   legacy: unknown,
@@ -197,6 +221,7 @@ export function buildRegularOrderPrintModel(
   );
 
   return {
+    ...(isProductsOrder(order) ? { products: getProducts(context) } : {}),
     clinic_name: clinicName,
     clinic_info: clinicInfo,
     clinic_lines: getClinicLines(context, order.clinic_id),

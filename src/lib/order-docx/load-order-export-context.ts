@@ -1,10 +1,11 @@
 import { apiClient } from "@/lib/api-client";
-import { getBillingByContactLensId, getBillingByOrderId, getOrderLineItemsByBillingId } from "@/lib/db/billing-db";
+import { getBillingByContactLensId, getBillingByOrderId, getBillingPayments, getOrderLineItemsByBillingId } from "@/lib/db/billing-db";
 import { getClientById } from "@/lib/db/clients-db";
 import { getContactLensOrderById, getOrderById } from "@/lib/db/orders-db";
 import { getUserById } from "@/lib/db/users-db";
 import type { Clinic } from "@/lib/db/schema-interface";
 import { loadPrintLogo } from "@/lib/print/print-logo";
+import { isProductsOrder } from "@/lib/products-order";
 import type { LoadedOrderExportContext, OrderExportKind } from "./types";
 
 async function loadClinic(id?: number | null): Promise<Clinic | null> {
@@ -46,10 +47,11 @@ export async function loadOrderExportContext({
     clinicIds.add(Number((order as any).supply_in_clinic_id));
   }
 
-  const [client, user, clinics] = await Promise.all([
+  const [client, user, clinics, payments] = await Promise.all([
     order.client_id ? getClientById(order.client_id) : Promise.resolve(undefined),
     order.user_id ? apiClient.getRecordStaff().then(response => response.data?.find(user => user.id === order.user_id) ?? null) : Promise.resolve(null),
     Promise.all(Array.from(clinicIds).map((clinicId) => loadClinic(clinicId))),
+    isProductsOrder(order) && billing?.id ? getBillingPayments(billing.id) : Promise.resolve(undefined),
   ]);
   const clinicsById = clinics.reduce<Record<number, Clinic>>((acc, clinic) => {
     if (clinic?.id) acc[clinic.id] = clinic;
@@ -63,6 +65,7 @@ export async function loadOrderExportContext({
     user,
     billing,
     lineItems,
+    payments,
     clinicsById,
     logo: order.clinic_id ? await loadPrintLogo(clinicsById[order.clinic_id]?.clinic_logo_path) : null,
   };

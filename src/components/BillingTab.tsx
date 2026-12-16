@@ -24,6 +24,8 @@ import { applyBillingLinePrice, billingLineDisplayPrice, groupLineTotal, hasCode
 import { DiscountPicker } from "@/components/billing/DiscountPicker";
 import { discountLine, type DiscountDefinition } from "@/lib/discounts";
 import { CompactBillingView } from "@/components/billing/CompactBillingView";
+import { BillingSheetSummary } from "@/components/billing/BillingSheetSummary";
+import type { BillingLineField } from "@/components/billing/BillingLineItem";
 import {
   createBillingPayment,
   deleteBillingPayment,
@@ -43,6 +45,7 @@ import {
 } from "@/lib/billing-events";
 import { useAppLocale } from "@/localization/use-app-locale";
 import { useTranslation } from "react-i18next";
+import { cn } from "@/utils/tailwind";
 
 const roundToTwoDecimals = (value: number) => Math.round(value * 100) / 100;
 
@@ -90,7 +93,23 @@ const isClientOrdersKey = (queryKey: readonly unknown[]) =>
 const isClientOrdersContextKey = (queryKey: readonly unknown[]) =>
   queryKey[0] === "client" && queryKey[2] === "orders-context";
 
-interface BillingTabProps {
+export interface BillingSheetControls {
+  onItemChange: (id: number, field: BillingLineField, value: string) => void;
+  onDeleteItem: (id: number) => void;
+  formatCurrency: (value?: number | null, currency?: string) => string;
+  formatNumber: (value?: number | null) => string;
+  currencySymbol: string;
+}
+
+/** Billing as part of an order's own page: the page draws the items, and the invoice's totals follow them. */
+export interface BillingSheet {
+  items: (controls: BillingSheetControls) => React.ReactNode;
+  aside: React.ReactNode;
+  summary: boolean;
+}
+
+export interface BillingTabProps {
+  sheet?: BillingSheet;
   discountClinicId?: number;
   compact?: boolean;
   compactDisabled?: boolean;
@@ -108,6 +127,7 @@ interface BillingTabProps {
 }
 
 export function BillingTab({
+  sheet,
   discountClinicId,
   compact = false,
   compactDisabled = false,
@@ -668,6 +688,36 @@ export function BillingTab({
         )}
       </CustomModal>
   );
+
+  if (sheet) {
+    const currencySymbol = new Intl.NumberFormat("en", { style: "currency", currency: billingCurrency, currencyDisplay: "narrowSymbol" })
+      .formatToParts(0).find((part) => part.type === "currency")?.value || billingCurrency;
+    const formatNumber = (value?: number | null) => formatNumberInputValue(value, true);
+    return (
+      <>
+        {sheet.items({ onItemChange: handleLineItemChange, onDeleteItem: deleteLineItem, formatCurrency, formatNumber, currencySymbol })}
+        <fieldset disabled={compactDisabled} className={cn("grid min-w-0 gap-6 px-4 py-4", sheet.summary && "md:grid-cols-2")}>
+          <div className="min-w-0">
+            {sheet.aside}
+          </div>
+          {sheet.summary && (
+            <BillingSheetSummary
+              billing={billingFormData}
+              balanceDue={balanceDue}
+              editing={isEditing}
+              currencySymbol={currencySymbol}
+              formatCurrency={formatCurrency}
+              formatNumber={formatNumber}
+              onChange={(field, value) => setBillingFormData((previous) => editBillingSummary(previous, orderLineItems, field, value, "").billing)}
+              onOpenHistory={openPaymentHistory}
+              paymentMenu={paymentMenu}
+            />
+          )}
+        </fieldset>
+        {paymentHistoryModal}
+      </>
+    );
+  }
 
   if (compact) {
     return (
