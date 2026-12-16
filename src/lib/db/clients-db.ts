@@ -1,3 +1,4 @@
+import type { ClientSearchFields } from "@/lib/client-search-fields";
 /// <reference path="../../types/electron.d.ts" />
 import { Client } from "./schema-interface";
 import { apiClient } from '../api-client';
@@ -20,7 +21,7 @@ export async function getAllClients(clinicId?: number): Promise<Client[]> {
 
 export async function getPaginatedClients(
   clinicId?: number,
-  options?: { limit?: number; offset?: number; order?: string; q?: string; gender?: string; columnFilters?: string; nationalIdExact?: string; excludeClientId?: number; allClinics?: boolean; includeTotal?: boolean; countOnly?: boolean }
+  options?: { limit?: number; offset?: number; order?: string; q?: string; gender?: string; columnFilters?: string; nationalIdExact?: string; excludeClientId?: number; allClinics?: boolean; includeTotal?: boolean; countOnly?: boolean; clientFields?: ClientSearchFields }
 ): Promise<{ items: Client[]; total: number | null; hasMore: boolean }> {
   try {
     const effective = options ?? { limit: 25, offset: 0, order: 'id_desc' as const };

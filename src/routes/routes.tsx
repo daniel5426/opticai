@@ -1,4 +1,5 @@
 import { validateMessagingTopupSearch } from "@/lib/messaging-topup-return";
+import { parseClientSearchFields } from "@/lib/client-search-fields";
 import { createRoute, redirect } from "@tanstack/react-router";
 import { campaignsEnabled } from "@/lib/feature-flags";
 import { lazy } from "react";
@@ -152,6 +153,7 @@ export const ClientsRoute = createRoute({
   validateSearch: (search: Record<string, unknown>) => ({
     mode: getClientsMode(search),
     q: getSearchString(search, "q"),
+    ...parseClientSearchFields(search),
     filters: normalizeColumnFiltersParam(search.filters),
     page: getPositiveSearchNumber(search, "page"),
     gender: getOptionalFilter(search, "gender"),
@@ -201,6 +203,7 @@ export const AllExamsRoute = createRoute({
   path: "/exams",
   validateSearch: (search: Record<string, unknown>) => ({
     q: getSearchString(search, "q"),
+    ...parseClientSearchFields(search),
     filters: normalizeColumnFiltersParam(search.filters),
     page: getPositiveSearchNumber(search, "page"),
     testName: getOptionalFilter(search, "testName"),
@@ -214,6 +217,7 @@ export const AllOrdersRoute = createRoute({
   path: "/orders",
   validateSearch: (search: Record<string, unknown>) => ({
     q: getSearchString(search, "q"),
+    ...parseClientSearchFields(search),
     page: getPositiveSearchNumber(search, "page"),
     kind: getOptionalFilter(search, "kind"),
     status: getOptionalFilter(search, "status"),
@@ -234,6 +238,7 @@ export const AllReferralsRoute = createRoute({
   path: "/referrals",
   validateSearch: (search: Record<string, unknown>) => ({
     q: getSearchString(search, "q"),
+    ...parseClientSearchFields(search),
     page: getPositiveSearchNumber(search, "page"),
     urgency: getOptionalFilter(search, "urgency"),
     filters: normalizeColumnFiltersParam(search.filters),
@@ -248,6 +253,7 @@ export const AllAppointmentsRoute = createRoute({
   path: "/appointments",
   validateSearch: (search: Record<string, unknown>) => ({
     q: getSearchString(search, "q"),
+    ...parseClientSearchFields(search),
     filters: normalizeColumnFiltersParam(search.filters),
     page: getPositiveSearchNumber(search, "page"),
     dateScope: getOptionalFilter(search, "dateScope"),
@@ -262,6 +268,7 @@ export const AllFilesRoute = createRoute({
   path: "/files",
   validateSearch: (search: Record<string, unknown>) => ({
     q: getSearchString(search, "q"),
+    ...parseClientSearchFields(search),
     filters: normalizeColumnFiltersParam(search.filters),
     page: getPositiveSearchNumber(search, "page"),
     fileCategory: getOptionalFilter(search, "fileCategory"),

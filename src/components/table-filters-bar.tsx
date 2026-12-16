@@ -68,6 +68,8 @@ interface TableFiltersBarProps {
   onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
   searchAriaLabel?: string;
+  /** Dedicated search inputs (e.g. client fields), placed before the free-text search. */
+  searchFields?: React.ReactNode;
   filters?: TableFiltersBarSelect[];
   filterSummary?: React.ReactNode;
   inlineControls?: React.ReactNode;
@@ -87,6 +89,7 @@ export function TableFiltersBar({
   onSearchChange,
   searchPlaceholder,
   searchAriaLabel,
+  searchFields,
   filters = [],
   filterSummary,
   inlineControls,
@@ -129,7 +132,8 @@ export function TableFiltersBar({
   const exportButton = exportConfig ? <TableExportButton snapshot={{ ...exportConfig, search: searchValue, filters: [...exportFilters, ...(exportConfig.filters || [])], clinicName }} /> : null;
   const visibleFilters = effectiveFilters.filter(filter => showColumnSelects || !filter.columnKey);
   const orderedFilters = direction === "rtl" ? [...visibleFilters].reverse() : visibleFilters;
-  const clearSearch = Boolean(filterSummary && onSearchChange && onReset && hasActiveFilters && visibleFilters.length === 0);
+  // With dedicated search fields, clearing is the separate button so it does not sit in an empty search box.
+  const clearSearch = Boolean(filterSummary && onSearchChange && onReset && hasActiveFilters && visibleFilters.length === 0 && !searchFields);
   const navigationOrder =
     direction === "ltr"
       ? "order-2 flex shrink-0 flex-wrap items-center justify-end gap-2"
@@ -172,6 +176,8 @@ export function TableFiltersBar({
           dir="ltr"
           className={controlsOrder}
         >
+          {searchFields}
+
           {onSearchChange ? (
             <div
               className="relative min-w-[min(220px,100%)] flex-1 md:max-w-[320px]"

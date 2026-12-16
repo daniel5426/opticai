@@ -13,6 +13,7 @@ from sqlalchemy import and_, func, or_
 from auth import get_current_auth_session, get_current_user
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions
 from utils.table_search import build_all_terms_search_condition, search_blob
+from utils.client_field_search import ClientFieldSearch, client_field_conditions, client_field_params
 from utils.storage import upload_base64_image
 from security.scope import (
     assert_company_scope,
@@ -47,7 +48,7 @@ def gender_condition(value: str):
     return func.lower(func.trim(Client.gender)).in_([synonym.lower() for synonym in synonyms])
 
 
-def client_list_query(db, current_user, clinic_id, search, gender, order, filters=None):
+def client_list_query(db, current_user, clinic_id, search, gender, order, filters=None, client_fields: ClientFieldSearch | None = None):
     base = db.query(
         Client.id,
         Client.clinic_id,
@@ -85,6 +86,7 @@ def client_list_query(db, current_user, clinic_id, search, gender, order, filter
     )
     if search_condition is not None:
         base = base.filter(search_condition)
+    base = base.filter(*client_field_conditions(client_fields))
     base = base.filter(*build_column_filter_conditions(filters, {
         "clinic": lookup_filter(Client.clinic_id, id_condition=lambda branch: client_clinic_condition([branch])),
         "id": ColumnFilter(Client.id),
@@ -131,10 +133,11 @@ def get_clients_paginated(
     exclude_client_id: Optional[int] = Query(None, gt=0),
     include_total: bool = Query(True, description="Include the exact total count"),
     count_only: bool = Query(False, description="Return only the exact total count"),
+    client_fields: ClientFieldSearch = Depends(client_field_params),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    base = client_list_query(db, current_user, None if all_clinics else clinic_id, search, gender, order, filters)
+    base = client_list_query(db, current_user, None if all_clinics else clinic_id, search, gender, order, filters, client_fields)
     if national_id_exact is not None:
         import re
         normalize = lambda value: re.sub(r"[^0-9]", "", value or "").lstrip("0")

@@ -141,9 +141,7 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
             setChoosing(false);
           }}
           onNew={(typed) => {
-            const isPhone = /^[\d\s+-]{6,}$/.test(typed);
-            const [first = "", ...rest] = isPhone ? [] : typed.split(/\s+/);
-            setNewClient({ first_name: first, last_name: rest.join(" "), phone_mobile: isPhone ? typed : "" });
+            setNewClient({ first_name: typed.firstName.trim(), last_name: typed.lastName.trim(), phone_mobile: typed.phone.trim() });
             setChoosing(false);
           }}
         />

@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mocks.navigate,
   useParams: () => ({clientId:'1'}),
+  useSearch: () => ({}),
   Link: ({ to, params, search, children, onClick, ...rest }: any) => <a {...rest} href={`${to.replace('$clientId', params.clientId)}?tab=${search.tab}`} onClick={event => { event.preventDefault(); onClick?.(event); }}>{children}</a>,
 }));
 vi.mock('@/components/site-header', () => ({ SiteHeader: ({title}: {title:string}) => <h1>{title}</h1> }));

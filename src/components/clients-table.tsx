@@ -50,6 +50,10 @@ interface ClientsTableProps {
   showFamilyColumn?: boolean
   searchQuery?: string
   onSearchChange?: (query: string) => void
+  /** Dedicated client search fields; they replace the free-text search box. */
+  searchFields?: React.ReactNode
+  searchFieldsActive?: boolean
+  onResetSearchFields?: () => void
   serverFiltered?: boolean
   hideSearch?: boolean
   hideNewButton?: boolean
@@ -108,6 +112,9 @@ export function ClientsTable({
   showFamilyColumn = false,
   searchQuery: externalSearchQuery,
   onSearchChange,
+  searchFields,
+  searchFieldsActive = false,
+  onResetSearchFields,
   serverFiltered = false,
   hideSearch = false,
   hideNewButton = false,
@@ -300,15 +307,17 @@ export function ClientsTable({
         <TableFiltersBar
           exportTable="clients"
           searchValue={searchQuery}
-          onSearchChange={handleSearchChange}
+          onSearchChange={searchFields ? undefined : handleSearchChange}
+          searchFields={searchFields}
           searchPlaceholder={t("companyClients.search.general")}
           filters={extraFilters}
           showColumnSelects={viewMode === "cards"}
           inlineControls={showClinicColumn && viewMode === "cards" ? <ColumnFilterControl filterKey="clinic" showLabel /> : undefined}
           filterSummary={<ActiveColumnFilters showSelects={viewMode === "table"} />}
-          hasActiveFilters={Boolean(searchQuery.trim()) || extraFiltersActive || ((!genderSelect.columnKey || viewMode === "cards") && genderFilter !== "all")}
+          hasActiveFilters={Boolean(searchQuery.trim()) || searchFieldsActive || extraFiltersActive || ((!genderSelect.columnKey || viewMode === "cards") && genderFilter !== "all")}
           onReset={() => {
             handleSearchChange("")
+            onResetSearchFields?.()
             if (!genderSelect.columnKey || viewMode === "cards") handleGenderFilterChange("all")
             onResetExtraFilters?.()
           }}

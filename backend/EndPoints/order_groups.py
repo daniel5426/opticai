@@ -10,6 +10,7 @@ from services.order_group_service import get_group, group_dict, group_dicts, sav
 from schemas import BillingPaymentCreate, OrderGroupSave, OrderGroupBillingPatch
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions, parse_column_filters
 from services.order_numbers import order_number_matches
+from utils.client_field_search import ClientFieldSearch, client_field_params, matching_client_ids
 from utils.table_search import build_all_terms_search_condition, search_blob, spaced_concat
 
 router = APIRouter(prefix="/order-groups", tags=["order-groups"])
@@ -42,7 +43,7 @@ def _option_values(column_filters: dict, key: str) -> list[str]:
     return [item for item in values if item]
 
 
-def order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filters=None):
+def order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filters=None, client_fields: ClientFieldSearch | None = None):
     """Groups plus ungrouped legacy orders as one union, filtered by the toolbar and the column filters."""
     allowed = get_record_clinic_ids(db, user, clinic_id)
     q = (q or "").strip() or None
@@ -79,6 +80,14 @@ def order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filte
             # An order number finds its order, including an imported order's number from the old system.
             order_number_matches(Order, q), order_number_matches(ContactLensOrder, q)))
         query = query.filter(or_(OrderGroup.payer_client_id.in_(matched_clients), OrderGroup.id.in_(matched_entries)))
+    # The dedicated client fields find a group by any of its clients or its payer.
+    field_clients = matching_client_ids(client_fields, db)
+    if field_clients is not None:
+        # From the few matching clients to their orders by client_id, not across every entry.
+        field_entries = union_all(
+            select(OrderGroupEntry.group_id).join(Order, OrderGroupEntry.order_id == Order.id).where(Order.client_id.in_(field_clients)),
+            select(OrderGroupEntry.group_id).join(ContactLensOrder, OrderGroupEntry.contact_lens_id == ContactLensOrder.id).where(ContactLensOrder.client_id.in_(field_clients)))
+        query = query.filter(or_(OrderGroup.payer_client_id.in_(field_clients), OrderGroup.id.in_(field_entries)))
     if named_clients is not None:
         named_entries = db.query(OrderGroupEntry.group_id).outerjoin(Order, OrderGroupEntry.order_id == Order.id).outerjoin(ContactLensOrder, OrderGroupEntry.contact_lens_id == ContactLensOrder.id).filter(or_(Order.client_id.in_(named_clients), ContactLensOrder.client_id.in_(named_clients)))
         query = query.filter(OrderGroup.id.in_(named_entries))
@@ -111,7 +120,7 @@ def order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filte
         if statuses is not None:
             legacy = legacy.where((model.order_data["details"]["order_status"].as_string() if order_kind == "regular" else model.order_status).in_(statuses))
         # A standalone order's client is both its participant and its payer.
-        for named in (named_clients, named_payers):
+        for named in (named_clients, named_payers, field_clients):
             if named is not None:
                 legacy = legacy.where(model.client_id.in_(named))
         legacy = legacy.where(*build_column_filter_conditions(filters, {"date": ColumnFilter(model.order_date, "date"), "clinic": lookup_filter(model.clinic_id)}))
@@ -154,8 +163,9 @@ def order_list_items(db, page):
 @router.get("")
 def list_groups(client_id: int | None = None, clinic_id: int | None = None, limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0), q: str | None = None, kind: str | None = None, status: str | None = None, order: str = "date_desc",
                 db: Session = Depends(get_db), user: User = Depends(get_current_user),
-                filters: str | None = None):  # JSON column filters: date|clients|kinds|status|payer
-    combined = order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filters)
+                filters: str | None = None,  # JSON column filters: date|clients|kinds|status|payer
+                client_fields: ClientFieldSearch = Depends(client_field_params)):
+    combined = order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filters, client_fields)
     total = db.execute(select(func.count()).select_from(combined)).scalar_one()
     dates = combined.c.opened_date.asc() if order == "date_asc" else combined.c.opened_date.desc()
     page = db.execute(select(combined).order_by(dates.nulls_last(), combined.c.kind, combined.c.id.desc()).offset(offset).limit(limit)).all()

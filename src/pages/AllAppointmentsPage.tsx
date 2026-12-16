@@ -1,4 +1,6 @@
 import { affectsFamily } from "@/lib/record-changes";
+import { ClientSearchFields } from "@/components/client-search-fields";
+import { clientSearchExportFields, clientSearchUrlValues, hasClientSearch, tableSearchKey, useClientSearchFields } from "@/lib/client-search-fields";
 import { TableExportProvider } from "@/components/table-export/context";
 import { ClinicFilterDefault } from "@/components/column-filter"
 import { useCompanyClinicFilter } from "@/hooks/client/useCompanyClinicFilter"
@@ -33,8 +35,15 @@ export default function AllAppointmentsPage() {
   const [total, setTotal] = useState<number | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [searchInput, setSearchInput] = useState(search.q);
+  const committedClientSearch = React.useMemo(
+    () => ({ firstName: search.firstName ?? "", lastName: search.lastName ?? "", idNumber: search.idNumber ?? "", phone: search.phone ?? "" }),
+    [search.firstName, search.lastName, search.idNumber, search.phone]
+  );
+  const clientSearch = useClientSearchFields(committedClientSearch, (fields) =>
+    void navigate({ to: "/appointments", search: buildSearchState({ ...clientSearchUrlValues(fields), page: 1 }) })
+  );
   const { startSearchRequest, updateLatestSearch } =
-    useLatestTableSearchRequest(searchInput);
+    useLatestTableSearchRequest(tableSearchKey(searchInput, clientSearch.values));
   const activeSort = React.useMemo(
     () => parseSortSearch(search.sort, { key: "date", direction: "desc" }),
     [search.sort],
@@ -43,17 +52,21 @@ export default function AllAppointmentsPage() {
   const clinicFilter = useCompanyClinicFilter(false, columnFilters.clinic);
 
   useEffect(() => {
-    updateLatestSearch(search.q);
+    updateLatestSearch(tableSearchKey(search.q, committedClientSearch));
     setSearchInput((current) => (current.trim() === search.q ? current : search.q));
-  }, [search.q, updateLatestSearch]);
+  }, [search.q, committedClientSearch, updateLatestSearch]);
 
   const handleSearchInputChange = (value: string) => {
-    updateLatestSearch(value);
+    updateLatestSearch(tableSearchKey(value, clientSearch.values));
     setSearchInput(value);
   };
 
   const buildSearchState = (
     overrides?: Partial<{
+      firstName: string;
+      lastName: string;
+      idNumber: string;
+      phone: string;
       q: string;
       page: number;
       dateScope: string;
@@ -65,6 +78,7 @@ export default function AllAppointmentsPage() {
     buildTableSearch(
       {
         q: searchInput.trim(),
+        ...committedClientSearch,
         page: search.page,
         dateScope: search.dateScope,
         examName: search.examName,
@@ -91,10 +105,10 @@ export default function AllAppointmentsPage() {
       });
     }, TABLE_SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(t);
-  }, [navigate, search.q, searchInput]);
+  }, [navigate, search.q, searchInput, committedClientSearch]);
 
   const loadData = async (background = false) => {
-    const canCommit = startSearchRequest(search.q);
+    const canCommit = startSearchRequest(tableSearchKey(search.q, committedClientSearch));
     try {
       if (!background) setLoading(true);
       setTotal(null);
@@ -104,6 +118,7 @@ export default function AllAppointmentsPage() {
         offset,
         order: sortToOrder(activeSort, "date_desc"),
         q: search.q || undefined,
+        clientFields: committedClientSearch,
         dateScope:
           search.dateScope !== ALL_FILTER_VALUE
             ? search.dateScope
@@ -147,6 +162,7 @@ export default function AllAppointmentsPage() {
     search.examName,
     search.page,
     search.q,
+    committedClientSearch,
     search.filters,
     startSearchRequest,
   ]);
@@ -195,7 +211,7 @@ export default function AllAppointmentsPage() {
   }, [loadData])
 
   return (
-    <TableExportProvider value={{ table: "appointments", clinicId: clinicFilter.clinicId, sort: sortToOrder(activeSort, "date_desc") }}>
+    <TableExportProvider value={{ table: "appointments", clinicId: clinicFilter.clinicId, sort: sortToOrder(activeSort, "date_desc"), clientFields: clientSearchExportFields(committedClientSearch) }}>
     <ClinicFilterDefault clinicId={clinicFilter.currentClinicId}>
       <SiteHeader title="תורים" />
       <div
@@ -211,6 +227,9 @@ export default function AllAppointmentsPage() {
           onAppointmentDeleteFailed={handleAppointmentDeleteFailed}
           searchQuery={searchInput}
           onSearchChange={handleSearchInputChange}
+          searchFields={<ClientSearchFields values={clientSearch.values} onChange={clientSearch.setField} />}
+          searchFieldsActive={hasClientSearch(clientSearch.values)}
+          onResetSearchFields={clientSearch.clear}
           serverFiltered={true}
           dateScopeFilter={search.dateScope}
           onDateScopeFilterChange={(value) =>

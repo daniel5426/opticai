@@ -93,6 +93,10 @@ interface AppointmentsTableProps {
   };
   searchQuery?: string;
   onSearchChange?: (q: string) => void;
+  /** Dedicated client search fields shown before the free-text search. */
+  searchFields?: React.ReactNode;
+  searchFieldsActive?: boolean;
+  onResetSearchFields?: () => void;
   serverFiltered?: boolean;
   examTypeFilter?: string;
   onExamTypeFilterChange?: (value: string) => void;
@@ -201,6 +205,9 @@ export function AppointmentsTable({
   pagination,
   searchQuery: externalSearch,
   onSearchChange,
+  searchFields,
+  searchFieldsActive = false,
+  onResetSearchFields,
   serverFiltered = false,
   examTypeFilter: externalExamTypeFilter,
   onExamTypeFilterChange,
@@ -1040,8 +1047,10 @@ export function AppointmentsTable({
         }
         searchPlaceholder="חיפוש תורים…"
         filterSummary={<ActiveColumnFilters />}
-        hasActiveFilters={Boolean(searchValue.trim())}
+        searchFields={searchFields}
+        hasActiveFilters={Boolean(searchValue.trim()) || searchFieldsActive}
         onReset={() => {
+          onResetSearchFields?.();
           if (onSearchChange) onSearchChange("");
           else setSearchQuery("");
         }}

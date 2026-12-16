@@ -1,0 +1,29 @@
+{
+  "en": {
+    "firstName": "First name",
+    "lastName": "Last name",
+    "nationalId": "ID number",
+    "phone": "Phone",
+    "groupLabel": "Search by client",
+    "clear": "Clear client search",
+    "otherSearch": "More search…"
+  },
+  "he": {
+    "firstName": "שם",
+    "lastName": "שם משפחה",
+    "nationalId": "ת\"ז",
+    "phone": "טלפון",
+    "groupLabel": "חיפוש לפי לקוח",
+    "clear": "ניקוי חיפוש הלקוח",
+    "otherSearch": "חיפוש נוסף…"
+  },
+  "fr": {
+    "firstName": "Prénom",
+    "lastName": "Nom",
+    "nationalId": "N° d'identité",
+    "phone": "Téléphone",
+    "groupLabel": "Rechercher par client",
+    "clear": "Effacer la recherche client",
+    "otherSearch": "Autre recherche…"
+  }
+}

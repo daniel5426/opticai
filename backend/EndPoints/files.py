@@ -22,6 +22,7 @@ from security.scope import (
 from services.file_storage_service import FileStorageService, get_file_storage_service
 from services.trash_service import move_to_trash
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions
+from utils.client_field_search import ClientFieldSearch, client_field_conditions, client_field_params
 from utils.table_search import build_all_terms_search_condition, search_blob, spaced_concat
 
 router = APIRouter(prefix="/files", tags=["files"])
@@ -302,7 +303,7 @@ async def create_file(
     return db_file
 
 
-def file_list_query(db, current_user, clinic_id, search, file_category, order, filters=None):
+def file_list_query(db, current_user, clinic_id, search, file_category, order, filters=None, client_fields: ClientFieldSearch | None = None):
     allowed_clinic_ids = get_record_clinic_ids(db, current_user, clinic_id)
     base = (
         db.query(
@@ -329,6 +330,7 @@ def file_list_query(db, current_user, clinic_id, search, file_category, order, f
             base.outerjoin(User, User.id == FileModel.uploaded_by)
             .filter(search_condition)
         )
+    base = base.filter(*client_field_conditions(client_fields))
     base = base.filter(*build_column_filter_conditions(filters, {
         "clinic": lookup_filter(FileModel.clinic_id),
         "file_name": ColumnFilter(FileModel.file_name),
@@ -364,10 +366,11 @@ def get_files_paginated(
     filters: Optional[str] = Query(None, description="JSON column filters: file_name|type|upload_date|client"),
     include_total: bool = Query(True, description="Include the exact total count"),
     count_only: bool = Query(False, description="Return only the exact total count"),
+    client_fields: ClientFieldSearch = Depends(client_field_params),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    base = file_list_query(db, current_user, clinic_id, search, file_category, order, filters)
+    base = file_list_query(db, current_user, clinic_id, search, file_category, order, filters, client_fields)
     total = base.count() if include_total or count_only else None
     if count_only:
         return {"items": [], "total": total or 0, "has_more": False}

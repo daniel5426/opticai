@@ -6,6 +6,7 @@ import printPreviewTranslations from "./print-preview.json";
 import contactLensDiametersTranslations from "./contact-lens-diameters.json";
 import examLayoutCatalogTranslations from "./exam-layout-catalog.json";
 import layoutDurationTranslations from "./layout-duration.json";
+import clientSearchTranslations from "./client-search.json";
 import scannerTranslations from "./scanner.json";
 import campaignTranslations from "./campaigns.json";
 import saveStatusTranslations from "./save-status.json";
@@ -1487,6 +1488,9 @@ for (const [language, translations] of Object.entries(examLayoutCatalogTranslati
 
 for (const [language, translations] of Object.entries(layoutDurationTranslations)) {
   i18n.addResourceBundle(language, "translation", { layoutDuration: translations }, true, true);
+}
+for (const [language, translations] of Object.entries(clientSearchTranslations)) {
+  i18n.addResourceBundle(language, "translation", { clientSearch: translations }, true, true);
 }
 
 for (const [language, translations] of Object.entries(contactLensDiametersTranslations)) {

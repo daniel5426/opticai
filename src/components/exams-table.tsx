@@ -49,6 +49,10 @@ interface ExamsTableProps {
   }
   searchQuery?: string
   onSearchChange?: (q: string) => void
+  /** Dedicated client search fields shown before the free-text search. */
+  searchFields?: React.ReactNode
+  searchFieldsActive?: boolean
+  onResetSearchFields?: () => void
   serverFiltered?: boolean
   testNameFilter?: string
   onTestNameFilterChange?: (value: string) => void
@@ -86,6 +90,9 @@ export function ExamsTable({
   pagination,
   searchQuery: externalSearch,
   onSearchChange,
+  searchFields,
+  searchFieldsActive = false,
+  onResetSearchFields,
   serverFiltered = false,
   testNameFilter: externalTestNameFilter,
   onTestNameFilterChange,
@@ -271,8 +278,10 @@ export function ExamsTable({
         toolbar={{exportTable:'exams',searchValue:searchValue,
 onSearchChange:(value) => (onSearchChange ? onSearchChange(value) : setSearchQuery(value)),
 searchPlaceholder:t("examList.search"),
-hasActiveFilters:Boolean(searchValue.trim()),
+searchFields,
+hasActiveFilters:Boolean(searchValue.trim()) || searchFieldsActive,
 onReset:() => {
+          onResetSearchFields?.()
           if (onSearchChange) onSearchChange("")
           else setSearchQuery("")
         },

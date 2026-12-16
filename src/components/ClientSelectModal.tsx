@@ -11,6 +11,8 @@ import { CustomModal } from "@/components/ui/custom-modal"
 import { useUser } from "@/contexts/UserContext"
 import { Skeleton } from "@/components/ui/skeleton"
 import { clientFullName } from "@/lib/client-name";
+import { ClientSearchFields } from "@/components/client-search-fields"
+import { EMPTY_CLIENT_SEARCH, useClientSearchFields, type ClientSearchFields as ClientSearchValues } from "@/lib/client-search-fields"
 
 interface ClientSelectModalProps {
   preferredClient?: Client | null
@@ -31,18 +33,15 @@ export function ClientSelectModal({ preferredClient, triggerText, onClientSelect
   const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
   const [internalOpen, setInternalOpen] = useState(false)
-  const [searchQuery, setSearchQuery] = useState("")
+  // First name, last name, ID and phone; committed after a short pause while typing.
+  const [committedSearch, setCommittedSearch] = useState<ClientSearchValues>(EMPTY_CLIENT_SEARCH)
+  const clientSearch = useClientSearchFields(committedSearch, setCommittedSearch)
+  const resetSearch = () => { clientSearch.clear(); setCommittedSearch(EMPTY_CLIENT_SEARCH) }
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const listRef = React.useRef<HTMLDivElement | null>(null)
   const pageSize = 25
   const requestSequence = React.useRef(0)
-
-  const [debouncedSearch, setDebouncedSearch] = useState("")
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(searchQuery), 400)
-    return () => clearTimeout(t)
-  }, [searchQuery])
 
   const isControlled = isOpen !== undefined
   const modalOpen = isControlled ? !!isOpen : internalOpen
@@ -60,7 +59,7 @@ export function ClientSelectModal({ preferredClient, triggerText, onClientSelect
         limit: pageSize,
         offset: nextOffset,
         order: 'id_desc',
-        q: debouncedSearch || undefined,
+        clientFields: committedSearch,
       })
       if (requestId !== requestSequence.current) return
       setClients(prev => (nextOffset === 0 ? items : [...prev, ...items]))
@@ -88,12 +87,12 @@ export function ClientSelectModal({ preferredClient, triggerText, onClientSelect
     }
     return () => { requestSequence.current += 1 }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modalOpen, currentClinic, debouncedSearch, clinicFilter.clinicId])
+  }, [modalOpen, currentClinic, committedSearch, clinicFilter.clinicId])
 
   // Cleanup when component unmounts or modal closes
   useEffect(() => {
     if (!modalOpen) {
-      setSearchQuery("")
+      resetSearch()
       setLoading(false)
     }
   }, [modalOpen])
@@ -115,7 +114,7 @@ export function ClientSelectModal({ preferredClient, triggerText, onClientSelect
   }, [clients.length, total, offset, loading, loadingMore])
 
   const handleClientSelect = (clientId: number) => {
-    setSearchQuery("")
+    resetSearch()
     onClientSelect(clientId)
     // Close the modal after selection
     if (isControlled) {
@@ -131,7 +130,7 @@ export function ClientSelectModal({ preferredClient, triggerText, onClientSelect
     } else {
       setInternalOpen(false)
     }
-    setSearchQuery("")
+    resetSearch()
   }
 
   const handleTriggerClick = () => {
@@ -152,7 +151,7 @@ export function ClientSelectModal({ preferredClient, triggerText, onClientSelect
         title={t("orderGroupSelectClient")} direction={direction}
       >
         <div className="space-y-4 w-md">
-          <TableFiltersBar searchValue={searchQuery} onSearchChange={setSearchQuery} filters={[clinicSelect]} compact />
+          <TableFiltersBar searchFields={<ClientSearchFields layout="grid" autoFocus values={clientSearch.values} onChange={clientSearch.setField} />} filters={[clinicSelect]} compact />
           {preferredClient && (
             <button type="button" className="mb-2 w-full rounded-md border border-primary/40 bg-primary/5 p-3 text-start" onClick={() => handleClientSelect(preferredClient.id!)}>
               <span className="font-medium">{clientFullName(preferredClient)}</span>
