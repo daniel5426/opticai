@@ -50,7 +50,8 @@ function measure(anchor: HTMLElement) {
     above,
     below,
     width,
-    top: Math.round(rect.top + (rect.height - row) / 2) - above * row,
+    // The wheel has a 1px border; its centre row lands exactly on the field.
+    top: Math.round(rect.top + (rect.height - row) / 2) - above * row - 1,
     left: Math.round(rect.left + rect.width / 2 - width / 2),
   }
 }
