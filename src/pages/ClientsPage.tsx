@@ -26,6 +26,8 @@ import { toast } from "sonner"
 import { deferPaginationTotal } from "@/lib/deferred-pagination"
 import { useAppLocale } from "@/localization/use-app-locale"
 import { clientFullName } from "@/lib/client-name";
+import { ClientSearchFields } from "@/components/client-search-fields"
+import { EMPTY_CLIENT_SEARCH, clientSearchExportFields, clientSearchUrlValues, hasClientSearch, tableSearchKey, useClientSearchFields } from "@/lib/client-search-fields"
 
 export default function ClientsPage() {
   const search = useSearch({ from: "/clients" })
@@ -50,8 +52,20 @@ export default function ClientsPage() {
   const [isFamilyModalOpen, setIsFamilyModalOpen] = useState(false)
   const [editingFamily, setEditingFamily] = useState<Family | null>(null)
   const [searchInput, setSearchInput] = useState(search.q)
-  const { startSearchRequest, updateLatestSearch } = useLatestTableSearchRequest(searchInput)
   const isFamilyMode = search.mode === "families"
+  // Clients are searched by the dedicated fields; the free-text search is kept for families.
+  const committedClientSearch = React.useMemo(
+    () => ({ firstName: search.firstName, lastName: search.lastName, idNumber: search.idNumber, phone: search.phone }),
+    [search.firstName, search.lastName, search.idNumber, search.phone]
+  )
+  const clientSearch = useClientSearchFields(committedClientSearch, (fields) =>
+    void navigate({ to: "/clients", search: buildSearchState({ ...clientSearchUrlValues(fields), page: 1 }) })
+  )
+  const activeQ = isFamilyMode ? search.q : ""
+  const { startSearchRequest, updateLatestSearch } = useLatestTableSearchRequest(
+    isFamilyMode ? tableSearchKey(searchInput, EMPTY_CLIENT_SEARCH) : tableSearchKey("", clientSearch.values)
+  )
+  const requestKey = tableSearchKey(activeQ, isFamilyMode ? EMPTY_CLIENT_SEARCH : committedClientSearch)
   const activeSort = React.useMemo(() => parseSortSearch(search.sort, { key: "id", direction: "desc" }), [search.sort])
   const columnFilters = React.useMemo(() => parseColumnFilters(search.filters), [search.filters])
   const clinicFilter = useCompanyClinicFilter(false, columnFilters.clinic)
@@ -62,12 +76,11 @@ export default function ClientsPage() {
   )
 
   useEffect(() => {
-    updateLatestSearch(search.q)
     setSearchInput((current) => (current.trim() === search.q ? current : search.q))
-  }, [search.q, updateLatestSearch])
+  }, [search.q])
 
   const handleSearchInputChange = (value: string) => {
-    updateLatestSearch(value)
+    if (isFamilyMode) updateLatestSearch(tableSearchKey(value, EMPTY_CLIENT_SEARCH))
     setSearchInput(value)
   }
 
@@ -80,12 +93,17 @@ export default function ClientsPage() {
       clinic: string
       sort: string
       filters: string
+      firstName: string
+      lastName: string
+      idNumber: string
+      phone: string
     }>
   ) =>
     buildTableSearch(
       {
         mode: search.mode,
         q: searchInput.trim(),
+        ...committedClientSearch,
         page: search.page,
         gender: search.gender,
         clinic: search.clinic,
@@ -117,7 +135,7 @@ export default function ClientsPage() {
 
   const loadClients = async (background = false) => {
     if (!currentClinic) return
-    const canCommit = startSearchRequest(search.q)
+    const canCommit = startSearchRequest(requestKey)
     try {
       if (!background) setClientsLoading(true)
       setClientsTotal(null)
@@ -125,7 +143,7 @@ export default function ClientsPage() {
         limit: pageSize,
         offset: (search.page - 1) * pageSize,
         order: sortToOrder(activeSort, "id_desc"),
-        q: search.q || undefined,
+        clientFields: committedClientSearch,
         gender: search.gender !== ALL_FILTER_VALUE ? search.gender : undefined,
         columnFilters: search.filters || undefined,
         includeTotal: false
@@ -148,7 +166,7 @@ export default function ClientsPage() {
 
   const loadFamilies = async (background = false) => {
     if (!currentClinic) return
-    const canCommit = startSearchRequest(search.q)
+    const canCommit = startSearchRequest(requestKey)
     try {
       if (!background) setFamiliesLoading(true)
       setFamiliesTotal(null)
@@ -193,7 +211,7 @@ export default function ClientsPage() {
       return
     }
     void loadData()
-  }, [activeSort, clinicFilter.companyId, currentClinic?.id, clinicId, pageSize, isFamilyMode, search.gender, search.page, search.q, search.filters, startSearchRequest])
+  }, [activeSort, clinicFilter.companyId, currentClinic?.id, clinicId, pageSize, isFamilyMode, search.gender, search.page, search.q, search.filters, committedClientSearch, startSearchRequest])
 
   const handleClientDeleted = (clientId: number) => {
     setClients((previous) => previous.filter((client) => client.id !== clientId))
@@ -282,7 +300,11 @@ export default function ClientsPage() {
         gender: ALL_FILTER_VALUE,
         clinic: "",
         sort: "",
-        filters: ""
+        filters: "",
+        firstName: "",
+        lastName: "",
+        idNumber: "",
+        phone: ""
       })
     })
   }
@@ -350,7 +372,7 @@ export default function ClientsPage() {
   }, [loadData])
 
   return (
-    <TableExportProvider value={isFamilyMode ? null : { table: "clients", clinicId: clinicFilter.clinicId, sort: sortToOrder(activeSort, "id_desc") }}>
+    <TableExportProvider value={isFamilyMode ? null : { table: "clients", clinicId: clinicFilter.clinicId, sort: sortToOrder(activeSort, "id_desc"), clientFields: clientSearchExportFields(committedClientSearch) }}>
     <ClinicFilterDefault clinicId={clinicFilter.currentClinicId}>
       <SiteHeader title="לקוחות" />
       <div className="flex h-full min-h-0 flex-1 flex-col p-4 lg:p-6" dir={direction} style={{ scrollbarWidth: "none" }}>
@@ -426,8 +448,9 @@ export default function ClientsPage() {
                 data={clients}
                 onClientDeleted={handleClientDeleted}
                 onClientDeleteFailed={handleClientDeleteFailed}
-                searchQuery={searchInput}
-                onSearchChange={handleSearchInputChange}
+                searchFields={<ClientSearchFields values={clientSearch.values} onChange={clientSearch.setField} />}
+                searchFieldsActive={hasClientSearch(clientSearch.values)}
+                onResetSearchFields={clientSearch.clear}
                 serverFiltered
                 columnFilters={columnFilters}
                 onColumnFiltersChange={(filters) =>

@@ -1,4 +1,6 @@
 import { affectsFamily } from "@/lib/record-changes";
+import { ClientSearchFields } from "@/components/client-search-fields";
+import { clientSearchExportFields, clientSearchUrlValues, hasClientSearch, tableSearchKey, useClientSearchFields } from "@/lib/client-search-fields";
 import { TableExportProvider } from "@/components/table-export/context";
 import { ClinicFilterDefault } from "@/components/column-filter"
 import { useCompanyClinicFilter } from "@/hooks/client/useCompanyClinicFilter"
@@ -33,8 +35,15 @@ export default function AllFilesPage() {
   const [total, setTotal] = useState<number | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [searchInput, setSearchInput] = useState(search.q);
+  const committedClientSearch = React.useMemo(
+    () => ({ firstName: search.firstName, lastName: search.lastName, idNumber: search.idNumber, phone: search.phone }),
+    [search.firstName, search.lastName, search.idNumber, search.phone]
+  );
+  const clientSearch = useClientSearchFields(committedClientSearch, (fields) =>
+    void navigate({ to: "/files", search: buildSearchState({ ...clientSearchUrlValues(fields), page: 1 }) })
+  );
   const { startSearchRequest, updateLatestSearch } =
-    useLatestTableSearchRequest(searchInput);
+    useLatestTableSearchRequest(tableSearchKey(searchInput, clientSearch.values));
   const activeSort = React.useMemo(
     () =>
       parseSortSearch(search.sort, { key: "upload_date", direction: "desc" }),
@@ -44,17 +53,21 @@ export default function AllFilesPage() {
   const clinicFilter = useCompanyClinicFilter(false, columnFilters.clinic);
 
   useEffect(() => {
-    updateLatestSearch(search.q);
+    updateLatestSearch(tableSearchKey(search.q, committedClientSearch));
     setSearchInput((current) => (current.trim() === search.q ? current : search.q));
-  }, [search.q, updateLatestSearch]);
+  }, [search.q, committedClientSearch, updateLatestSearch]);
 
   const handleSearchInputChange = (value: string) => {
-    updateLatestSearch(value);
+    updateLatestSearch(tableSearchKey(value, clientSearch.values));
     setSearchInput(value);
   };
 
   const buildSearchState = (
     overrides?: Partial<{
+      firstName: string;
+      lastName: string;
+      idNumber: string;
+      phone: string;
       q: string;
       page: number;
       fileCategory: string;
@@ -65,6 +78,7 @@ export default function AllFilesPage() {
     buildTableSearch(
       {
         q: searchInput.trim(),
+        ...committedClientSearch,
         page: search.page,
         fileCategory: search.fileCategory,
         sort: search.sort,
@@ -89,10 +103,10 @@ export default function AllFilesPage() {
       });
     }, TABLE_SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(t);
-  }, [navigate, search.q, searchInput]);
+  }, [navigate, search.q, searchInput, committedClientSearch]);
 
   const loadFiles = async (background = false) => {
-    const canCommit = startSearchRequest(search.q);
+    const canCommit = startSearchRequest(tableSearchKey(search.q, committedClientSearch));
     try {
       if (!background) setLoading(true);
       setTotal(null);
@@ -102,6 +116,7 @@ export default function AllFilesPage() {
         offset,
         order: sortToOrder(activeSort, "upload_date_desc"),
         q: search.q || undefined,
+        clientFields: committedClientSearch,
         fileCategory:
           search.fileCategory !== ALL_FILTER_VALUE
             ? search.fileCategory
@@ -139,6 +154,7 @@ export default function AllFilesPage() {
     search.fileCategory,
     search.page,
     search.q,
+    committedClientSearch,
     search.filters,
     startSearchRequest,
   ]);
@@ -185,7 +201,7 @@ export default function AllFilesPage() {
   }, [loadFiles])
 
   return (
-    <TableExportProvider value={{ table: "files", clinicId: clinicFilter.clinicId, sort: sortToOrder(activeSort, "upload_date_desc") }}>
+    <TableExportProvider value={{ table: "files", clinicId: clinicFilter.clinicId, sort: sortToOrder(activeSort, "upload_date_desc"), clientFields: clientSearchExportFields(committedClientSearch) }}>
     <ClinicFilterDefault clinicId={clinicFilter.currentClinicId}>
       <SiteHeader title="מסמכים" />
       <div
@@ -202,6 +218,9 @@ export default function AllFilesPage() {
           onFileDeleteFailed={handleFileDeleteFailed}
           searchQuery={searchInput}
           onSearchChange={handleSearchInputChange}
+          searchFields={<ClientSearchFields values={clientSearch.values} onChange={clientSearch.setField} />}
+          searchFieldsActive={hasClientSearch(clientSearch.values)}
+          onResetSearchFields={clientSearch.clear}
           serverFiltered={true}
           fillHeight
           fileCategoryFilter={search.fileCategory}

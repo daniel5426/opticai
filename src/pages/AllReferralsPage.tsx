@@ -1,4 +1,6 @@
 import { affectsFamily } from "@/lib/record-changes";
+import { ClientSearchFields } from "@/components/client-search-fields"
+import { clientSearchExportFields, clientSearchUrlValues, hasClientSearch, tableSearchKey, useClientSearchFields } from "@/lib/client-search-fields"
 import { TableExportProvider } from "@/components/table-export/context";
 import { ClinicFilterDefault } from "@/components/column-filter"
 import { useCompanyClinicFilter } from "@/hooks/client/useCompanyClinicFilter"
@@ -25,7 +27,14 @@ export default function AllReferralsPage() {
   const [total, setTotal] = useState<number | null>(null)
   const [hasMore, setHasMore] = useState(false)
   const [searchInput, setSearchInput] = useState(search.q)
-  const { startSearchRequest, updateLatestSearch } = useLatestTableSearchRequest(searchInput)
+  const committedClientSearch = React.useMemo(
+    () => ({ firstName: search.firstName, lastName: search.lastName, idNumber: search.idNumber, phone: search.phone }),
+    [search.firstName, search.lastName, search.idNumber, search.phone]
+  )
+  const clientSearch = useClientSearchFields(committedClientSearch, (fields) =>
+    void navigate({ to: "/referrals", search: buildSearchState({ ...clientSearchUrlValues(fields), page: 1 }) })
+  )
+  const { startSearchRequest, updateLatestSearch } = useLatestTableSearchRequest(tableSearchKey(searchInput, clientSearch.values))
   const activeSort = React.useMemo(
     () => parseSortSearch(search.sort, { key: "date", direction: "desc" }),
     [search.sort]
@@ -34,17 +43,21 @@ export default function AllReferralsPage() {
   const clinicFilter = useCompanyClinicFilter(false, columnFilters.clinic)
 
   useEffect(() => {
-    updateLatestSearch(search.q)
+    updateLatestSearch(tableSearchKey(search.q, committedClientSearch))
     setSearchInput((current) => (current.trim() === search.q ? current : search.q))
-  }, [search.q, updateLatestSearch])
+  }, [search.q, committedClientSearch, updateLatestSearch])
 
   const handleSearchInputChange = (value: string) => {
-    updateLatestSearch(value)
+    updateLatestSearch(tableSearchKey(value, clientSearch.values))
     setSearchInput(value)
   }
 
   const buildSearchState = (
     overrides?: Partial<{
+      firstName: string
+      lastName: string
+      idNumber: string
+      phone: string
       q: string
       page: number
       urgency: string
@@ -56,6 +69,7 @@ export default function AllReferralsPage() {
     buildTableSearch(
       {
         q: searchInput.trim(),
+        ...committedClientSearch,
         page: search.page,
         urgency: search.urgency,
         referralType: search.referralType,
@@ -82,10 +96,10 @@ export default function AllReferralsPage() {
       })
     }, TABLE_SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(t)
-  }, [navigate, search.q, searchInput])
+  }, [navigate, search.q, searchInput, committedClientSearch])
 
   const loadData = async (background = false) => {
-    const canCommit = startSearchRequest(search.q)
+    const canCommit = startSearchRequest(tableSearchKey(search.q, committedClientSearch))
     try {
       if (!background) setLoading(true)
       setTotal(null)
@@ -95,6 +109,7 @@ export default function AllReferralsPage() {
         offset,
         order: sortToOrder(activeSort, "date_desc"),
         q: search.q || undefined,
+        clientFields: committedClientSearch,
         urgencyLevel: search.urgency !== ALL_FILTER_VALUE ? search.urgency : undefined,
         referralType: search.referralType !== ALL_FILTER_VALUE ? search.referralType : undefined,
         columnFilters: search.filters || undefined,
@@ -129,6 +144,7 @@ export default function AllReferralsPage() {
     pageSize,
     search.page,
     search.q,
+    committedClientSearch,
     search.referralType,
     search.urgency,
     search.filters,
@@ -159,7 +175,7 @@ export default function AllReferralsPage() {
   }, [loadData])
 
   return (
-    <TableExportProvider value={{ table: "referrals", clinicId: clinicFilter.clinicId, sort: sortToOrder(activeSort, "date_desc") }}>
+    <TableExportProvider value={{ table: "referrals", clinicId: clinicFilter.clinicId, sort: sortToOrder(activeSort, "date_desc"), clientFields: clientSearchExportFields(committedClientSearch) }}>
     <ClinicFilterDefault clinicId={clinicFilter.currentClinicId}>
       <SiteHeader title="הפניות" />
       <div className="flex h-full min-h-0 flex-1 flex-col p-4 lg:p-6" dir="rtl" style={{ scrollbarWidth: "none" }}>
@@ -172,6 +188,9 @@ export default function AllReferralsPage() {
           fillHeight
           searchQuery={searchInput}
           onSearchChange={handleSearchInputChange}
+          searchFields={<ClientSearchFields values={clientSearch.values} onChange={clientSearch.setField} />}
+          searchFieldsActive={hasClientSearch(clientSearch.values)}
+          onResetSearchFields={clientSearch.clear}
           serverFiltered={true}
           urgencyFilter={search.urgency}
           onUrgencyFilterChange={(value) =>

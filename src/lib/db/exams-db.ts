@@ -1,3 +1,4 @@
+import type { ClientSearchFields } from "@/lib/client-search-fields";
 /// <reference path="../../types/electron.d.ts" />
 import { OpticalExam } from "./schema-interface";
 import { apiClient } from '../api-client';
@@ -82,7 +83,7 @@ export async function getAllEnrichedExams(type?: string, clinicId?: number, opti
 export async function getPaginatedEnrichedExams(
   type?: string,
   clinicId?: number,
-  options?: { limit?: number; offset?: number; order?: string; q?: string; testName?: string; columnFilters?: string; includeTotal?: boolean; countOnly?: boolean }
+  options?: { limit?: number; offset?: number; order?: string; q?: string; testName?: string; columnFilters?: string; includeTotal?: boolean; countOnly?: boolean; clientFields?: ClientSearchFields }
 ): Promise<{ items: any[]; total: number | null; hasMore: boolean }> {
   try {
     const effectiveOptions = options ?? { limit: 25, offset: 0, order: 'exam_date_desc' as const };

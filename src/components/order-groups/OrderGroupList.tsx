@@ -4,6 +4,8 @@ import { importedOrderName } from "@/lib/opticplus-cards";
 import React, {useEffect,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Link,useNavigate} from '@tanstack/react-router';
+import {ClientSearchFields} from '@/components/client-search-fields';
+import {EMPTY_CLIENT_SEARCH,clientSearchExportFields,hasClientSearch,useClientSearchFields,type ClientSearchFields as ClientSearchValues} from '@/lib/client-search-fields';
 import {useTranslation} from 'react-i18next';
 import {ORDER_STATUS_OPTIONS} from '@/lib/order-status';
 import {SortableTableHead} from '@/components/sortable-table-head';
@@ -30,7 +32,9 @@ import { clientFullName } from "@/lib/client-name";
 export function useOrderGroupCapabilities(enabled=true) {
  return useQuery({queryKey:['order-group-capabilities'],enabled,staleTime:60000,queryFn:async()=>{const result=await apiClient.orderGroupRequest<{available:boolean}>('/capabilities');if(result.status===404||result.status===405)return {available:false};if(result.error||!result.data)throw new Error(result.error||'orderGroupLoadError');return result.data}});
 }
-export function OrderGroupList({clientId,enabled=true}:{clientId?:number;enabled?:boolean}) {
+export function OrderGroupList({clientId,enabled=true,clientSearchFields,onClientSearchFieldsChange}:{clientId?:number;enabled?:boolean;
+ /** The orders page passes its URL's client search fields; without them the fields are hidden. */
+ clientSearchFields?:ClientSearchValues;onClientSearchFieldsChange?:(fields:ClientSearchValues)=>void}) {
  const {t}=useTranslation();const {locale,direction}=useAppLocale();const {currentClinic,currentUser}=useUser();const navigate=useNavigate();const cache=useQueryClient();
  const capabilities=useOrderGroupCapabilities(enabled);const backend=capabilities.data?.available?'groups':'legacy';
  const [kind,setKind]=useState('all'),[status,setStatus]=useState('all'),[sort,setSort]=useState({key:'date',direction:'desc' as 'asc'|'desc'});
@@ -41,10 +45,14 @@ export function OrderGroupList({clientId,enabled=true}:{clientId?:number;enabled
  const setColumnFilters=(next:ColumnFilters)=>{columnFilterState.setFilters(next);setPage(1)};
  const columnFilterDefinitions=React.useMemo<ColumnFilterDefinition[]>(()=>[{key:'clinic',label:t('companyClients.clinic'),kind:'options'},{key:'date',label:t('orderGroupGroupDate'),kind:'date'},{key:'clients',label:t('orderGroupClients'),kind:'text'},{key:'kinds',label:t('orderGroupKinds'),kind:'options',options:[{value:'regular',label:t('orderGroupGlasses')},{value:'contact',label:t('orderGroupContact')}]},{key:'status',label:t('orderGroupStatus'),kind:'options',options:ORDER_STATUS_OPTIONS.map(value=>({value,label:statusLabel(value)}))},{key:'payer',label:t('orderGroupPayer'),kind:'text'}],[t]);const [removing,setRemoving]=useState<OrderGroup|null>(null);const [expanded,setExpanded]=useState<Set<number>>(()=>new Set());const [deleting,setDeleting]=useState(false);
  useEffect(()=>{const timer=setTimeout(()=>{setQ(search);setPage(1)},300);return()=>clearTimeout(timer)},[search]);
+ // The orders page keeps the client fields in its URL; a client's own orders tab needs none.
+ const showClientFields=Boolean(!clientId&&clientSearchFields&&onClientSearchFieldsChange)&&backend==='groups';
+ const clientFields=showClientFields&&clientSearchFields?clientSearchFields:EMPTY_CLIENT_SEARCH;
+ const clientSearch=useClientSearchFields(clientFields,fields=>{onClientSearchFieldsChange?.(fields);setPage(1)});
  const clinicFilter = useCompanyClinicFilter(Boolean(clientId), columnFilterState.filters.clinic);
  const selectedClinicId = clinicFilter.clinicId;
  useEffect(()=>setPage(1),[selectedClinicId,clientId]);
- const query=useQuery<OrderListPage>({queryKey:['order-groups',currentUser?.company_id,selectedClinicId,clientId,page,q,kind,status,sort.direction,backend,filters],enabled:enabled&&Boolean(currentClinic?.id)&&Boolean(capabilities.data),queryFn:()=>loadOrderList(backend,{clinicId:selectedClinicId,clientId,page,q,kind,status,direction:sort.direction,filters})});
+ const query=useQuery<OrderListPage>({queryKey:['order-groups',currentUser?.company_id,selectedClinicId,clientId,page,q,kind,status,sort.direction,backend,filters,clientFields],enabled:enabled&&Boolean(currentClinic?.id)&&Boolean(capabilities.data),queryFn:()=>loadOrderList(backend,{clinicId:selectedClinicId,clientId,page,q,kind,status,direction:sort.direction,filters,clientFields})});
  const count=useQuery({queryKey:['order-group-count',currentUser?.company_id,selectedClinicId,q,kind,status,filters],enabled:enabled&&backend==='legacy'&&!clientId&&query.data?.total===null,queryFn:()=>loadLegacyOrderCount({clinicId:selectedClinicId,page,q,kind,status,direction:sort.direction,filters})});
  useEffect(()=>onBillingPaymentsChanged(()=>{void cache.invalidateQueries({queryKey:['order-groups']});void cache.invalidateQueries({queryKey:['order-group-count']});void cache.invalidateQueries({queryKey:['order-group-quick-payment']})}),[cache]);
  const open=(group:OrderGroup)=>{const target=clientId||group.payer_client_id||group.entries[0]?.order.client_id;if(target)navigate({to:'/clients/$clientId/orders/$orderId',params:{clientId:String(target),orderId:group.legacy_order?String(group.legacy_order.id):`group-${group.id}`},search:{type:group.legacy_order?.kind==='contact'?'contact':undefined} as any})};
@@ -72,7 +80,8 @@ export function OrderGroupList({clientId,enabled=true}:{clientId?:number;enabled
  const headerClass='text-start';
  return <ClinicFilterDefault clinicId={clientId ? undefined : clinicFilter.currentClinicId}><ColumnFiltersProvider filters={columnFilterState.filters} definitions={backend==='groups'?columnFilterDefinitions:columnFilterDefinitions.slice(0,1)} onChange={setColumnFilters} headerSelects={headerSelects}><TableListLayout fillHeight columnCount={8} loading={capabilities.isPending||query.isLoading}
  emptyState={!capabilities.isError&&!query.isError&&!query.data?.items.length?t('orderGroupNone'):undefined}
- toolbar={{filterSummary:<ActiveColumnFilters/>,exportConfig:!clientId?{table:'orders',clinicId:selectedClinicId,sort:`date_${sort.direction}`,columnFilters:filters}:undefined,hasActiveFilters:Boolean(search.trim()),onReset:()=>{setSearch('');setQ('');setPage(1)},searchValue:search,
+ toolbar={{filterSummary:<ActiveColumnFilters/>,exportConfig:!clientId?{table:'orders',clinicId:selectedClinicId,sort:`date_${sort.direction}`,columnFilters:filters,clientFields:clientSearchExportFields(clientFields)}:undefined,hasActiveFilters:Boolean(search.trim())||(showClientFields&&hasClientSearch(clientSearch.values)),onReset:()=>{setSearch('');setQ('');setPage(1);clientSearch.clear()},searchValue:search,
+searchFields:showClientFields?<ClientSearchFields values={clientSearch.values} onChange={clientSearch.setField}/>:undefined,
 onSearchChange:setSearch,
 searchPlaceholder:t('orderGroupSearch'),
 actions:<AddOrderMenu clientId={clientId} disabled={!capabilities.data||(currentUser?.role_level||1)<2}/>}}

@@ -13,6 +13,7 @@ from auth import get_current_user
 from services.exam_layout_catalog import company_layout_scope, layout_tree
 from services.prism_axis_compatibility import normalize_prism_axis_exam_data
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions
+from utils.client_field_search import ClientFieldSearch, client_field_params, matching_client_ids
 from utils.table_search import build_all_terms_search_condition, search_blob, spaced_concat, split_search_terms
 from security.scope import (
     apply_clinic_user_scope,
@@ -25,7 +26,7 @@ from services.softoptic_entries import CONTACT_CHECK_TYPE, CONTACT_ORDER_TYPE, c
 
 router = APIRouter(prefix="/exams", tags=["exams"])
 
-def exam_list_query(db, current_user, clinic_id, search, test_name, type, order, filters=None):
+def exam_list_query(db, current_user, clinic_id, search, test_name, type, order, filters=None, client_fields: ClientFieldSearch | None = None):
     """Get paginated exams with user and client information in a single query"""
     base_query = db.query(
         OpticalExam,
@@ -67,6 +68,9 @@ def exam_list_query(db, current_user, clinic_id, search, test_name, type, order,
         ))
     if term_conditions:
         base_query = base_query.filter(and_(*term_conditions))
+    client_ids = matching_client_ids(client_fields, db)
+    if client_ids is not None:
+        base_query = base_query.filter(OpticalExam.client_id.in_(client_ids))
     base_query = base_query.filter(*build_column_filter_conditions(filters, {
         "exam_date": ColumnFilter(OpticalExam.exam_date, "date"),
         "test_name": ColumnFilter(OpticalExam.test_name, "options"),
@@ -128,10 +132,11 @@ def get_enriched_exams(
     filters: Optional[str] = Query(None, description="JSON column filters: exam_date|test_name|client|clinic|examiner"),
     include_total: bool = Query(True, description="Include the exact total count"),
     count_only: bool = Query(False, description="Return only the exact total count"),
+    client_fields: ClientFieldSearch = Depends(client_field_params),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    base_query = exam_list_query(db, current_user, clinic_id, search, test_name, type, order, filters)
+    base_query = exam_list_query(db, current_user, clinic_id, search, test_name, type, order, filters, client_fields)
     total = base_query.order_by(None).count() if include_total or count_only else None
     if count_only:
         return {"items": [], "total": total or 0, "has_more": False}

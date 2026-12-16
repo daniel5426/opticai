@@ -1,5 +1,6 @@
 import { parseColumnFilters } from './column-filters';
 import { apiClient } from './api-client';
+import { clientSearchApiParams, type ClientSearchFields } from './client-search-fields';
 import { groupRequest, type OrderGroup, type OrderKind } from './order-groups';
 import type { Client, Order } from './db/schema-interface';
 
@@ -14,6 +15,8 @@ export interface OrderListOptions {
   direction: 'asc' | 'desc';
   /** The legacy list supports clinic selection. */
   filters?: string;
+  /** Dedicated client fields; the grouped list only. */
+  clientFields?: ClientSearchFields;
 }
 export interface OrderListPage { items: OrderGroup[]; total: number | null; hasMore?: boolean }
 
@@ -48,9 +51,10 @@ export function legacyOrderRow(order: Partial<Order> & { __contact?: boolean; cl
 }
 
 export async function loadOrderList(backend: OrderListBackend, options: OrderListOptions): Promise<OrderListPage> {
-  const { clinicId, clientId, page, q, kind, status, direction, filters } = options;
+  const { clinicId, clientId, page, q, kind, status, direction, filters, clientFields } = options;
   if (backend === 'groups') {
-    return groupRequest<OrderListPage>(`?${clinicId === undefined ? "" : `clinic_id=${clinicId}&`}${clientId ? `client_id=${clientId}` : ''}&limit=25&offset=${(page - 1) * 25}&q=${encodeURIComponent(q)}&kind=${kind}&status=${encodeURIComponent(status)}&order=date_${direction}${filters ? `&filters=${encodeURIComponent(filters)}` : ''}`);
+    const fieldParams = new URLSearchParams(clientSearchApiParams(clientFields)).toString();
+    return groupRequest<OrderListPage>(`?${clinicId === undefined ? "" : `clinic_id=${clinicId}&`}${clientId ? `client_id=${clientId}` : ''}&limit=25&offset=${(page - 1) * 25}&q=${encodeURIComponent(q)}&kind=${kind}&status=${encodeURIComponent(status)}&order=date_${direction}${filters ? `&filters=${encodeURIComponent(filters)}` : ''}${fieldParams ? `&${fieldParams}` : ''}`);
   }
   const selectedClinics = parseColumnFilters(filters).clinic;
   if (!clientId) {

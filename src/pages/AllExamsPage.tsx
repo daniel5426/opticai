@@ -1,4 +1,6 @@
 import { affectsFamily } from "@/lib/record-changes";
+import { ClientSearchFields } from "@/components/client-search-fields"
+import { clientSearchExportFields, clientSearchUrlValues, hasClientSearch, tableSearchKey, useClientSearchFields } from "@/lib/client-search-fields"
 import { TableExportProvider } from "@/components/table-export/context";
 import { ClinicFilterDefault } from "@/components/column-filter"
 import { useCompanyClinicFilter } from "@/hooks/client/useCompanyClinicFilter"
@@ -33,7 +35,14 @@ export default function AllExamsPage() {
   const [total, setTotal] = useState<number | null>(null)
   const [hasMore, setHasMore] = useState(false)
   const [searchInput, setSearchInput] = useState(search.q)
-  const { startSearchRequest, updateLatestSearch } = useLatestTableSearchRequest(searchInput)
+  const committedClientSearch = React.useMemo(
+    () => ({ firstName: search.firstName, lastName: search.lastName, idNumber: search.idNumber, phone: search.phone }),
+    [search.firstName, search.lastName, search.idNumber, search.phone]
+  )
+  const clientSearch = useClientSearchFields(committedClientSearch, (fields) =>
+    void navigate({ to: "/exams", search: buildSearchState({ ...clientSearchUrlValues(fields), page: 1 }) })
+  )
+  const { startSearchRequest, updateLatestSearch } = useLatestTableSearchRequest(tableSearchKey(searchInput, clientSearch.values))
   const activeSort = React.useMemo(
     () => parseSortSearch(search.sort, { key: "exam_date", direction: "desc" }),
     [search.sort]
@@ -58,18 +67,22 @@ export default function AllExamsPage() {
   })
 
   useEffect(() => {
-    updateLatestSearch(search.q)
+    updateLatestSearch(tableSearchKey(search.q, committedClientSearch))
     setSearchInput((current) => (current.trim() === search.q ? current : search.q))
-  }, [search.q, updateLatestSearch])
+  }, [search.q, committedClientSearch, updateLatestSearch])
 
   const handleSearchInputChange = (value: string) => {
-    updateLatestSearch(value)
+    updateLatestSearch(tableSearchKey(value, clientSearch.values))
     setSearchInput(value)
   }
 
   const buildSearchState = useCallback(
     (
       overrides?: Partial<{
+        firstName: string
+        lastName: string
+        idNumber: string
+        phone: string
         q: string
         page: number
         testName: string
@@ -80,6 +93,7 @@ export default function AllExamsPage() {
       return buildTableSearch(
         {
           q: searchInput.trim(),
+          ...committedClientSearch,
           page: search.page,
           testName: search.testName,
           sort: search.sort,
@@ -95,7 +109,7 @@ export default function AllExamsPage() {
         }
       )
     },
-    [search.filters, search.page, search.sort, search.testName, searchInput]
+    [search.filters, search.page, search.sort, search.testName, searchInput, committedClientSearch]
   )
 
   useEffect(() => {
@@ -107,10 +121,10 @@ export default function AllExamsPage() {
       })
     }, TABLE_SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(t)
-  }, [buildSearchState, navigate, search.q, searchInput])
+  }, [buildSearchState, navigate, search.q, searchInput, committedClientSearch])
 
   const loadData = useCallback(async (background = false) => {
-    const canCommit = startSearchRequest(search.q)
+    const canCommit = startSearchRequest(tableSearchKey(search.q, committedClientSearch))
     try {
       if (!background) setLoading(true)
       setTotal(null)
@@ -120,6 +134,7 @@ export default function AllExamsPage() {
         offset,
         order: sortToOrder(activeSort, "exam_date_desc"),
         q: search.q || undefined,
+        clientFields: committedClientSearch,
         testName: search.testName !== ALL_FILTER_VALUE ? search.testName : undefined,
         columnFilters: search.filters || undefined,
         includeTotal: false
@@ -140,7 +155,7 @@ export default function AllExamsPage() {
         setLoading(false)
       }
     }
-  }, [activeSort, clinicFilter.clinicId, currentClinic, pageSize, search.page, search.q, search.testName, search.filters, startSearchRequest])
+  }, [activeSort, clinicFilter.clinicId, currentClinic, pageSize, search.page, search.q, search.testName, search.filters, startSearchRequest, committedClientSearch])
 
   useEffect(() => {
     if (currentClinic) {
@@ -178,7 +193,7 @@ export default function AllExamsPage() {
   }, [loadData, queryClient])
 
   return (
-    <TableExportProvider value={{ table: "exams", clinicId: clinicFilter.clinicId, sort: sortToOrder(activeSort, "exam_date_desc") }}>
+    <TableExportProvider value={{ table: "exams", clinicId: clinicFilter.clinicId, sort: sortToOrder(activeSort, "exam_date_desc"), clientFields: clientSearchExportFields(committedClientSearch) }}>
     <ClinicFilterDefault clinicId={clinicFilter.currentClinicId}>
       <SiteHeader title={t("exams")} />
       <TableListPageContent>
@@ -189,6 +204,9 @@ export default function AllExamsPage() {
           onExamDeleteFailed={handleExamDeleteFailed}
           searchQuery={searchInput}
           onSearchChange={handleSearchInputChange}
+          searchFields={<ClientSearchFields values={clientSearch.values} onChange={clientSearch.setField} />}
+          searchFieldsActive={hasClientSearch(clientSearch.values)}
+          onResetSearchFields={clientSearch.clear}
           serverFiltered={true}
           testNameFilter={search.testName}
           testNameOptions={examTestNames}

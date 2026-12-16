@@ -43,6 +43,10 @@ interface FilesTableProps {
   }
   searchQuery?: string
   onSearchChange?: (query: string) => void
+  /** Dedicated client search fields shown before the free-text search. */
+  searchFields?: React.ReactNode
+  searchFieldsActive?: boolean
+  onResetSearchFields?: () => void
   serverFiltered?: boolean
   fileCategoryFilter?: string
   onFileCategoryFilterChange?: (value: string) => void
@@ -65,6 +69,9 @@ export function FilesTable({
   pagination,
   searchQuery: externalSearch,
   onSearchChange,
+  searchFields,
+  searchFieldsActive = false,
+  onResetSearchFields,
   serverFiltered = false,
   fileCategoryFilter: externalFileCategoryFilter,
   onFileCategoryFilterChange,
@@ -441,8 +448,10 @@ export function FilesTable({
         onSearchChange={(value) => (onSearchChange ? onSearchChange(value) : setSearchQuery(value))}
         searchPlaceholder="חיפוש מסמכים…"
         filterSummary={<ActiveColumnFilters />}
-        hasActiveFilters={Boolean(searchValue.trim())}
+        searchFields={searchFields}
+        hasActiveFilters={Boolean(searchValue.trim()) || searchFieldsActive}
         onReset={() => {
+          onResetSearchFields?.()
           if (onSearchChange) onSearchChange("")
           else setSearchQuery("")
         }}

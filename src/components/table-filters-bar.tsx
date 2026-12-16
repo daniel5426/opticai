@@ -68,6 +68,8 @@ interface TableFiltersBarProps {
   onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
   searchAriaLabel?: string;
+  /** Dedicated search inputs (e.g. client fields), placed before the free-text search. */
+  searchFields?: React.ReactNode;
   filters?: TableFiltersBarSelect[];
   filterSummary?: React.ReactNode;
   inlineControls?: React.ReactNode;
@@ -87,6 +89,7 @@ export function TableFiltersBar({
   onSearchChange,
   searchPlaceholder,
   searchAriaLabel,
+  searchFields,
   filters = [],
   filterSummary,
   inlineControls,
@@ -172,6 +175,8 @@ export function TableFiltersBar({
           dir="ltr"
           className={controlsOrder}
         >
+          {searchFields}
+
           {onSearchChange ? (
             <div
               className="relative min-w-[min(220px,100%)] flex-1 md:max-w-[320px]"

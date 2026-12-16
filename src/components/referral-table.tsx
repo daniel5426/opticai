@@ -38,6 +38,10 @@ interface ReferralTableProps {
   }
   searchQuery?: string
   onSearchChange?: (query: string) => void
+  /** Dedicated client search fields shown before the free-text search. */
+  searchFields?: React.ReactNode
+  searchFieldsActive?: boolean
+  onResetSearchFields?: () => void
   serverFiltered?: boolean
   urgencyFilter?: string
   onUrgencyFilterChange?: (value: string) => void
@@ -75,6 +79,9 @@ export function ReferralTable({
   pagination,
   searchQuery: externalSearch,
   onSearchChange,
+  searchFields,
+  searchFieldsActive = false,
+  onResetSearchFields,
   serverFiltered = false,
   urgencyFilter: externalUrgencyFilter,
   onUrgencyFilterChange,
@@ -306,8 +313,10 @@ export function ReferralTable({
         onSearchChange={(value) => (onSearchChange ? onSearchChange(value) : setSearchTerm(value))}
         searchPlaceholder="חיפוש הפניות…"
         filterSummary={<ActiveColumnFilters />}
-        hasActiveFilters={Boolean(searchValue.trim())}
+        searchFields={searchFields}
+        hasActiveFilters={Boolean(searchValue.trim()) || searchFieldsActive}
         onReset={() => {
+          onResetSearchFields?.()
           if (onSearchChange) onSearchChange("")
           else setSearchTerm("")
         }}

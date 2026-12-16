@@ -7,6 +7,7 @@ from models import Referral, Client, User, ReferralEye, Clinic
 from sqlalchemy import func
 from schemas import ReferralCreate, ReferralUpdate, Referral as ReferralSchema
 from auth import get_current_user
+from utils.client_field_search import ClientFieldSearch, client_field_conditions, client_field_params
 from utils.table_search import build_all_terms_search_condition, search_blob, spaced_concat
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions
 from security.scope import (
@@ -20,7 +21,7 @@ from services.trash_service import move_to_trash
 
 router = APIRouter(prefix="/referrals", tags=["referrals"])
 
-def referral_list_query(db, current_user, clinic_id, search, urgency_level, referral_type, order, filters=None):
+def referral_list_query(db, current_user, clinic_id, search, urgency_level, referral_type, order, filters=None, client_fields: ClientFieldSearch | None = None):
     base = (
         db.query(
             Referral,
@@ -47,6 +48,7 @@ def referral_list_query(db, current_user, clinic_id, search, urgency_level, refe
     )
     if search_condition is not None:
         base = base.filter(search_condition)
+    base = base.filter(*client_field_conditions(client_fields))
     base = base.filter(*build_column_filter_conditions(filters, {
         "clinic": lookup_filter(Referral.clinic_id),
         "date": ColumnFilter(Referral.date, "date"),
@@ -84,10 +86,11 @@ def get_referrals_paginated(
     filters: Optional[str] = Query(None, description="JSON column filters: date|type|client|urgency|recipient"),
     include_total: bool = Query(True, description="Include the exact total count"),
     count_only: bool = Query(False, description="Return only the exact total count"),
+    client_fields: ClientFieldSearch = Depends(client_field_params),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    base = referral_list_query(db, current_user, clinic_id, search, urgency_level, referral_type, order, filters)
+    base = referral_list_query(db, current_user, clinic_id, search, urgency_level, referral_type, order, filters, client_fields)
     total = base.count() if include_total or count_only else None
     if count_only:
         return {"items": [], "total": total or 0, "has_more": False}

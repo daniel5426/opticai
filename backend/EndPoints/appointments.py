@@ -10,6 +10,7 @@ from models import Appointment, Client, User, Clinic
 from schemas import AppointmentCreate, AppointmentUpdate, AppointmentStatusUpdate, Appointment as AppointmentSchema
 from auth import get_current_user
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions
+from utils.client_field_search import ClientFieldSearch, client_field_conditions, client_field_params
 from utils.table_search import build_all_terms_search_condition, search_blob, spaced_concat
 from sqlalchemy import func
 from security.scope import (
@@ -87,7 +88,7 @@ def create_appointment(
         print(f"Traceback: {traceback.format_exc()}")
         raise HTTPException(status_code=422, detail=f"Error creating appointment: {str(e)}")
 
-def appointment_list_query(db, current_user, clinic_id, search, exam_name, date_scope, order, filters=None):
+def appointment_list_query(db, current_user, clinic_id, search, exam_name, date_scope, order, filters=None, client_fields: ClientFieldSearch | None = None):
     # Build base query with joins to include client and user names
     base = (
         db.query(
@@ -120,6 +121,7 @@ def appointment_list_query(db, current_user, clinic_id, search, exam_name, date_
     )
     if search_condition is not None:
         base = base.filter(search_condition)
+    base = base.filter(*client_field_conditions(client_fields))
     base = base.filter(*build_column_filter_conditions(filters, {
         "clinic": lookup_filter(Appointment.clinic_id),
         "date": ColumnFilter(Appointment.date, "date"),
@@ -160,10 +162,11 @@ def get_appointments_paginated(
     filters: Optional[str] = Query(None, description="JSON column filters: date|time|client|exam_name|examiner|note"),
     include_total: bool = Query(True, description="Include the exact total count"),
     count_only: bool = Query(False, description="Return only the exact total count"),
+    client_fields: ClientFieldSearch = Depends(client_field_params),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    base = appointment_list_query(db, current_user, clinic_id, search, exam_name, date_scope, order, filters)
+    base = appointment_list_query(db, current_user, clinic_id, search, exam_name, date_scope, order, filters, client_fields)
     total = base.count() if include_total or count_only else None
     if count_only:
         return {"items": [], "total": total or 0, "has_more": False}

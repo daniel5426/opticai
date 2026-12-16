@@ -1,3 +1,4 @@
+import type { ClientSearchFields } from "@/lib/client-search-fields";
 /// <reference path="../../types/electron.d.ts" />
 import { Referral, ReferralEye } from './schema-interface';
 import { apiClient } from '../api-client';
@@ -32,7 +33,7 @@ export async function getAllReferrals(clinicId?: number): Promise<Referral[]> {
 
 export async function getPaginatedReferrals(
   clinicId?: number,
-  options?: { limit?: number; offset?: number; order?: string; q?: string; urgencyLevel?: string; referralType?: string; columnFilters?: string; includeTotal?: boolean; countOnly?: boolean }
+  options?: { limit?: number; offset?: number; order?: string; q?: string; urgencyLevel?: string; referralType?: string; columnFilters?: string; includeTotal?: boolean; countOnly?: boolean; clientFields?: ClientSearchFields }
 ): Promise<{ items: Referral[]; total: number | null; hasMore: boolean }> {
   try {
     const effectiveOptions = options ?? { limit: 25, offset: 0, order: 'date_desc' as const };

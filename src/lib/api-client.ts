@@ -1,4 +1,5 @@
 import { notifyRecordWrite } from "./record-changes";
+import { appendClientSearchParams, type ClientSearchFields } from "./client-search-fields";
 import type { InventoryImportPreview, InventoryImportRow, ImportDiagnostic } from './inventory-import';
 import { normalizeApiBaseUrl } from '@/services/api-base-url';
 import { getActiveLocale } from "@/localization/locale";
@@ -813,7 +814,7 @@ class ApiClient {
 
   async getClientsPaginated(
     clinicId?: number,
-    options?: { limit?: number; offset?: number; order?: string; q?: string; gender?: string; columnFilters?: string; nationalIdExact?: string; excludeClientId?: number; allClinics?: boolean; includeTotal?: boolean; countOnly?: boolean }
+    options?: { limit?: number; offset?: number; order?: string; q?: string; gender?: string; columnFilters?: string; nationalIdExact?: string; excludeClientId?: number; allClinics?: boolean; includeTotal?: boolean; countOnly?: boolean; clientFields?: ClientSearchFields }
   ) {
     const params = new URLSearchParams();
     if (options?.nationalIdExact !== undefined) params.append('national_id_exact', options.nationalIdExact);
@@ -824,6 +825,7 @@ class ApiClient {
     if (options?.offset !== undefined) params.append('offset', String(options.offset));
     if (options?.order) params.append('order', options.order);
     if (options?.q) params.append('search', options.q);
+    appendClientSearchParams(params, options?.clientFields);
     if (options?.gender && options.gender !== 'all') params.append('gender', options.gender);
     if (options?.includeTotal === false) params.append('include_total', 'false');
     if (options?.columnFilters) params.append('filters', options.columnFilters);
@@ -857,13 +859,14 @@ class ApiClient {
   }
 
   // Referrals pagination
-  async getReferralsPaginated(clinicId?: number, options?: { limit?: number; offset?: number; order?: string; q?: string; urgencyLevel?: string; referralType?: string; columnFilters?: string; includeTotal?: boolean; countOnly?: boolean }) {
+  async getReferralsPaginated(clinicId?: number, options?: { limit?: number; offset?: number; order?: string; q?: string; urgencyLevel?: string; referralType?: string; columnFilters?: string; includeTotal?: boolean; countOnly?: boolean; clientFields?: ClientSearchFields }) {
     const params = new URLSearchParams();
     if (clinicId) params.append('clinic_id', clinicId.toString());
     if (options?.limit !== undefined) params.append('limit', String(options.limit));
     if (options?.offset !== undefined) params.append('offset', String(options.offset));
     if (options?.order) params.append('order', options.order);
     if (options?.q) params.append('search', options.q);
+    appendClientSearchParams(params, options?.clientFields);
     if (options?.urgencyLevel && options.urgencyLevel !== 'all') params.append('urgency_level', options.urgencyLevel);
     if (options?.referralType && options.referralType !== 'all') params.append('type', options.referralType);
     if (options?.columnFilters) params.append('filters', options.columnFilters);
@@ -891,13 +894,14 @@ class ApiClient {
   }
 
   // Files pagination
-  async getFilesPaginated(clinicId?: number, options?: { limit?: number; offset?: number; order?: string; q?: string; fileCategory?: string; columnFilters?: string; includeTotal?: boolean; countOnly?: boolean }) {
+  async getFilesPaginated(clinicId?: number, options?: { limit?: number; offset?: number; order?: string; q?: string; fileCategory?: string; columnFilters?: string; includeTotal?: boolean; countOnly?: boolean; clientFields?: ClientSearchFields }) {
     const params = new URLSearchParams();
     if (clinicId) params.append('clinic_id', clinicId.toString());
     if (options?.limit !== undefined) params.append('limit', String(options.limit));
     if (options?.offset !== undefined) params.append('offset', String(options.offset));
     if (options?.order) params.append('order', options.order);
     if (options?.q) params.append('search', options.q);
+    appendClientSearchParams(params, options?.clientFields);
     if (options?.fileCategory && options.fileCategory !== 'all') params.append('file_category', options.fileCategory);
     if (options?.includeTotal === false) params.append('include_total', 'false');
     if (options?.columnFilters) params.append('filters', options.columnFilters);
@@ -907,13 +911,14 @@ class ApiClient {
   }
 
   // Appointments pagination
-  async getAppointmentsPaginated(clinicId?: number, options?: { limit?: number; offset?: number; order?: string; q?: string; dateScope?: string; examName?: string; columnFilters?: string; includeTotal?: boolean; countOnly?: boolean }) {
+  async getAppointmentsPaginated(clinicId?: number, options?: { limit?: number; offset?: number; order?: string; q?: string; dateScope?: string; examName?: string; columnFilters?: string; includeTotal?: boolean; countOnly?: boolean; clientFields?: ClientSearchFields }) {
     const params = new URLSearchParams();
     if (clinicId) params.append('clinic_id', clinicId.toString());
     if (options?.limit !== undefined) params.append('limit', String(options.limit));
     if (options?.offset !== undefined) params.append('offset', String(options.offset));
     if (options?.order) params.append('order', options.order);
     if (options?.q) params.append('search', options.q);
+    appendClientSearchParams(params, options?.clientFields);
     if (options?.dateScope && options.dateScope !== 'all') params.append('date_scope', options.dateScope);
     if (options?.examName && options.examName !== 'all') params.append('exam_name', options.examName);
     if (options?.includeTotal === false) params.append('include_total', 'false');
@@ -1185,7 +1190,7 @@ class ApiClient {
     });
   }
 
-  async getEnrichedExams(type?: string, clinicId?: number, options?: { limit?: number; offset?: number; order?: string; q?: string; testName?: string; columnFilters?: string; includeTotal?: boolean; countOnly?: boolean }) {
+  async getEnrichedExams(type?: string, clinicId?: number, options?: { limit?: number; offset?: number; order?: string; q?: string; testName?: string; columnFilters?: string; includeTotal?: boolean; countOnly?: boolean; clientFields?: ClientSearchFields }) {
     const params = new URLSearchParams();
     if (type) params.append('type', type);
     if (clinicId) params.append('clinic_id', clinicId.toString());
@@ -1193,6 +1198,7 @@ class ApiClient {
     if (options?.offset !== undefined) params.append('offset', String(options.offset));
     if (options?.order) params.append('order', options.order);
     if (options?.q) params.append('search', options.q);
+    appendClientSearchParams(params, options?.clientFields);
     if (options?.testName && options.testName !== 'all') params.append('test_name', options.testName);
     if (options?.includeTotal === false) params.append('include_total', 'false');
     if (options?.columnFilters) params.append('filters', options.columnFilters);
