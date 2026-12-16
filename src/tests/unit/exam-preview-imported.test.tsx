@@ -9,7 +9,7 @@ const fixture = vi.hoisted(() => ({ pageData: vi.fn() }));
 
 vi.mock("@/lib/db/exams-db", () => ({ getExamPageData: fixture.pageData }));
 vi.mock("@/hooks/client/useClientDominantEye", () => ({
-  normalizeDominantEye: () => null,
+  normalizeDominantEye: (eye: string | null) => eye,
   useClientDominantEye: () => ({ data: null }),
 }));
 // The cards themselves are not under test: show which ones the preview lays out.
@@ -23,7 +23,7 @@ afterEach(cleanup);
 
 // A SoftOptic glasses exam: no layout of its own, filled components only.
 const softopticExam = {
-  exam: { id: 5, client_id: 7, test_name: "ביקורת", type: "exam", exam_date: "2024-03-01" },
+  exam: { id: 5, client_id: 7, test_name: "ביקורת", type: "exam", exam_date: "2024-03-01", dominant_eye: "L" },
   chosen_active_instance_id: 11,
   instances: [{
     instance: { id: 11, layout_id: null, layout_data: null, is_active: true },
@@ -47,4 +47,13 @@ test("the quick preview shows the cards of an imported exam without a layout", a
   render(<ExamPreviewModal isOpen examId={5} onClose={() => {}} />);
   const cards = await screen.findAllByTestId("card");
   expect(cards.map((card) => card.textContent)).toEqual(expect.arrayContaining(["subjective", "final-subjective"]));
+});
+
+test("names the dominant eye in the preview header in the app's language", async () => {
+  const i18n = (await import("@/localization/i18n")).default;
+  await i18n.changeLanguage("he");
+  fixture.pageData.mockResolvedValue(softopticExam);
+  render(<ExamPreviewModal isOpen examId={5} onClose={() => {}} />);
+  expect(await screen.findByText(/עין שמאל/)).toBeTruthy();
+  expect(screen.queryByText(/: left/)).toBeNull();
 });
