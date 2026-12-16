@@ -97,6 +97,9 @@ export function ProductsOrderEntry({ workspace, clinicId, sole, billing }: Produ
   // Saving clears the workspace's copy, so report again even when nothing changed.
   useEffect(() => { if (load === "ready") onChange(key, snapshot); }, [key, onChange, load, snapshot, saves]);
 
+  // Saving closes the fields for a moment; the last typed product must not take the focus again.
+  useEffect(() => { if (!editing) setFocusSlot(undefined); }, [editing]);
+
   const pick = (variant: CatalogVariant) => {
     const current = state.current;
     const currency = billing.billingFormData.currency || "ILS";
@@ -152,7 +155,7 @@ export function ProductsOrderEntry({ workspace, clinicId, sole, billing }: Produ
         summary: sole,
         items: controls => (
           <OrderSection title={t("productsOrder.title")}>
-            {editing && <div className="mb-3"><ProductPicker clinicId={clinicId} onPick={pick} onAddFree={addFree} /></div>}
+            {editing && <div className="mb-3"><ProductPicker clinicId={clinicId} autoFocus={!orderId && !items.length} onPick={pick} onAddFree={addFree} /></div>}
             <ProductsTable items={items} selections={selections} editing={editing} focusSlot={focusSlot} controls={controls}
               onOrderFromSupplier={component => setSelections(previous => previous.map(item => item.component === component ? { ...item, fulfillment_source: "supplier_ordered" } : item))} />
           </OrderSection>

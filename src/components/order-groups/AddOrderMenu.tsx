@@ -106,7 +106,7 @@ export function AddOrderMenu({ clientId, disabled, products = true }: {
             </DropdownMenuItem>)}
           </DropdownMenuSubContent></DropdownMenuPortal>
         </DropdownMenuSub>)}
-        {products && <DropdownMenuItem onSelect={() => select({ kind: 'products' })}>{t('orderGroupProducts')}</DropdownMenuItem>}
+        {products && <DropdownMenuItem dir="ltr" onSelect={() => select({ kind: 'products' })}><span dir={direction}>{t('orderGroupProducts')}</span></DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
     <ClientSelectModal isOpen={pending !== null} onClose={() => setPending(null)} onClientSelect={id => {

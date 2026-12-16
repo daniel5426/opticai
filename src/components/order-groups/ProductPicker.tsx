@@ -7,12 +7,14 @@ import { Input } from "@/components/ui/input";
 import { ProductBarcodeScan } from "@/components/inventory/BarcodeScanButton";
 import { catalogProductName } from "@/components/inventory/InventoryCatalogCombobox";
 import { apiClient } from "@/lib/api-client";
+import { formatBillingAmount } from "@/lib/billing-payment-status";
 import { inventoryVariantDescription, type CatalogVariant } from "@/lib/inventory";
 import { useAppLocale } from "@/localization/use-app-locale";
 import { cn } from "@/utils/tailwind";
 
 interface ProductPickerProps {
   clinicId?: number;
+  autoFocus?: boolean;
   onPick: (variant: CatalogVariant) => void;
   onAddFree: (description: string) => void;
 }
@@ -20,9 +22,9 @@ interface ProductPickerProps {
 const RESULT_LIMIT = 20;
 
 /** One field that adds products: pick from the catalogue, scan or type a code, or type any name and press Enter. */
-export function ProductPicker({ clinicId, onPick, onAddFree }: ProductPickerProps) {
+export function ProductPicker({ clinicId, autoFocus, onPick, onAddFree }: ProductPickerProps) {
   const { t } = useTranslation();
-  const { direction } = useAppLocale();
+  const { direction, locale } = useAppLocale();
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -94,6 +96,7 @@ export function ProductPicker({ clinicId, onPick, onAddFree }: ProductPickerProp
           <div className="min-w-0 flex-1">
             <Input
               ref={input}
+              autoFocus={autoFocus}
               role="combobox"
               aria-expanded={open}
               aria-controls={listId}
@@ -135,11 +138,11 @@ export function ProductPicker({ clinicId, onPick, onAddFree }: ProductPickerProp
                     aria-selected={highlighted === index} className={optionClass(index)} onClick={() => pick(variant)}>
                     <PackageCheck aria-hidden="true" className="text-primary size-4 shrink-0" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{catalogProductName(variant)}</span>
+                      <span className="block font-medium break-words">{catalogProductName(variant)}</span>
                       {details && <span className="text-muted-foreground block truncate text-xs">{details}</span>}
                     </span>
                     {variant.default_retail != null && (
-                      <bdi dir="ltr" className="text-muted-foreground shrink-0 text-xs tabular-nums">{variant.default_retail} {variant.currency}</bdi>
+                      <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{formatBillingAmount(variant.default_retail, variant.currency, locale)}</span>
                     )}
                     <Badge variant={available > 0 ? "outline" : "secondary"} className="shrink-0">
                       {available > 0 ? t("orderWorkspace.catalogAvailable", { count: available }) : t("productsOrder.supplierOrder")}
