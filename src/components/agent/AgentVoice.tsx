@@ -6,7 +6,7 @@ import { LiveWaveform } from '@/components/ui/live-waveform';
 import { usePrysmAgent } from '@/contexts/PrysmAgentContext';
 import { useUser } from '@/contexts/UserContext';
 import { useAppLocale } from '@/localization/use-app-locale';
-import { readVoiceShortcut, shortcutFromEvent } from '@/lib/agent-voice-preferences';
+import { isTypingTarget, readVoiceShortcut, shortcutBelongsToTyping, shortcutFromEvent } from '@/lib/agent-voice-preferences';
 import { capturePageContext, type AgentPageContext, withSubmissionContext } from '@/lib/agent-page-context';
 import { useAgentSubmission } from '@/services/agent-submission';
 
@@ -71,10 +71,12 @@ export function AgentVoiceCapture() {
   React.useEffect(() => {
     const down = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { if (state !== 'idle') {event.preventDefault(); cancel();} return; }
-      if (event.key === 'Enter' && !event.isComposing && !event.repeat && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && (state === 'recording' || state === 'ready')) {
+      // Enter sends a recording, but never instead of Enter in a field outside the assistant (a form, a search).
+      const typingElsewhere = isTypingTarget(event.target) && !(event.target as HTMLElement).closest('.agent-workspace');
+      if (event.key === 'Enter' && !typingElsewhere && !event.isComposing && !event.repeat && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && (state === 'recording' || state === 'ready')) {
         event.preventDefault(); event.stopPropagation(); send(); return;
       }
-      if (!shortcut || event.repeat || event.isComposing || shortcutFromEvent(event) !== shortcut) return;
+      if (!shortcut || event.repeat || event.isComposing || shortcutFromEvent(event) !== shortcut || shortcutBelongsToTyping(event)) return;
       event.preventDefault(); void start(true);
     };
     const up = (event: KeyboardEvent) => {if (active.current && holdShortcut.current && (shortcut.split('+').includes(event.code) || ['Shift','Control','Alt','Meta'].includes(event.key))) {event.preventDefault(); send();}};

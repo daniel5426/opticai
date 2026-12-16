@@ -169,8 +169,10 @@ describe('click to record', () => {
   it('sends on Enter before a focused editor can submit a separate draft', async () => {
     const editorKey = vi.fn();
     const view = mount();
+    // The assistant's own composer: Enter there sends the recording.
+    const workspace = document.createElement('div'); workspace.className = 'agent-workspace';
     const editor = document.createElement('textarea');
-    view.container.appendChild(editor);
+    workspace.appendChild(editor); view.container.appendChild(workspace);
     editor.addEventListener('keydown', editorKey);
     fireEvent.click(screen.getByRole('button', {name:'Record a voice message'}));
     await screen.findByRole('button', {name:'Send', exact:true});
@@ -188,6 +190,33 @@ describe('click to record', () => {
     fireEvent.keyDown(window, {key:'Enter', code:'Enter', repeat:true});
     expect(mock.submit).not.toHaveBeenCalled();
     expect(mock.stopTrack).not.toHaveBeenCalled();
+  });
+
+  it('leaves Enter to a form field outside the assistant while recording', async () => {
+    const view = mount();
+    const field = document.createElement('input');
+    view.container.appendChild(field);
+    fireEvent.click(screen.getByRole('button', {name:'Record a voice message'}));
+    await screen.findByRole('button', {name:'Send', exact:true});
+    const event = new KeyboardEvent('keydown', {key:'Enter', code:'Enter', bubbles:true, cancelable:true});
+    field.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(mock.submit).not.toHaveBeenCalled();
+  });
+
+  it('types Shift+Space into a field instead of starting a recording (a stuck Shift key)', async () => {
+    const view = mount();
+    const field = document.createElement('input');
+    const notes = document.createElement('textarea');
+    view.container.append(field, notes);
+    for (const target of [field, notes]) {
+      const event = new KeyboardEvent('keydown', {key:' ', code:'Space', shiftKey:true, bubbles:true, cancelable:true});
+      target.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(mock.getMedia).not.toHaveBeenCalled();
+    down();  // outside a field the shortcut still records
+    await waitFor(() => expect(mock.getMedia).toHaveBeenCalledTimes(1));
   });
 
   it('sends stopped audio on Enter', async () => {
