@@ -1,0 +1,50 @@
+import React from "react";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { ExamPreviewModal } from "@/components/exam/ExamPreviewModal";
+import { buildFullDataLayoutDataFromExamData } from "@/pages/exam-detail/imported-layout";
+import { parseLayoutData } from "@/pages/exam-detail/utils";
+
+const fixture = vi.hoisted(() => ({ pageData: vi.fn() }));
+
+vi.mock("@/lib/db/exams-db", () => ({ getExamPageData: fixture.pageData }));
+vi.mock("@/hooks/client/useClientDominantEye", () => ({
+  normalizeDominantEye: () => null,
+  useClientDominantEye: () => ({ data: null }),
+}));
+// The cards themselves are not under test: show which ones the preview lays out.
+vi.mock("@/components/exam/ExamGridLayout", () => ({
+  ExamGridLayout: ({ items }: { items: { type: string }[] }) => (
+    <ul>{items.map((item) => <li key={item.type} data-testid="card">{item.type}</li>)}</ul>
+  ),
+}));
+
+afterEach(cleanup);
+
+// A SoftOptic glasses exam: no layout of its own, filled components only.
+const softopticExam = {
+  exam: { id: 5, client_id: 7, test_name: "ביקורת", type: "exam", exam_date: "2024-03-01" },
+  chosen_active_instance_id: 11,
+  instances: [{
+    instance: { id: 11, layout_id: null, layout_data: null, is_active: true },
+    layout: { id: null, name: null, layout_data: null },
+    exam_data: {
+      subjective: { r_sph: -1.25, l_sph: -1, card_instance_id: "subjective-1" },
+      "final-subjective": { r_sph: -1.25, card_instance_id: "final-subjective-1" },
+      notes: { note: "", card_instance_id: "notes-1" },
+    },
+  }],
+};
+
+test("lays out an imported exam that has no layout from its filled components", () => {
+  const types = parseLayoutData(buildFullDataLayoutDataFromExamData(softopticExam.instances[0].exam_data, true)).items.map((item) => item.type);
+  expect(types).toEqual(expect.arrayContaining(["subjective", "final-subjective"]));
+  expect(types).not.toContain("notes");
+});
+
+test("the quick preview shows the cards of an imported exam without a layout", async () => {
+  fixture.pageData.mockResolvedValue(softopticExam);
+  render(<ExamPreviewModal isOpen examId={5} onClose={() => {}} />);
+  const cards = await screen.findAllByTestId("card");
+  expect(cards.map((card) => card.textContent)).toEqual(expect.arrayContaining(["subjective", "final-subjective"]));
+});
