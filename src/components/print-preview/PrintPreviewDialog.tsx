@@ -476,7 +476,7 @@ export function PrintPreviewDialog({ html, kind = "general", onClose }: { html: 
                 )}
               >
                 <span className="min-w-0 flex-1 space-y-0.5">
-                  <span className="block text-sm font-medium">{text("saveForAll")}</span>
+                  <span id="print-save-for-all-title" className="block text-sm font-medium">{text("saveForAll")}</span>
                   <span id="print-save-for-all-description" className="text-muted-foreground block text-xs leading-relaxed">
                     {savedForAll ? text("saveForAllOn") : text("saveForAllOff")}
                   </span>
@@ -485,6 +485,7 @@ export function PrintPreviewDialog({ html, kind = "general", onClose }: { html: 
                   className="mt-0.5"
                   checked={savedForAll}
                   onCheckedChange={toggleSavedForAll}
+                  aria-labelledby="print-save-for-all-title"
                   aria-describedby="print-save-for-all-description"
                 />
               </label>
