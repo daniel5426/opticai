@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Check, FileDown, FileText, Loader2, Mail, Minus, Plus, Printer, RectangleHorizontal, RectangleVertical } from "lucide-react";
+import { FileDown, FileText, Loader2, Mail, Minus, Plus, Printer, RectangleHorizontal, RectangleVertical } from "lucide-react";
 import * as ToggleGroupPrimitive from "@radix-ui/react-toggle-group";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -82,7 +82,7 @@ function SettingSelect({ label, value, onChange, options }: {
   );
 }
 
-/** Two or three choices side by side; the chosen one is filled with the primary colour and checked. */
+/** Two or three choices side by side; the chosen one is filled with the primary colour. */
 function Segmented<T extends string>({ label, value, onChange, options }: {
   label: string;
   value: T;
@@ -106,20 +106,14 @@ function Segmented<T extends string>({ label, value, onChange, options }: {
             key={option}
             value={option}
             className={cn(
-              "group relative flex h-10 min-w-0 items-center justify-center gap-2 rounded-lg border px-3 text-sm outline-none transition-colors",
-              "border-input bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+              "flex h-10 min-w-0 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium outline-none transition-colors",
+              "border-input bg-background text-foreground/80 hover:border-foreground/25 hover:bg-muted/60 hover:text-foreground",
               "focus-visible:ring-ring/50 focus-visible:ring-[3px]",
-              "data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary data-[state=on]:font-semibold data-[state=on]:ring-1 data-[state=on]:ring-primary",
+              "data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm",
             )}
           >
             <Icon className="h-4 w-4 shrink-0" />
             <span className="truncate">{optionLabel}</span>
-            <span
-              aria-hidden="true"
-              className="bg-primary text-primary-foreground absolute -top-1.5 -end-1.5 hidden h-4 w-4 items-center justify-center rounded-full group-data-[state=on]:flex"
-            >
-              <Check className="h-3 w-3" strokeWidth={3} />
-            </span>
           </ToggleGroupPrimitive.Item>
         ))}
       </ToggleGroupPrimitive.Root>
