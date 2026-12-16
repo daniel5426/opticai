@@ -5,7 +5,6 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -83,12 +82,13 @@ function SideInput({ label, value, onCommit }: { label: string; value: number; o
     else setDraft(String(value));
   };
   return (
-    <Input
+    // A plain field: the preview is mounted outside the user context the app's Input reads.
+    <input
       type="number"
       inputMode="numeric"
       min={CUSTOM_SIZE_MIN_MM}
       max={CUSTOM_SIZE_MAX_MM}
-      className="h-9 min-w-0 flex-1 text-center tabular-nums"
+      className="bg-field border-input focus-visible:border-ring h-9 min-w-0 flex-1 rounded-md border px-2 text-center text-sm tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       aria-label={label}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}

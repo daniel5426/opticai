@@ -28,3 +28,17 @@ it.each(['he', 'en', 'fr'])('switches an order to a DL envelope that fits the pa
   render(<PrintPreviewDialog html="<p>הזמנה</p>" kind="order" onClose={() => {}} />);
   expect(screen.getByRole('radio', { name: text('mediaEnvelope') })).toHaveAttribute('data-state', 'on');
 });
+
+it('takes a custom envelope size once a side is complete, short side first', async () => {
+  await i18n.changeLanguage('he');
+  const text = (key: string, options?: Record<string, unknown>) => i18n.t(`printPreview.${key}`, options);
+  localStorage.setItem('print-preview-settings:order', JSON.stringify({ paper: 'custom', customSize: { width: 120, height: 235 } }));
+  render(<PrintPreviewDialog html="<p>הזמנה</p>" kind="order" onClose={() => {}} />);
+
+  const longSide = screen.getByRole('spinbutton', { name: text('longSide', { unit: text('mm') }) });
+  fireEvent.change(longSide, { target: { value: '100' } });
+  expect(loadPrintSettings('order').customSize).toEqual({ width: 120, height: 235 });
+  fireEvent.blur(longSide);
+  expect(loadPrintSettings('order').customSize).toEqual({ width: 100, height: 120 });
+  expect(screen.getByRole('spinbutton', { name: text('shortSide', { unit: text('mm') }) })).toHaveValue(100);
+});
