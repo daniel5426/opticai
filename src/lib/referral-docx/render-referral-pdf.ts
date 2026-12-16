@@ -85,5 +85,5 @@ export async function renderReferralPdf(data: ReferralPrintModel) {
 }
 
 export async function printReferralPdf(data: ReferralPrintModel) {
-  return printHtml(renderReferralPdfHtml(data));
+  return printHtml(renderReferralPdfHtml(data), { kind: "referral" });
 }

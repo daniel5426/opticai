@@ -434,7 +434,7 @@ export function TeamHoursDashboard({ users, canEditShifts = false, canManageShif
         t,
         locale,
         dir: direction,
-      }));
+      }), { kind: "attendance" });
     } catch {
       toast.error(t("attendanceReportError"));
     } finally {

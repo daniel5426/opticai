@@ -1,4 +1,4 @@
-import type { PaperSize } from "./print-layout";
+import type { SizeMm, StandardPaper } from "./print-layout";
 
 export interface SystemPrinter {
   name: string;
@@ -9,7 +9,8 @@ export interface SystemPrinter {
 export interface PrintDocumentPayload {
   html: string;
   printerName?: string;
-  pageSize: PaperSize;
+  /** A standard paper name, or an envelope's portrait size in microns. */
+  pageSize: StandardPaper | SizeMm;
   landscape: boolean;
   copies: number;
   color: boolean;

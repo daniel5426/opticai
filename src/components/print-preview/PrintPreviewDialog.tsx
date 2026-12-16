@@ -1,5 +1,6 @@
 import * as React from "react";
-import { FileDown, Loader2, Minus, Plus, Printer, RectangleHorizontal, RectangleVertical } from "lucide-react";
+import { FileDown, FileText, Loader2, Mail, Minus, Plus, Printer, RectangleHorizontal, RectangleVertical } from "lucide-react";
+import * as ToggleGroupPrimitive from "@radix-ui/react-toggle-group";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -8,14 +9,19 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { exportHtmlToPdf, printInFrame } from "@/lib/pdf-exporter";
 import {
   buildPreviewDocument,
-  DEFAULT_PAGE_SETTINGS,
+  CUSTOM_SIZE_MAX_MM,
+  CUSTOM_SIZE_MIN_MM,
+  DEFAULT_ENVELOPE,
+  electronPageSize,
+  ENVELOPE_SIZES,
+  isEnvelope,
   MAX_SCALE,
   MIN_SCALE,
   mmToPx,
+  normalizeCustomSize,
   paginate,
   PAPER_SIZES,
   paperSizeMm,
@@ -23,40 +29,24 @@ import {
   serializeDocument,
   type MarginPreset,
   type Orientation,
-  type PageSettings,
   type PaperSize,
   type ScaleMode,
 } from "@/lib/print/print-layout";
 import type { SystemPrinter } from "@/lib/print/print-types";
+import {
+  DEFAULT_PRINTER,
+  isSavedForAllPrints,
+  loadPrintSettings,
+  saveForAllPrints,
+  stopSavingForAllPrints,
+  storePrintSettings,
+  type PrintKind,
+  type PrintSettings,
+} from "@/lib/print/print-settings";
+import { cn } from "@/utils/tailwind";
 import { useAppLocale } from "@/localization/use-app-locale";
 
-const STORAGE_KEY = "print-preview-settings";
-const DEFAULT_PRINTER = "__default__";
 const PREVIEW_PADDING_PX = 24;
-
-interface Settings extends PageSettings {
-  color: boolean;
-  printer: string;
-}
-
-/** Page setup is remembered between prints; the number of copies is not, so it never surprises. */
-function loadSettings(): Settings {
-  const defaults: Settings = { ...DEFAULT_PAGE_SETTINGS, color: true, printer: DEFAULT_PRINTER };
-  try {
-    const stored = { ...defaults, ...JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "{}") };
-    return stored.paper in PAPER_SIZES ? stored : defaults;
-  } catch {
-    return defaults;
-  }
-}
-
-function storeSettings(settings: Settings) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-  } catch {
-    // Remembering the settings is a convenience only.
-  }
-}
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -92,13 +82,80 @@ function SettingSelect({ label, value, onChange, options }: {
   );
 }
 
-export function PrintPreviewDialog({ html, onClose }: { html: string; onClose: () => void }) {
+/** Two or three choices side by side; the chosen one is filled with the primary colour. */
+function Segmented<T extends string>({ label, value, onChange, options }: {
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  options: Array<{ value: T; label: string; icon: React.ComponentType<{ className?: string }> }>;
+}) {
+  const { direction } = useAppLocale();
+  return (
+    <Field label={label}>
+      <ToggleGroupPrimitive.Root
+        type="single"
+        dir={direction}
+        aria-label={label}
+        value={value}
+        onValueChange={(next) => next && onChange(next as T)}
+        className="grid gap-2"
+        style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+      >
+        {options.map(({ value: option, label: optionLabel, icon: Icon }) => (
+          <ToggleGroupPrimitive.Item
+            key={option}
+            value={option}
+            className={cn(
+              "flex h-10 min-w-0 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium outline-none transition-colors",
+              "border-input bg-background text-foreground/80 hover:border-foreground/25 hover:bg-muted/60 hover:text-foreground",
+              "focus-visible:ring-ring/50 focus-visible:ring-[3px]",
+              "data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm",
+            )}
+          >
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="truncate">{optionLabel}</span>
+          </ToggleGroupPrimitive.Item>
+        ))}
+      </ToggleGroupPrimitive.Root>
+    </Field>
+  );
+}
+
+/** One side of a custom envelope; the page follows it once the value is complete, not at every keystroke. */
+function SideInput({ label, value, onCommit }: { label: string; value: number; onCommit: (value: number) => void }) {
+  const [draft, setDraft] = React.useState(String(value));
+  React.useEffect(() => setDraft(String(value)), [value]);
+  const commit = () => {
+    const mm = Number(draft);
+    if (Number.isFinite(mm) && mm > 0 && mm !== value) onCommit(mm);
+    else setDraft(String(value));
+  };
+  return (
+    // A plain field: the preview is mounted outside the user context the app's Input reads.
+    <input
+      type="number"
+      inputMode="numeric"
+      min={CUSTOM_SIZE_MIN_MM}
+      max={CUSTOM_SIZE_MAX_MM}
+      className="bg-field border-input focus-visible:border-ring h-9 min-w-0 flex-1 rounded-md border px-2 text-center text-sm tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      aria-label={label}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") commit();
+      }}
+    />
+  );
+}
+
+export function PrintPreviewDialog({ html, kind = "general", onClose }: { html: string; kind?: PrintKind; onClose: () => void }) {
   const { t } = useTranslation();
   const { direction } = useAppLocale();
   const text = (key: string, options?: Record<string, unknown>) => String(t(`printPreview.${key}`, options));
   const desktop = Boolean(window.electronAPI?.printDocument);
 
-  const [settings, setSettings] = React.useState(loadSettings);
+  const [settings, setSettings] = React.useState(() => loadPrintSettings(kind));
   const [copies, setCopies] = React.useState(1);
   const [printers, setPrinters] = React.useState<SystemPrinter[]>([]);
   const [pageCount, setPageCount] = React.useState(0);
@@ -108,15 +165,44 @@ export function PrintPreviewDialog({ html, onClose }: { html: string; onClose: (
   const frameRef = React.useRef<HTMLIFrameElement>(null);
   const observerRef = React.useRef<ResizeObserver | null>(null);
 
-  const update = (changes: Partial<Settings>) => {
+  const update = (changes: Partial<PrintSettings>) => {
     setSettings((previous) => {
       const next = { ...previous, ...changes };
-      storeSettings(next);
+      storePrintSettings(next, kind);
       return next;
     });
   };
 
+  const [savedForAll, setSavedForAll] = React.useState(isSavedForAllPrints);
+  const toggleSavedForAll = (enabled: boolean) => {
+    if (enabled) {
+      saveForAllPrints(settings);
+      toast.success(text("savedForAll"));
+    } else {
+      stopSavingForAllPrints();
+      // The current setup stays as this kind's, so turning it off changes nothing on screen.
+      storePrintSettings(settings, kind);
+    }
+    setSavedForAll(enabled);
+  };
+
+  const envelope = isEnvelope(settings.paper);
+  // An envelope fits the whole document on its face, inside small margins.
+  const chooseMedia = (media: "paper" | "envelope") => {
+    if (media === "envelope" && !envelope) update({ paper: DEFAULT_ENVELOPE, scaleMode: "fit", margins: "default", orientation: "portrait" });
+    if (media === "paper" && envelope) update({ paper: "A4" });
+  };
+  const mm = text("mm");
+  const envelopeOptions = [
+    ...Object.entries(ENVELOPE_SIZES).map(([name, size]) => ({
+      value: name,
+      label: text("envelopeOption", { name, width: size.width, height: size.height, unit: mm }),
+    })),
+    { value: "custom", label: text("envelopeCustom") },
+  ];
+
   const { paper, orientation, margins, scaleMode } = settings;
+  const { width: customWidth, height: customHeight } = settings.customSize;
   // The preview follows the slider once it rests, so dragging it does not redraw the pages at every step.
   const [scale, setScale] = React.useState(settings.scale);
   React.useEffect(() => {
@@ -124,8 +210,8 @@ export function PrintPreviewDialog({ html, onClose }: { html: string; onClose: (
     return () => window.clearTimeout(timeout);
   }, [settings.scale]);
   const previewHtml = React.useMemo(
-    () => buildPreviewDocument(html, { paper, orientation, margins, scaleMode, scale }),
-    [html, paper, orientation, margins, scaleMode, scale],
+    () => buildPreviewDocument(html, { paper, customSize: { width: customWidth, height: customHeight }, orientation, margins, scaleMode, scale }),
+    [html, paper, customWidth, customHeight, orientation, margins, scaleMode, scale],
   );
   React.useLayoutEffect(() => setPageCount(0), [previewHtml]);
 
@@ -185,7 +271,7 @@ export function PrintPreviewDialog({ html, onClose }: { html: string; onClose: (
       const result = await printDocument({
         html: pages,
         printerName: chosen?.name,
-        pageSize: settings.paper,
+        pageSize: electronPageSize(settings),
         landscape: settings.orientation === "landscape",
         copies,
         color: settings.color,
@@ -259,32 +345,61 @@ export function PrintPreviewDialog({ html, onClose }: { html: string; onClose: (
                 />
               ) : null}
 
-              <SettingSelect
-                label={text("paper")}
-                value={settings.paper}
-                onChange={(value) => update({ paper: value as PaperSize })}
-                options={Object.keys(PAPER_SIZES).map((value) => ({ value, label: value }))}
+              <Segmented
+                label={text("media")}
+                value={envelope ? "envelope" : "paper"}
+                onChange={chooseMedia}
+                options={[
+                  { value: "paper", label: text("mediaPaper"), icon: FileText },
+                  { value: "envelope", label: text("mediaEnvelope"), icon: Mail },
+                ]}
               />
 
-              <Field label={text("orientation")}>
-                <ToggleGroup
-                  type="single"
-                  variant="outline"
-                  className="w-full"
-                  dir={direction}
-                  value={settings.orientation}
-                  onValueChange={(value) => value && update({ orientation: value as Orientation })}
-                >
-                  <ToggleGroupItem value="portrait" className="flex-1 gap-1.5">
-                    <RectangleVertical className="h-4 w-4" />
-                    {text("portrait")}
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="landscape" className="flex-1 gap-1.5">
-                    <RectangleHorizontal className="h-4 w-4" />
-                    {text("landscape")}
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              </Field>
+              {envelope ? (
+                <>
+                  <SettingSelect
+                    label={text("envelopeSize")}
+                    value={settings.paper}
+                    onChange={(value) => update({ paper: value as PaperSize })}
+                    options={envelopeOptions}
+                  />
+                  {settings.paper === "custom" ? (
+                    <Field label={text("customSize", { unit: mm })}>
+                      <div className="flex items-center gap-2" dir="ltr">
+                        <SideInput
+                          label={text("shortSide", { unit: mm })}
+                          value={customWidth}
+                          onCommit={(width) => update({ customSize: normalizeCustomSize({ width, height: customHeight }) })}
+                        />
+                        <span className="text-muted-foreground text-sm" aria-hidden="true">×</span>
+                        <SideInput
+                          label={text("longSide", { unit: mm })}
+                          value={customHeight}
+                          onCommit={(height) => update({ customSize: normalizeCustomSize({ width: customWidth, height }) })}
+                        />
+                      </div>
+                    </Field>
+                  ) : null}
+                  <p className="text-muted-foreground text-xs leading-relaxed">{text("envelopeHint")}</p>
+                </>
+              ) : (
+                <SettingSelect
+                  label={text("paper")}
+                  value={settings.paper}
+                  onChange={(value) => update({ paper: value as PaperSize })}
+                  options={Object.keys(PAPER_SIZES).map((value) => ({ value, label: value }))}
+                />
+              )}
+
+              <Segmented<Orientation>
+                label={text("orientation")}
+                value={settings.orientation}
+                onChange={(orientation) => update({ orientation })}
+                options={[
+                  { value: "portrait", label: text("portrait"), icon: RectangleVertical },
+                  { value: "landscape", label: text("landscape"), icon: RectangleHorizontal },
+                ]}
+              />
 
               <SettingSelect
                 label={text("scaling")}
@@ -353,7 +468,27 @@ export function PrintPreviewDialog({ html, onClose }: { html: string; onClose: (
               ) : null}
             </div>
 
-            <footer className="space-y-2 border-t p-4">
+            <footer className="space-y-3 border-t p-4">
+              <label
+                className={cn(
+                  "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
+                  savedForAll ? "border-primary/40 bg-primary/5" : "hover:bg-muted/50",
+                )}
+              >
+                <span className="min-w-0 flex-1 space-y-0.5">
+                  <span id="print-save-for-all-title" className="block text-sm font-medium">{text("saveForAll")}</span>
+                  <span id="print-save-for-all-description" className="text-muted-foreground block text-xs leading-relaxed">
+                    {savedForAll ? text("saveForAllOn") : text("saveForAllOff")}
+                  </span>
+                </span>
+                <Switch
+                  className="mt-0.5"
+                  checked={savedForAll}
+                  onCheckedChange={toggleSavedForAll}
+                  aria-labelledby="print-save-for-all-title"
+                  aria-describedby="print-save-for-all-description"
+                />
+              </label>
               <Button data-print-button className="w-full gap-2" disabled={!pageCount || Boolean(busy)} onClick={() => void print()}>
                 {busy === "print" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
                 {busy === "print" ? text("printing") : text("print")}

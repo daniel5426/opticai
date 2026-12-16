@@ -7,13 +7,30 @@ export const PAPER_SIZES = {
   Legal: { width: 215.9, height: 355.6 },
 } as const;
 
-export type PaperSize = keyof typeof PAPER_SIZES;
+/** The envelopes clinics print orders on, portrait (short side × long side). */
+export const ENVELOPE_SIZES = {
+  DL: { width: 110, height: 220 },
+  C5: { width: 162, height: 229 },
+  C6: { width: 114, height: 162 },
+} as const;
+
+export type StandardPaper = keyof typeof PAPER_SIZES;
+export type EnvelopeSize = keyof typeof ENVELOPE_SIZES;
+/** "custom" is an envelope the clinic measured itself; its size is in customSize. */
+export type PaperSize = StandardPaper | EnvelopeSize | "custom";
 export type Orientation = "portrait" | "landscape";
 export type MarginPreset = "default" | "narrow" | "none";
 export type ScaleMode = "fit" | "actual" | "custom";
 
+export interface SizeMm {
+  width: number;
+  height: number;
+}
+
 export interface PageSettings {
   paper: PaperSize;
+  /** Millimetres of a "custom" envelope. */
+  customSize: SizeMm;
   orientation: Orientation;
   margins: MarginPreset;
   scaleMode: ScaleMode;
@@ -23,6 +40,7 @@ export interface PageSettings {
 
 export const DEFAULT_PAGE_SETTINGS: PageSettings = {
   paper: "A4",
+  customSize: { width: 120, height: 235 },
   orientation: "portrait",
   margins: "default",
   scaleMode: "fit",
@@ -38,9 +56,56 @@ const MIN_FIT_ZOOM = 0.4;
 const PX_PER_MM = 96 / 25.4;
 const DEFAULT_MARGINS = { vertical: "12mm", horizontal: "14mm" };
 
-export function paperSizeMm({ paper, orientation }: Pick<PageSettings, "paper" | "orientation">) {
-  const { width, height } = PAPER_SIZES[paper];
-  return orientation === "portrait" ? { width, height } : { width: height, height: width };
+export const CUSTOM_SIZE_MIN_MM = 50;
+export const CUSTOM_SIZE_MAX_MM = 500;
+export const DEFAULT_ENVELOPE: EnvelopeSize = "DL";
+
+export function isStandardPaper(paper: unknown): paper is StandardPaper {
+  return typeof paper === "string" && Object.hasOwn(PAPER_SIZES, paper);
+}
+
+export function isEnvelope(paper: unknown): paper is EnvelopeSize | "custom" {
+  return paper === "custom" || (typeof paper === "string" && Object.hasOwn(ENVELOPE_SIZES, paper));
+}
+
+export function isPaperSize(paper: unknown): paper is PaperSize {
+  return isStandardPaper(paper) || isEnvelope(paper);
+}
+
+function clampSide(value: unknown, fallback: number) {
+  const mm = Number(value);
+  if (!Number.isFinite(mm) || mm <= 0) return fallback;
+  return Math.round(Math.min(CUSTOM_SIZE_MAX_MM, Math.max(CUSTOM_SIZE_MIN_MM, mm)));
+}
+
+/** A custom size kept within printable limits, short side first; orientation decides which way it lies. */
+export function normalizeCustomSize(size: Partial<SizeMm> | undefined): SizeMm {
+  const fallback = DEFAULT_PAGE_SETTINGS.customSize;
+  const width = clampSide(size?.width, fallback.width);
+  const height = clampSide(size?.height, fallback.height);
+  return { width: Math.min(width, height), height: Math.max(width, height) };
+}
+
+/** Portrait size of a paper or envelope in millimetres. */
+export function portraitSizeMm({ paper, customSize }: { paper: PaperSize; customSize?: Partial<SizeMm> }): SizeMm {
+  if (paper === "custom") return normalizeCustomSize(customSize);
+  const { width, height } = isEnvelope(paper) ? ENVELOPE_SIZES[paper] : PAPER_SIZES[paper];
+  return { width, height };
+}
+
+export function paperSizeMm(settings: { paper: PaperSize; orientation: Orientation; customSize?: Partial<SizeMm> }): SizeMm {
+  const { width, height } = portraitSizeMm(settings);
+  return settings.orientation === "portrait" ? { width, height } : { width: height, height: width };
+}
+
+/**
+ * The page size to hand Electron's webContents.print(): the standard name printers know,
+ * or an envelope's exact portrait size in microns; landscape is passed separately.
+ */
+export function electronPageSize(settings: { paper: PaperSize; customSize?: Partial<SizeMm> }): StandardPaper | SizeMm {
+  if (isStandardPaper(settings.paper)) return settings.paper;
+  const { width, height } = portraitSizeMm(settings);
+  return { width: width * 1000, height: height * 1000 };
 }
 
 export function mmToPx(mm: number) {
@@ -55,9 +120,13 @@ function documentMargins(css: string) {
   return value ? { vertical: value[0], horizontal: value[1] ?? value[0] } : DEFAULT_MARGINS;
 }
 
-function marginsFor(preset: MarginPreset, css: string) {
+/** An envelope has no room for a letter's margins; its default leaves just enough for the printer's grip. */
+export const ENVELOPE_MARGIN_MM = 5;
+
+function marginsFor(preset: MarginPreset, css: string, paper: PaperSize) {
   if (preset === "none") return { vertical: "0mm", horizontal: "0mm" };
   if (preset === "narrow") return { vertical: "6mm", horizontal: "6mm" };
+  if (isEnvelope(paper)) return { vertical: `${ENVELOPE_MARGIN_MM}mm`, horizontal: `${ENVELOPE_MARGIN_MM}mm` };
   return documentMargins(css);
 }
 
@@ -72,7 +141,7 @@ function escapeAttribute(value: string) {
 }
 
 /** Scaling is applied while paginating; naming it in the HTML makes a change reload the preview. */
-function scaleKey({ scaleMode, scale }: PageSettings) {
+function scaleKey({ scaleMode, scale }: Pick<PageSettings, "scaleMode" | "scale">) {
   return scaleMode === "custom" ? `${scaleMode}:${Number(scale)}` : scaleMode;
 }
 
@@ -80,7 +149,7 @@ function scaleKey({ scaleMode, scale }: PageSettings) {
 export function buildPreviewDocument(sourceHtml: string, settings: PageSettings): string {
   const source = new DOMParser().parseFromString(sourceHtml, "text/html");
   const css = Array.from(source.querySelectorAll("style"), (style) => style.textContent ?? "").join("\n");
-  const margins = marginsFor(settings.margins, css);
+  const margins = marginsFor(settings.margins, css, settings.paper);
   const { width, height } = paperSizeMm(settings);
   // Order groups mark one section per order; each starts on its own page.
   const groups = Array.from(source.body.querySelectorAll(":scope > .group-print-page, :scope > section.page"));
@@ -107,7 +176,8 @@ html, body { margin: 0 !important; padding: 0 !important; width: auto !important
 
 export const PREVIEW_PAGE_GAP_PX = 20;
 
-function baseZoom(settings: PageSettings, contentWidthPx: number, designWidth: number) {
+/** The zoom a section starts at: the user's custom scale, 100%, or the design's width shrunk to the page's text width. */
+export function contentZoom(settings: Pick<PageSettings, "scaleMode" | "scale">, contentWidthPx: number, designWidth: number) {
   if (settings.scaleMode === "custom") return Math.min(MAX_SCALE, Math.max(MIN_SCALE, settings.scale)) / 100;
   if (settings.scaleMode === "actual" || !contentWidthPx) return 1;
   // Fitting a smaller paper shrinks the whole design instead of squeezing its columns.
@@ -205,7 +275,7 @@ export function paginate(document: Document, settings: PageSettings): number {
   for (const section of Array.from(source.children)) {
     const nodes = Array.from(section.children);
     const first = createPage(document, 1);
-    const zoom = baseZoom(settings, availableSize(document, first.page).width, designWidth);
+    const zoom = contentZoom(settings, availableSize(document, first.page).width, designWidth);
     first.content.style.zoom = String(zoom);
     if (settings.scaleMode === "fit") {
       first.content.append(...nodes);
@@ -222,4 +292,37 @@ export function paginate(document: Document, settings: PageSettings): number {
 
 export function serializeDocument(document: Document) {
   return `<!doctype html>${document.documentElement.outerHTML}`;
+}
+
+/**
+ * Lays a document out exactly as the preview would, in an off-screen frame, and returns the printable pages.
+ * Direct printing uses it so the remembered paper, envelope and scaling apply without opening the preview.
+ */
+export async function layOutDocument(sourceHtml: string, settings: PageSettings): Promise<string | null> {
+  const { width, height } = paperSizeMm(settings);
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.setAttribute("sandbox", "allow-same-origin");
+  frame.tabIndex = -1;
+  Object.assign(frame.style, {
+    position: "fixed",
+    left: "-100000px",
+    top: "0",
+    width: `${mmToPx(width)}px`,
+    height: `${mmToPx(height)}px`,
+    border: "0",
+    visibility: "hidden",
+  });
+  const loaded = new Promise<void>((resolve) => frame.addEventListener("load", () => resolve(), { once: true }));
+  frame.srcdoc = buildPreviewDocument(sourceHtml, settings);
+  document.body.appendChild(frame);
+  try {
+    await loaded;
+    const rendered = frame.contentDocument;
+    if (!rendered) return null;
+    await rendered.fonts?.ready;
+    return paginate(rendered, settings) ? serializeDocument(rendered) : null;
+  } finally {
+    frame.remove();
+  }
 }

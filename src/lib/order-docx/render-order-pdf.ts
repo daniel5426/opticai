@@ -194,5 +194,5 @@ export async function printOrderPdf({
   kind: OrderExportKind;
   data: RegularOrderPrintModel | ContactOrderPrintModel;
 }) {
-  return printHtml(renderOrderPdfHtml({ kind, data }));
+  return printHtml(renderOrderPdfHtml({ kind, data }), { kind: "order" });
 }

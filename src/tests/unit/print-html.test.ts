@@ -44,7 +44,7 @@ it('shows the preview unless direct printing was switched on', async () => {
   unregister();
 
   expect(printHtmlSilently).not.toHaveBeenCalled();
-  expect(preview).toHaveBeenCalledExactlyOnceWith('<p>order</p>');
+  expect(preview).toHaveBeenCalledExactlyOnceWith('<p>order</p>', 'general');
 });
 
 it('uses the native printer when direct printing is on and skips the dialog when submission succeeds', async () => {
