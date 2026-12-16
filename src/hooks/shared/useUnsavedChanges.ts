@@ -9,15 +9,19 @@ interface UnsavedChangesConfig {
   getSerializedState: () => string
   isEditing: boolean
   isNewMode: boolean
+  /** Unsaved edits held outside the serialized form (e.g. a child editor); counts as dirty on its own. */
+  externalDirty?: boolean
 }
 
-export const useUnsavedChanges = ({ getSerializedState, isEditing, isNewMode, enabled = true }: UnsavedChangesConfig) => {
+export const useUnsavedChanges = ({ getSerializedState, isEditing, isNewMode, enabled = true, externalDirty = false }: UnsavedChangesConfig) => {
   useAgentDraft('form', () => enabled && (isEditing || isNewMode) ? JSON.parse(getSerializedState()) : null);
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
   const [isSaveInFlight, setIsSaveInFlight] = useState(false)
   const pendingNavigationRef = useRef<(() => void) | null>(null)
   const stateReaderRef = useRef(getSerializedState)
   stateReaderRef.current = getSerializedState
+  const externalDirtyRef = useRef(externalDirty)
+  externalDirtyRef.current = externalDirty
   const baselineRef = useRef<string>('')
   const baselineInitializedRef = useRef(false)
   const allowNavigationRef = useRef(false)
@@ -25,7 +29,9 @@ export const useUnsavedChanges = ({ getSerializedState, isEditing, isNewMode, en
   const blockerResetRef = useRef<(() => void) | null>(null)
 
   const checkDirty = useCallback(() => {
-    if (!enabled || !baselineInitializedRef.current) return false
+    if (!enabled) return false
+    if (externalDirtyRef.current) return true
+    if (!baselineInitializedRef.current) return false
     if (!isEditing && !isNewMode) return false
     return inputSyncManager.hasPendingChanges() || stateReaderRef.current() !== baselineRef.current
   }, [getSerializedState, isEditing, isNewMode, enabled])
@@ -45,7 +51,7 @@ export const useUnsavedChanges = ({ getSerializedState, isEditing, isNewMode, en
   const blockerState = useBlocker({
     shouldBlockFn: () => checkDirty() && !allowNavigationRef.current,
     withResolver: true,
-    disabled: !enabled || (!isEditing && !isNewMode),
+    disabled: !enabled || (!isEditing && !isNewMode && !externalDirty),
     enableBeforeUnload: false
   }, hasUnsavedChanges)
 
@@ -98,7 +104,7 @@ export const useUnsavedChanges = ({ getSerializedState, isEditing, isNewMode, en
   }, [handleNavigationAttempt, registerGuard, enabled])
 
   useEffect(() => {
-    if (!enabled || (!isEditing && !isNewMode)) return
+    if (!enabled || (!isEditing && !isNewMode && !externalDirty)) return
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       if (!checkDirty() || allowNavigationRef.current) return
       event.preventDefault()
@@ -108,7 +114,7 @@ export const useUnsavedChanges = ({ getSerializedState, isEditing, isNewMode, en
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload)
     }
-  }, [enabled, isEditing, isNewMode, checkDirty])
+  }, [enabled, isEditing, isNewMode, externalDirty, checkDirty])
 
   useEffect(() => {
     if (hasUnsavedChanges) return

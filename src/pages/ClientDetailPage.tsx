@@ -70,6 +70,7 @@ export default function ClientDetailPage() {
   const queryClient = useQueryClient()
   const editor = useClientDetailsEditor(clientIdNum)
   const [activeTab, setActiveTab] = useState(initialTab)
+  const [medicalDirty, setMedicalDirty] = useState(false)
   const navigate = useNavigate()
   const formRef = useRef<HTMLFormElement>(null)
   const isDetailsLoading = editor.isLoading
@@ -91,6 +92,7 @@ export default function ClientDetailPage() {
     getSerializedState,
     isEditing: editor.isEditing,
     isNewMode: false,
+    externalDirty: medicalDirty,
   })
 
   useEffect(() => {
@@ -216,7 +218,7 @@ export default function ClientDetailPage() {
             </TabsContent>
 
             <TabsContent value="medical" className="min-h-0 overflow-y-auto">
-              <ClientMedicalRecordTab enabled={activeTab === "medical"} />
+              <ClientMedicalRecordTab enabled={activeTab === "medical"} onDirtyChange={setMedicalDirty} />
             </TabsContent>
 
             <TabsContent value="orders" className="flex min-h-0 flex-1 flex-col">

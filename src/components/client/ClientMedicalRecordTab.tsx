@@ -39,7 +39,19 @@ type MedicalRecord = MedicalLog & {
 
 interface ClientMedicalRecordTabProps {
   enabled?: boolean;
+  /** Reports whether any open note has text that was not saved yet. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
+
+export const hasUnsavedMedicalRecords = (records: MedicalRecord[], saved: MedicalLog[]) => {
+  const savedById = new Map(saved.map((log) => [log.id, log]));
+  return records.some((record) => {
+    if (!record.isEditing || record.id === undefined) return false;
+    if (record.id < 0) return Boolean(record.log?.trim());
+    const original = savedById.get(record.id);
+    return !original || (original.log || "") !== (record.log || "") || (original.log_date || "") !== (record.log_date || "");
+  });
+};
 
 const MedicalRecordsSkeleton = ({ direction }: { direction: "rtl" | "ltr" }) => (
   <div className="relative ms-6" dir={direction}>
@@ -66,6 +78,7 @@ const MedicalRecordsSkeleton = ({ direction }: { direction: "rtl" | "ltr" }) => 
 
 export const ClientMedicalRecordTab = ({
   enabled = true,
+  onDirtyChange,
 }: ClientMedicalRecordTabProps) => {
   const { t } = useTranslation();
   const { direction, locale } = useAppLocale();
@@ -112,6 +125,15 @@ export const ClientMedicalRecordTab = ({
       return [...retainedDrafts, ...normalizedSaved];
     });
   }, [medicalLogs, clientIdNum]);
+
+  const isDirty = hasUnsavedMedicalRecords(records, medicalLogs);
+  const onDirtyChangeRef = useRef(onDirtyChange);
+  onDirtyChangeRef.current = onDirtyChange;
+  useEffect(() => {
+    onDirtyChangeRef.current?.(isDirty);
+  }, [isDirty]);
+  // Unmounting drops the drafts, so the page must stop treating them as unsaved.
+  useEffect(() => () => onDirtyChangeRef.current?.(false), []);
 
   const addNewRecord = () => {
     const newTempId = tempIdCounter - 1;
@@ -217,6 +239,9 @@ export const ClientMedicalRecordTab = ({
     const focused = document.activeElement?.closest<HTMLElement>('[data-medical-record-id]');
     const id = focused?.dataset.medicalRecordId;
     if (id) return saveRecord(Number(id));
+    // Nothing focused: save the open note that has unsaved text.
+    const dirty = records.find(record => record.id !== undefined && hasUnsavedMedicalRecords([record], medicalLogs));
+    if (dirty) return saveRecord(dirty.id!);
   }});
 
   const editRecord = (id: number) => {
@@ -295,7 +320,7 @@ export const ClientMedicalRecordTab = ({
         <div className="relative ms-6">
           <div className="space-y-8">
             {records.map((record, index) => (
-              <div key={record.id ?? `new-${index}`} className="group/record relative">
+              <div key={record.id ?? `new-${index}`} data-medical-record-id={record.id} className="group/record relative">
                 {index < records.length - 1 && (
                   <div className="bg-primary/30 absolute top-6 start-3 h-[calc(100%+2rem-6px)] w-0.5" />
                 )}

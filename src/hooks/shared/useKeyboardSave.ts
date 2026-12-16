@@ -23,7 +23,8 @@ export function useKeyboardSave({
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey)) return;
-      if (event.key.toLowerCase() !== "s") return;
+      // event.code keeps Ctrl+S working on non-Latin layouts (Hebrew sends "ד").
+      if (event.code !== "KeyS" && event.key.toLowerCase() !== "s") return;
 
       event.preventDefault();
       if (event.repeat || !enabled || !canSave || isSaving) return;
