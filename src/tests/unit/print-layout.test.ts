@@ -33,7 +33,7 @@ it('sends prints to the preview while it is mounted', async () => {
   const preview = vi.fn();
   const unregister = registerPrintPreview(preview);
   await printHtml('<p>x</p>');
-  expect(preview).toHaveBeenCalledWith('<p>x</p>');
+  expect(preview).toHaveBeenCalledWith('<p>x</p>', 'general');
   expect(document.getElementById('print-frame')).toBeNull();
   unregister();
 });

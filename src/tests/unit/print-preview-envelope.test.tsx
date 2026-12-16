@@ -1,0 +1,30 @@
+import React from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it } from 'vitest';
+import { PrintPreviewDialog } from '@/components/print-preview/PrintPreviewDialog';
+import { loadPrintSettings } from '@/lib/print/print-settings';
+import i18n from '@/localization/i18n';
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+it.each(['he', 'en', 'fr'])('switches an order to a DL envelope that fits the page, and remembers it in %s', async (locale) => {
+  await i18n.changeLanguage(locale);
+  const text = (key: string, options?: Record<string, unknown>) => i18n.t(`printPreview.${key}`, options);
+  const { unmount } = render(<PrintPreviewDialog html="<p>הזמנה</p>" kind="order" onClose={() => {}} />);
+
+  expect(screen.getByRole('dialog')).toHaveAttribute('dir', locale === 'he' ? 'rtl' : 'ltr');
+  fireEvent.click(screen.getByRole('radio', { name: text('mediaEnvelope') }));
+
+  expect(screen.getByRole('combobox', { name: text('envelopeSize') }))
+    .toHaveTextContent(text('envelopeOption', { name: 'DL', width: 110, height: 220, unit: text('mm') }));
+  expect(screen.getByText(text('envelopeHint'))).toBeInTheDocument();
+  expect(loadPrintSettings('order')).toMatchObject({ paper: 'DL', scaleMode: 'fit', margins: 'default' });
+  expect(loadPrintSettings('referral').paper).toBe('A4');
+
+  unmount();
+  render(<PrintPreviewDialog html="<p>הזמנה</p>" kind="order" onClose={() => {}} />);
+  expect(screen.getByRole('radio', { name: text('mediaEnvelope') })).toHaveAttribute('data-state', 'on');
+});

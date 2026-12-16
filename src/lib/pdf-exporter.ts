@@ -1,3 +1,8 @@
+import { electronPageSize, layOutDocument } from "./print/print-layout";
+import { DEFAULT_PRINTER, loadPrintSettings, type PrintKind } from "./print/print-settings";
+
+export type { PrintKind } from "./print/print-settings";
+
 export interface PdfExportResult {
   success: boolean;
   canceled?: boolean;
@@ -37,7 +42,7 @@ export function setDirectPrintingEnabled(enabled: boolean): void {
   localStorage.setItem(DIRECT_PRINT_KEY, String(enabled));
 }
 
-type PrintPreviewHandler = (html: string) => void;
+type PrintPreviewHandler = (html: string, kind: PrintKind) => void;
 
 let previewHandler: PrintPreviewHandler | null = null;
 
@@ -50,21 +55,41 @@ export function registerPrintPreview(handler: PrintPreviewHandler) {
 }
 
 /**
- * Uses the default printer when direct printing is enabled and available. Otherwise opens the print preview,
+ * Prints with the page setup last used for this kind of document (paper or envelope, scaling, printer),
+ * laid out exactly as the preview shows it. Returns whether the printer accepted the job.
+ */
+async function printDirectlyWithSettings(html: string, kind: PrintKind): Promise<boolean> {
+  const api = window.electronAPI;
+  if (!api?.printDocument) return Boolean(await api?.printHtmlSilently?.(html));
+  const settings = loadPrintSettings(kind);
+  const pages = await layOutDocument(html, settings);
+  if (!pages) return false;
+  const result = await api.printDocument({
+    html: pages,
+    printerName: settings.printer === DEFAULT_PRINTER ? undefined : settings.printer,
+    pageSize: electronPageSize(settings),
+    landscape: settings.orientation === "landscape",
+    copies: 1,
+    color: settings.color,
+  });
+  return result.success;
+}
+
+/**
+ * Uses the remembered printer when direct printing is enabled and available. Otherwise opens the print preview,
  * or the print dialog when no preview is mounted.
  */
-export async function printHtml(html: string): Promise<void> {
-  const printDirectly = window.electronAPI?.printHtmlSilently;
-  if (printDirectly && isDirectPrintingEnabled()) {
+export async function printHtml(html: string, { kind = "general" }: { kind?: PrintKind } = {}): Promise<void> {
+  if (window.electronAPI?.printHtmlSilently && isDirectPrintingEnabled()) {
     try {
-      if (await printDirectly(html)) return;
+      if (await printDirectlyWithSettings(html, kind)) return;
     } catch {
       // The preview or the print dialog lets the user choose a printer if direct submission fails.
     }
   }
 
   if (previewHandler) {
-    previewHandler(html);
+    previewHandler(html, kind);
     return;
   }
   await printInFrame(html);

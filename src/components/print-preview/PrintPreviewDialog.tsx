@@ -1,10 +1,11 @@
 import * as React from "react";
-import { FileDown, Loader2, Minus, Plus, Printer, RectangleHorizontal, RectangleVertical } from "lucide-react";
+import { FileDown, FileText, Loader2, Mail, Minus, Plus, Printer, RectangleHorizontal, RectangleVertical } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -12,10 +13,16 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { exportHtmlToPdf, printInFrame } from "@/lib/pdf-exporter";
 import {
   buildPreviewDocument,
-  DEFAULT_PAGE_SETTINGS,
+  CUSTOM_SIZE_MAX_MM,
+  CUSTOM_SIZE_MIN_MM,
+  DEFAULT_ENVELOPE,
+  electronPageSize,
+  ENVELOPE_SIZES,
+  isEnvelope,
   MAX_SCALE,
   MIN_SCALE,
   mmToPx,
+  normalizeCustomSize,
   paginate,
   PAPER_SIZES,
   paperSizeMm,
@@ -23,40 +30,14 @@ import {
   serializeDocument,
   type MarginPreset,
   type Orientation,
-  type PageSettings,
   type PaperSize,
   type ScaleMode,
 } from "@/lib/print/print-layout";
 import type { SystemPrinter } from "@/lib/print/print-types";
+import { DEFAULT_PRINTER, loadPrintSettings, storePrintSettings, type PrintKind, type PrintSettings } from "@/lib/print/print-settings";
 import { useAppLocale } from "@/localization/use-app-locale";
 
-const STORAGE_KEY = "print-preview-settings";
-const DEFAULT_PRINTER = "__default__";
 const PREVIEW_PADDING_PX = 24;
-
-interface Settings extends PageSettings {
-  color: boolean;
-  printer: string;
-}
-
-/** Page setup is remembered between prints; the number of copies is not, so it never surprises. */
-function loadSettings(): Settings {
-  const defaults: Settings = { ...DEFAULT_PAGE_SETTINGS, color: true, printer: DEFAULT_PRINTER };
-  try {
-    const stored = { ...defaults, ...JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "{}") };
-    return stored.paper in PAPER_SIZES ? stored : defaults;
-  } catch {
-    return defaults;
-  }
-}
-
-function storeSettings(settings: Settings) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-  } catch {
-    // Remembering the settings is a convenience only.
-  }
-}
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -92,13 +73,40 @@ function SettingSelect({ label, value, onChange, options }: {
   );
 }
 
-export function PrintPreviewDialog({ html, onClose }: { html: string; onClose: () => void }) {
+/** One side of a custom envelope; the page follows it once the value is complete, not at every keystroke. */
+function SideInput({ label, value, onCommit }: { label: string; value: number; onCommit: (value: number) => void }) {
+  const [draft, setDraft] = React.useState(String(value));
+  React.useEffect(() => setDraft(String(value)), [value]);
+  const commit = () => {
+    const mm = Number(draft);
+    if (Number.isFinite(mm) && mm > 0 && mm !== value) onCommit(mm);
+    else setDraft(String(value));
+  };
+  return (
+    <Input
+      type="number"
+      inputMode="numeric"
+      min={CUSTOM_SIZE_MIN_MM}
+      max={CUSTOM_SIZE_MAX_MM}
+      className="h-9 min-w-0 flex-1 text-center tabular-nums"
+      aria-label={label}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") commit();
+      }}
+    />
+  );
+}
+
+export function PrintPreviewDialog({ html, kind = "general", onClose }: { html: string; kind?: PrintKind; onClose: () => void }) {
   const { t } = useTranslation();
   const { direction } = useAppLocale();
   const text = (key: string, options?: Record<string, unknown>) => String(t(`printPreview.${key}`, options));
   const desktop = Boolean(window.electronAPI?.printDocument);
 
-  const [settings, setSettings] = React.useState(loadSettings);
+  const [settings, setSettings] = React.useState(() => loadPrintSettings(kind));
   const [copies, setCopies] = React.useState(1);
   const [printers, setPrinters] = React.useState<SystemPrinter[]>([]);
   const [pageCount, setPageCount] = React.useState(0);
@@ -108,15 +116,31 @@ export function PrintPreviewDialog({ html, onClose }: { html: string; onClose: (
   const frameRef = React.useRef<HTMLIFrameElement>(null);
   const observerRef = React.useRef<ResizeObserver | null>(null);
 
-  const update = (changes: Partial<Settings>) => {
+  const update = (changes: Partial<PrintSettings>) => {
     setSettings((previous) => {
       const next = { ...previous, ...changes };
-      storeSettings(next);
+      storePrintSettings(next, kind);
       return next;
     });
   };
 
+  const envelope = isEnvelope(settings.paper);
+  // An envelope fits the whole document on its face, inside small margins.
+  const chooseMedia = (media: string) => {
+    if (media === "envelope" && !envelope) update({ paper: DEFAULT_ENVELOPE, scaleMode: "fit", margins: "default", orientation: "portrait" });
+    if (media === "paper" && envelope) update({ paper: "A4" });
+  };
+  const mm = text("mm");
+  const envelopeOptions = [
+    ...Object.entries(ENVELOPE_SIZES).map(([name, size]) => ({
+      value: name,
+      label: text("envelopeOption", { name, width: size.width, height: size.height, unit: mm }),
+    })),
+    { value: "custom", label: text("envelopeCustom") },
+  ];
+
   const { paper, orientation, margins, scaleMode } = settings;
+  const { width: customWidth, height: customHeight } = settings.customSize;
   // The preview follows the slider once it rests, so dragging it does not redraw the pages at every step.
   const [scale, setScale] = React.useState(settings.scale);
   React.useEffect(() => {
@@ -124,8 +148,8 @@ export function PrintPreviewDialog({ html, onClose }: { html: string; onClose: (
     return () => window.clearTimeout(timeout);
   }, [settings.scale]);
   const previewHtml = React.useMemo(
-    () => buildPreviewDocument(html, { paper, orientation, margins, scaleMode, scale }),
-    [html, paper, orientation, margins, scaleMode, scale],
+    () => buildPreviewDocument(html, { paper, customSize: { width: customWidth, height: customHeight }, orientation, margins, scaleMode, scale }),
+    [html, paper, customWidth, customHeight, orientation, margins, scaleMode, scale],
   );
   React.useLayoutEffect(() => setPageCount(0), [previewHtml]);
 
@@ -185,7 +209,7 @@ export function PrintPreviewDialog({ html, onClose }: { html: string; onClose: (
       const result = await printDocument({
         html: pages,
         printerName: chosen?.name,
-        pageSize: settings.paper,
+        pageSize: electronPageSize(settings),
         landscape: settings.orientation === "landscape",
         copies,
         color: settings.color,
@@ -259,12 +283,61 @@ export function PrintPreviewDialog({ html, onClose }: { html: string; onClose: (
                 />
               ) : null}
 
-              <SettingSelect
-                label={text("paper")}
-                value={settings.paper}
-                onChange={(value) => update({ paper: value as PaperSize })}
-                options={Object.keys(PAPER_SIZES).map((value) => ({ value, label: value }))}
-              />
+              <Field label={text("media")}>
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  className="w-full"
+                  dir={direction}
+                  value={envelope ? "envelope" : "paper"}
+                  onValueChange={chooseMedia}
+                >
+                  <ToggleGroupItem value="paper" className="flex-1 gap-1.5">
+                    <FileText className="h-4 w-4" />
+                    {text("mediaPaper")}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="envelope" className="flex-1 gap-1.5">
+                    <Mail className="h-4 w-4" />
+                    {text("mediaEnvelope")}
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </Field>
+
+              {envelope ? (
+                <>
+                  <SettingSelect
+                    label={text("envelopeSize")}
+                    value={settings.paper}
+                    onChange={(value) => update({ paper: value as PaperSize })}
+                    options={envelopeOptions}
+                  />
+                  {settings.paper === "custom" ? (
+                    <Field label={text("customSize", { unit: mm })}>
+                      <div className="flex items-center gap-2" dir="ltr">
+                        <SideInput
+                          label={text("shortSide", { unit: mm })}
+                          value={customWidth}
+                          onCommit={(width) => update({ customSize: normalizeCustomSize({ width, height: customHeight }) })}
+                        />
+                        <span className="text-muted-foreground text-sm" aria-hidden="true">×</span>
+                        <SideInput
+                          label={text("longSide", { unit: mm })}
+                          value={customHeight}
+                          onCommit={(height) => update({ customSize: normalizeCustomSize({ width: customWidth, height }) })}
+                        />
+                      </div>
+                    </Field>
+                  ) : null}
+                  <p className="text-muted-foreground text-xs leading-relaxed">{text("envelopeHint")}</p>
+                </>
+              ) : (
+                <SettingSelect
+                  label={text("paper")}
+                  value={settings.paper}
+                  onChange={(value) => update({ paper: value as PaperSize })}
+                  options={Object.keys(PAPER_SIZES).map((value) => ({ value, label: value }))}
+                />
+              )}
 
               <Field label={text("orientation")}>
                 <ToggleGroup
