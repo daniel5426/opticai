@@ -120,3 +120,20 @@ it('opens the preview for that kind when direct printing fails', async () => {
 
   expect(preview).toHaveBeenCalledExactlyOnceWith(ORDER, 'order');
 });
+
+it('uses the settings saved for all prints for every kind, updates them on change, and returns to each kind when turned off', async () => {
+  const { isSavedForAllPrints, saveForAllPrints, stopSavingForAllPrints } = await import('@/lib/print/print-settings');
+  storePrintSettings({ ...loadPrintSettings('referral'), paper: 'A5' }, 'referral');
+  expect(isSavedForAllPrints()).toBe(false);
+
+  saveForAllPrints({ ...loadPrintSettings('order'), paper: 'C5', orientation: 'landscape' });
+  expect(isSavedForAllPrints()).toBe(true);
+  expect(loadPrintSettings('order')).toMatchObject({ paper: 'C5', orientation: 'landscape' });
+  expect(loadPrintSettings('referral')).toMatchObject({ paper: 'C5', orientation: 'landscape' });
+
+  storePrintSettings({ ...loadPrintSettings('attendance'), paper: 'DL' }, 'attendance');
+  expect(loadPrintSettings('general').paper).toBe('DL');
+
+  stopSavingForAllPrints();
+  expect(loadPrintSettings('referral').paper).toBe('A5');
+});

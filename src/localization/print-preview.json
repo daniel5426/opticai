@@ -17,7 +17,7 @@
     "shortSide": "Short side ({{unit}})",
     "longSide": "Long side ({{unit}})",
     "mm": "mm",
-    "envelopeHint": "The content is scaled down to fit entirely on the envelope. This is remembered for the next print of this kind of document.",
+    "envelopeHint": "The content is scaled down to fit entirely on the envelope.",
     "orientation": "Orientation",
     "portrait": "Portrait",
     "landscape": "Landscape",
@@ -45,7 +45,11 @@
     "sentToPrinter": "Sent to the printer",
     "preview": "Page preview",
     "fewerCopies": "Fewer copies",
-    "moreCopies": "More copies"
+    "moreCopies": "More copies",
+    "saveForAll": "Save print settings",
+    "saveForAllOn": "These settings apply to every print on this device, and any change here updates them.",
+    "saveForAllOff": "Turn on so every print on this device opens with the settings you chose.",
+    "savedForAll": "Print settings saved for all prints"
   },
   "he": {
     "title": "תצוגה מקדימה להדפסה",
@@ -65,7 +69,7 @@
     "shortSide": "צד קצר ({{unit}})",
     "longSide": "צד ארוך ({{unit}})",
     "mm": "מ״מ",
-    "envelopeHint": "התוכן מוקטן כך שייכנס כולו על המעטפה. ההגדרה נשמרת להדפסה הבאה של מסמך מסוג זה.",
+    "envelopeHint": "התוכן מוקטן כך שייכנס כולו על המעטפה.",
     "orientation": "כיוון",
     "portrait": "לאורך",
     "landscape": "לרוחב",
@@ -93,7 +97,11 @@
     "sentToPrinter": "נשלח למדפסת",
     "preview": "תצוגת העמודים",
     "fewerCopies": "פחות עותקים",
-    "moreCopies": "יותר עותקים"
+    "moreCopies": "יותר עותקים",
+    "saveForAll": "שמירת הגדרות ההדפסה",
+    "saveForAllOn": "ההגדרות האלה יחולו על כל ההדפסות במחשב זה, וכל שינוי כאן יעדכן אותן.",
+    "saveForAllOff": "הפעילו כדי שכל הדפסה במחשב זה תיפתח עם ההגדרות שבחרתם.",
+    "savedForAll": "הגדרות ההדפסה נשמרו לכל ההדפסות"
   },
   "fr": {
     "title": "Aperçu avant impression",
@@ -113,7 +121,7 @@
     "shortSide": "Petit côté ({{unit}})",
     "longSide": "Grand côté ({{unit}})",
     "mm": "mm",
-    "envelopeHint": "Le contenu est réduit pour tenir entièrement sur l’enveloppe. Ce réglage est conservé pour la prochaine impression de ce type de document.",
+    "envelopeHint": "Le contenu est réduit pour tenir entièrement sur l’enveloppe.",
     "orientation": "Orientation",
     "portrait": "Portrait",
     "landscape": "Paysage",
@@ -141,6 +149,10 @@
     "sentToPrinter": "Envoyé à l’imprimante",
     "preview": "Aperçu des pages",
     "fewerCopies": "Moins de copies",
-    "moreCopies": "Plus de copies"
+    "moreCopies": "Plus de copies",
+    "saveForAll": "Enregistrer les réglages d’impression",
+    "saveForAllOn": "Ces réglages s’appliquent à toutes les impressions sur cet appareil, et chaque modification ici les met à jour.",
+    "saveForAllOff": "Activez pour que chaque impression sur cet appareil s’ouvre avec les réglages choisis.",
+    "savedForAll": "Réglages enregistrés pour toutes les impressions"
   }
 }

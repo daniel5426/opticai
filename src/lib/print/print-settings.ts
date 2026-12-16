@@ -55,15 +55,42 @@ export function sanitizePrintSettings(stored: Record<string, unknown> | null): P
   };
 }
 
-/** Page setup is remembered between prints of the same kind; the number of copies is not, so it never surprises. */
-export function loadPrintSettings(kind: PrintKind = "general"): PrintSettings {
-  return sanitizePrintSettings(read(storageKey(kind)) ?? read(LEGACY_KEY));
-}
+/** Settings the user chose to keep for every print on this device. While they exist, they win over each kind's. */
+const SAVED_FOR_ALL_KEY = `${LEGACY_KEY}:all`;
 
-export function storePrintSettings(settings: PrintSettings, kind: PrintKind = "general") {
+function write(key: string, settings: PrintSettings) {
   try {
-    window.localStorage.setItem(storageKey(kind), JSON.stringify(settings));
+    window.localStorage.setItem(key, JSON.stringify(settings));
   } catch {
     // Remembering the settings is a convenience only.
   }
+}
+
+export function isSavedForAllPrints(): boolean {
+  return read(SAVED_FOR_ALL_KEY) !== null;
+}
+
+/** Every print from now on uses these settings, and later changes update them, until this is switched off. */
+export function saveForAllPrints(settings: PrintSettings) {
+  write(SAVED_FOR_ALL_KEY, settings);
+}
+
+export function stopSavingForAllPrints() {
+  try {
+    window.localStorage.removeItem(SAVED_FOR_ALL_KEY);
+  } catch {
+    // Nothing was saved.
+  }
+}
+
+/**
+ * The saved settings for all prints when there are any; otherwise the setup last used for this kind of document.
+ * The number of copies is never remembered, so it never surprises.
+ */
+export function loadPrintSettings(kind: PrintKind = "general"): PrintSettings {
+  return sanitizePrintSettings(read(SAVED_FOR_ALL_KEY) ?? read(storageKey(kind)) ?? read(LEGACY_KEY));
+}
+
+export function storePrintSettings(settings: PrintSettings, kind: PrintKind = "general") {
+  write(isSavedForAllPrints() ? SAVED_FOR_ALL_KEY : storageKey(kind), settings);
 }

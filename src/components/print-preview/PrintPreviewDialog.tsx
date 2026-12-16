@@ -1,5 +1,6 @@
 import * as React from "react";
-import { FileDown, FileText, Loader2, Mail, Minus, Plus, Printer, RectangleHorizontal, RectangleVertical } from "lucide-react";
+import { Check, FileDown, FileText, Loader2, Mail, Minus, Plus, Printer, RectangleHorizontal, RectangleVertical } from "lucide-react";
+import * as ToggleGroupPrimitive from "@radix-ui/react-toggle-group";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -8,7 +9,6 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { exportHtmlToPdf, printInFrame } from "@/lib/pdf-exporter";
 import {
   buildPreviewDocument,
@@ -33,7 +33,17 @@ import {
   type ScaleMode,
 } from "@/lib/print/print-layout";
 import type { SystemPrinter } from "@/lib/print/print-types";
-import { DEFAULT_PRINTER, loadPrintSettings, storePrintSettings, type PrintKind, type PrintSettings } from "@/lib/print/print-settings";
+import {
+  DEFAULT_PRINTER,
+  isSavedForAllPrints,
+  loadPrintSettings,
+  saveForAllPrints,
+  stopSavingForAllPrints,
+  storePrintSettings,
+  type PrintKind,
+  type PrintSettings,
+} from "@/lib/print/print-settings";
+import { cn } from "@/utils/tailwind";
 import { useAppLocale } from "@/localization/use-app-locale";
 
 const PREVIEW_PADDING_PX = 24;
@@ -68,6 +78,51 @@ function SettingSelect({ label, value, onChange, options }: {
           ))}
         </SelectContent>
       </Select>
+    </Field>
+  );
+}
+
+/** Two or three choices side by side; the chosen one is filled with the primary colour and checked. */
+function Segmented<T extends string>({ label, value, onChange, options }: {
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  options: Array<{ value: T; label: string; icon: React.ComponentType<{ className?: string }> }>;
+}) {
+  const { direction } = useAppLocale();
+  return (
+    <Field label={label}>
+      <ToggleGroupPrimitive.Root
+        type="single"
+        dir={direction}
+        aria-label={label}
+        value={value}
+        onValueChange={(next) => next && onChange(next as T)}
+        className="grid gap-2"
+        style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+      >
+        {options.map(({ value: option, label: optionLabel, icon: Icon }) => (
+          <ToggleGroupPrimitive.Item
+            key={option}
+            value={option}
+            className={cn(
+              "group relative flex h-10 min-w-0 items-center justify-center gap-2 rounded-lg border px-3 text-sm outline-none transition-colors",
+              "border-input bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+              "focus-visible:ring-ring/50 focus-visible:ring-[3px]",
+              "data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary data-[state=on]:font-semibold data-[state=on]:ring-1 data-[state=on]:ring-primary",
+            )}
+          >
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="truncate">{optionLabel}</span>
+            <span
+              aria-hidden="true"
+              className="bg-primary text-primary-foreground absolute -top-1.5 -end-1.5 hidden h-4 w-4 items-center justify-center rounded-full group-data-[state=on]:flex"
+            >
+              <Check className="h-3 w-3" strokeWidth={3} />
+            </span>
+          </ToggleGroupPrimitive.Item>
+        ))}
+      </ToggleGroupPrimitive.Root>
     </Field>
   );
 }
@@ -124,9 +179,22 @@ export function PrintPreviewDialog({ html, kind = "general", onClose }: { html: 
     });
   };
 
+  const [savedForAll, setSavedForAll] = React.useState(isSavedForAllPrints);
+  const toggleSavedForAll = (enabled: boolean) => {
+    if (enabled) {
+      saveForAllPrints(settings);
+      toast.success(text("savedForAll"));
+    } else {
+      stopSavingForAllPrints();
+      // The current setup stays as this kind's, so turning it off changes nothing on screen.
+      storePrintSettings(settings, kind);
+    }
+    setSavedForAll(enabled);
+  };
+
   const envelope = isEnvelope(settings.paper);
   // An envelope fits the whole document on its face, inside small margins.
-  const chooseMedia = (media: string) => {
+  const chooseMedia = (media: "paper" | "envelope") => {
     if (media === "envelope" && !envelope) update({ paper: DEFAULT_ENVELOPE, scaleMode: "fit", margins: "default", orientation: "portrait" });
     if (media === "paper" && envelope) update({ paper: "A4" });
   };
@@ -283,25 +351,15 @@ export function PrintPreviewDialog({ html, kind = "general", onClose }: { html: 
                 />
               ) : null}
 
-              <Field label={text("media")}>
-                <ToggleGroup
-                  type="single"
-                  variant="outline"
-                  className="w-full"
-                  dir={direction}
-                  value={envelope ? "envelope" : "paper"}
-                  onValueChange={chooseMedia}
-                >
-                  <ToggleGroupItem value="paper" className="flex-1 gap-1.5">
-                    <FileText className="h-4 w-4" />
-                    {text("mediaPaper")}
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="envelope" className="flex-1 gap-1.5">
-                    <Mail className="h-4 w-4" />
-                    {text("mediaEnvelope")}
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              </Field>
+              <Segmented
+                label={text("media")}
+                value={envelope ? "envelope" : "paper"}
+                onChange={chooseMedia}
+                options={[
+                  { value: "paper", label: text("mediaPaper"), icon: FileText },
+                  { value: "envelope", label: text("mediaEnvelope"), icon: Mail },
+                ]}
+              />
 
               {envelope ? (
                 <>
@@ -339,25 +397,15 @@ export function PrintPreviewDialog({ html, kind = "general", onClose }: { html: 
                 />
               )}
 
-              <Field label={text("orientation")}>
-                <ToggleGroup
-                  type="single"
-                  variant="outline"
-                  className="w-full"
-                  dir={direction}
-                  value={settings.orientation}
-                  onValueChange={(value) => value && update({ orientation: value as Orientation })}
-                >
-                  <ToggleGroupItem value="portrait" className="flex-1 gap-1.5">
-                    <RectangleVertical className="h-4 w-4" />
-                    {text("portrait")}
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="landscape" className="flex-1 gap-1.5">
-                    <RectangleHorizontal className="h-4 w-4" />
-                    {text("landscape")}
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              </Field>
+              <Segmented<Orientation>
+                label={text("orientation")}
+                value={settings.orientation}
+                onChange={(orientation) => update({ orientation })}
+                options={[
+                  { value: "portrait", label: text("portrait"), icon: RectangleVertical },
+                  { value: "landscape", label: text("landscape"), icon: RectangleHorizontal },
+                ]}
+              />
 
               <SettingSelect
                 label={text("scaling")}
@@ -426,7 +474,26 @@ export function PrintPreviewDialog({ html, kind = "general", onClose }: { html: 
               ) : null}
             </div>
 
-            <footer className="space-y-2 border-t p-4">
+            <footer className="space-y-3 border-t p-4">
+              <label
+                className={cn(
+                  "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
+                  savedForAll ? "border-primary/40 bg-primary/5" : "hover:bg-muted/50",
+                )}
+              >
+                <span className="min-w-0 flex-1 space-y-0.5">
+                  <span className="block text-sm font-medium">{text("saveForAll")}</span>
+                  <span id="print-save-for-all-description" className="text-muted-foreground block text-xs leading-relaxed">
+                    {savedForAll ? text("saveForAllOn") : text("saveForAllOff")}
+                  </span>
+                </span>
+                <Switch
+                  className="mt-0.5"
+                  checked={savedForAll}
+                  onCheckedChange={toggleSavedForAll}
+                  aria-describedby="print-save-for-all-description"
+                />
+              </label>
               <Button data-print-button className="w-full gap-2" disabled={!pageCount || Boolean(busy)} onClick={() => void print()}>
                 {busy === "print" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
                 {busy === "print" ? text("printing") : text("print")}
