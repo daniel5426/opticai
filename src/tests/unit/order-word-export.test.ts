@@ -59,13 +59,27 @@ test('eye tables read left to right, R first', () => {
   expect(eyeRow.lastIndexOf('>R<')).toBeGreaterThan(eyeRow.indexOf('8.9'));
 });
 
-test('the form leaves out status, priority, promised date, lab, temple length, multifocal and combined PD', () => {
+test('the form leaves out status, priority, promised date, lab, temple length and multifocal', () => {
   const regular: any = { ...contact, order_status: 'בהזמנה', priority: 'דחוף', promised_date: '01/12/2026', manufacturing_lab: 'שמיר',
     frame_width: '52', frame_bridge: '18', frame_length: '140', multifocal_block: 'PA: 1', comb_pd: '62', comb_pd_close: '58', r_sph: '-1.00' };
   for (const xml of [orderFormDocumentXml(buildOrderForm('regular', regular)), renderOrderPdfHtml({ kind: 'regular', data: regular })]) {
-    for (const text of ['סטטוס<', 'עדיפות', 'הובטח', 'מעבדה', 'רב מוקדי', 'משולב', '140', 'PA: 1']) expect(xml).not.toContain(text);
+    for (const text of ['סטטוס<', 'עדיפות', 'הובטח', 'מעבדה', 'רב מוקדי', '140', 'PA: 1']) expect(xml).not.toContain(text);
     expect(xml).toContain('52-18');
   }
+});
+
+test('combined PD is printed under PD FAR and PD NEAR, and left out when empty', () => {
+  const regular: any = { ...contact, r_sph: '-1.00', r_pd: '31', l_pd: '31', comb_pd: '62', comb_pd_close: '58' };
+  const grid = buildOrderForm('regular', regular).blocks.find((block) => block.type === 'grid' && block.title === 'מרשם') as any;
+  expect(grid.summary.cells[grid.labels.indexOf('PD FAR')]).toBe('62');
+  expect(grid.summary.cells[grid.labels.indexOf('PD NEAR')]).toBe('58');
+  const html = renderOrderPdfHtml({ kind: 'regular', data: regular });
+  expect(html).toMatch(/<tr class="summary">.*- משולב PD.*62.*58/s);
+  expect(orderFormDocumentXml(buildOrderForm('regular', regular))).toContain('- משולב PD');
+
+  const none: any = { ...regular, comb_pd: '', comb_pd_close: '' };
+  expect(renderOrderPdfHtml({ kind: 'regular', data: none })).not.toContain('- משולב PD');
+  expect(orderFormDocumentXml(buildOrderForm('regular', none))).not.toContain('- משולב PD');
 });
 
 test.each(['regular', 'contact'] as const)('the %s form leaves out who delivered it and when', (kind) => {

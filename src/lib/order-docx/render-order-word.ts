@@ -1,5 +1,5 @@
 import PizZip from "pizzip";
-import type { FormBlock, FormPair, FormValue, OrderForm } from "./order-form";
+import { summaryLabelColumn, type FormBlock, type FormPair, type FormValue, type OrderForm } from "./order-form";
 
 // A4 with the print's margins, in twentieths of a point.
 const PAGE = { width: 11906, height: 16838, top: 680, side: 794 };
@@ -133,6 +133,17 @@ function blockXml(block: FormBlock): string {
       ...values.map((value, index) => textCell(valueText(value), { width: widths[index], align: align(index), line: HAIRLINE })),
     ]),
   ];
+  const labelAt = block.summary ? summaryLabelColumn(block.summary) : null;
+  if (block.summary && labelAt !== null) {
+    const summary = block.summary;
+    rows.push([
+      ...(block.eyes ? [textCell("", { width: EYE_WIDTH })] : []),
+      ...summary.cells.map((value, index) => index === labelAt && !valueText(value)
+        // The label, in the cell just before the first value.
+        ? textCell(summary.label, { width: widths[index], size: 16, color: "666666", align: "center" })
+        : textCell(valueText(value), { width: widths[index], bold: true, align: align(index) })),
+    ]);
+  }
   // Eye tables read left to right, R/L first, as prescriptions are written. The table stays right-to-left
   // like the rest of the document, so its columns are given in reverse: Word and LibreOffice both show them in order.
   const ordered = <T,>(items: T[]) => (block.eyes ? [...items].reverse() : items);

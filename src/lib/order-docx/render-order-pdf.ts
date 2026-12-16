@@ -4,7 +4,7 @@ import type {
   OrderExportKind,
   RegularOrderPrintModel,
 } from "./types";
-import { buildOrderForm, type FormBlock, type FormPair, type FormValue, type OrderForm } from "./order-form";
+import { buildOrderForm, summaryLabelColumn, type FormBlock, type FormPair, type FormValue, type OrderForm } from "./order-form";
 
 
 function htmlText(value?: string | number | null): string {
@@ -83,6 +83,8 @@ const PDF_CSS = `
   .grid[dir=ltr] td { direction: rtl; }
   .section + .info { margin-top: 8px; }
   .grid .start { text-align: start; }
+  .grid .summary td { border-bottom: 0; font-weight: 700; }
+  .grid .summary .summary-label { color: #666; font-size: 10.5px; font-weight: 400; white-space: nowrap; }
   .charges { margin-top: 10px; background: #f3f3f3; }
   .charges td { padding: 6px 8px; font-weight: 700; }
   .charges .k { font-weight: 400; }
@@ -131,9 +133,17 @@ function blockHtml(block: FormBlock): string {
       .map((value, column) => `<td${block.widths && column === 0 ? ' class="start"' : ""}>${valueHtml(value)}</td>`)
       .join("")}</tr>`)
     .join("");
+  const labelAt = block.summary ? summaryLabelColumn(block.summary) : null;
+  const summary = block.summary && labelAt !== null
+    ? `<tr class="summary">${block.eyes ? '<td class="eye"></td>' : ""}${block.summary.cells
+        .map((value, column) => column === labelAt && !String(value ?? "").trim()
+          ? `<td class="summary-label">${htmlText(block.summary!.label)}</td>`
+          : `<td>${valueHtml(value)}</td>`)
+        .join("")}</tr>`
+    : "";
   return `<div class="section"><h2>${htmlText(block.title)}</h2><table class="grid"${block.eyes ? ' dir="ltr"' : ""}>
     <tr>${eye}${labels}</tr>
-    ${rows}
+    ${rows}${summary}
   </table></div>`;
 }
 

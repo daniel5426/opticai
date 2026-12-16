@@ -16,10 +16,25 @@ export type FormBlock =
    * `defaults` are columns holding a default value (frame supplied by, lens quantity) that alone don't make the table worth printing.
    * Columns without a value are left out, unless `allColumns` (prescriptions keep their fixed order).
    */
-  | { type: "grid"; title: string; labels: string[]; rows: FormValue[][]; eyes?: boolean; widths?: number[]; defaults?: number[]; allColumns?: boolean }
+  | { type: "grid"; title: string; labels: string[]; rows: FormValue[][]; eyes?: boolean; widths?: number[]; defaults?: number[]; allColumns?: boolean; summary?: GridSummary }
   | { type: "notes"; notes: FormPair[] }
   /** The totals, on one line. */
   | { type: "charges"; pairs: FormPair[] };
+
+const hasValue = (value: FormValue): boolean =>
+  Array.isArray(value) ? value.some(hasValue) : String(value ?? "").replace(/[\u200e\u200f]/g, "").trim() !== "";
+
+/**
+ * A last row under the eye rows for values that belong to both eyes (combined PD): `cells` line up with the
+ * columns, and `label` is printed in the empty cell just before the first value.
+ */
+export interface GridSummary { label: string; cells: FormValue[] }
+
+/** Where the summary row's label goes: the cell before its first value, or null when it holds none. */
+export function summaryLabelColumn(summary: GridSummary): number | null {
+  const first = summary.cells.findIndex((value) => hasValue(value));
+  return first < 0 ? null : Math.max(first - 1, 0);
+}
 
 export interface OrderForm {
   title: string;
@@ -92,6 +107,8 @@ function regularForm(data: RegularOrderPrintModel, includeBilling: boolean): For
         [data.r_sph, data.r_cyl, data.r_ax, data.r_pris, data.r_base, data.r_add, data.r_pd, data.r_pd_close, data.r_high],
         [data.l_sph, data.l_cyl, data.l_ax, data.l_pris, data.l_base, data.l_add, data.l_pd, data.l_pd_close, data.l_high],
       ],
+      // Combined PD, under PD FAR and PD NEAR.
+      summary: { label: "- משולב PD", cells: [null, null, null, null, null, null, data.comb_pd, data.comb_pd_close, null] },
     },
     {
       type: "grid",
@@ -158,8 +175,6 @@ function contactForm(data: ContactOrderPrintModel, includeBilling: boolean): For
   ];
 }
 
-const hasValue = (value: FormValue): boolean =>
-  Array.isArray(value) ? value.some(hasValue) : String(value ?? "").replace(/[\u200e\u200f]/g, "").trim() !== "";
 
 /** A block without its empty pairs and columns; null when nothing is left to show. */
 function trimmed(block: FormBlock): FormBlock | null {
@@ -172,11 +187,12 @@ function trimmed(block: FormBlock): FormBlock | null {
     const pairs = block.pairs.filter(([, value]) => hasValue(value));
     return block.name || pairs.length ? { ...block, pairs } : null;
   }
-  const filled = block.labels.map((_, index) => block.rows.some((row) => hasValue(row[index])));
+  const summary = block.summary && summaryLabelColumn(block.summary) !== null ? block.summary : undefined;
+  const filled = block.labels.map((_, index) => block.rows.some((row) => hasValue(row[index])) || hasValue(summary?.cells[index]));
   if (!filled.some((value, index) => value && !block.defaults?.includes(index))) return null;
-  if (block.allColumns) return block;
+  if (block.allColumns) return { ...block, summary };
   const keep = <T,>(items: T[]) => items.filter((_, index) => filled[index]);
-  return { ...block, labels: keep(block.labels), rows: block.rows.map(keep) };
+  return { ...block, labels: keep(block.labels), rows: block.rows.map(keep), summary: summary && { ...summary, cells: keep(summary.cells) } };
 }
 
 export function buildOrderForm(kind: OrderExportKind, data: OrderData, includeBilling = true): OrderForm {
