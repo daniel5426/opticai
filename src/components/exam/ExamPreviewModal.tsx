@@ -6,6 +6,8 @@ import { CustomModal } from "@/components/ui/custom-modal";
 import { getExamPageData } from "@/lib/db/exams-db";
 import { normalizeDominantEye, useClientDominantEye } from "@/hooks/client/useClientDominantEye";
 import { withOptitechNotesUnlabeled } from "@/lib/optitech-exam-notes";
+import { optitechExamKind } from "@/lib/optitech-exam-tabs";
+import { buildFullDataLayoutDataFromExamData } from "@/pages/exam-detail/imported-layout";
 import {
   ExamCardRenderer,
   CardItem,
@@ -177,12 +179,19 @@ export function ExamPreviewModal({
         setExamData(pageData.exam);
 
         const instances = pageData.instances || [];
+        // Imported exams (SoftOptic) keep no layout: show a card for every filled component, as the exam page does.
+        const layoutOf = (inst: any) =>
+          inst.instance.layout_data ||
+          inst.layout?.layout_data ||
+          buildFullDataLayoutDataFromExamData(
+            withOptitechNotesUnlabeled(pageData.exam, inst.exam_data || {}) || {},
+            !optitechExamKind(pageData.exam),
+          );
         const tabs: LayoutTab[] = instances.map((inst: any) => ({
           id: inst.instance.id,
           layout_id: inst.instance.layout_id,
-          name: inst.layout?.name || "ללא שם",
-          layout_data:
-            inst.instance.layout_data || inst.layout?.layout_data || "",
+          name: inst.layout?.name || importedExamName(t, pageData.exam?.test_name) || "ללא שם",
+          layout_data: layoutOf(inst),
           isActive: inst.instance.id === pageData.chosen_active_instance_id,
         }));
 
@@ -191,9 +200,7 @@ export function ExamPreviewModal({
         const dataByInstance: Record<number, Record<string, any>> = {};
         instances.forEach((inst: any) => {
           const rawExamData = withOptitechNotesUnlabeled(pageData.exam, inst.exam_data || {});
-          const layoutData =
-            inst.instance.layout_data || inst.layout?.layout_data || "";
-          const rows = parseLayoutData(layoutData).rows;
+          const rows = parseLayoutData(layoutOf(inst)).rows;
           dataByInstance[inst.instance.id] =
             rawExamData && typeof rawExamData === "object"
               ? ensureLayoutDataForRows(rawExamData, rows, inst.instance.id)
@@ -322,7 +329,7 @@ export function ExamPreviewModal({
       title={importedExamName(t, examData?.test_name) || t("examDetails")}
       subtitle={
         examData
-          ? `${examData.exam_date ? new Date(examData.exam_date).toLocaleDateString(i18n.language) : ""}${dominantEye ? ` · ${t("dominantEye")}: ${t(dominantEye === "R" ? "right" : "left")}` : ""}`
+          ? `${examData.exam_date ? new Date(examData.exam_date).toLocaleDateString(i18n.language) : ""}${dominantEye ? ` · ${t("dominantEye")}: ${t(dominantEye === "R" ? "rightEye" : "leftEye")}` : ""}`
           : undefined
       }
       width="!w-[95vw] max-w-[95vw]"
