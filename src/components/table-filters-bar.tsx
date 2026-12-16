@@ -132,7 +132,8 @@ export function TableFiltersBar({
   const exportButton = exportConfig ? <TableExportButton snapshot={{ ...exportConfig, search: searchValue, filters: [...exportFilters, ...(exportConfig.filters || [])], clinicName }} /> : null;
   const visibleFilters = effectiveFilters.filter(filter => showColumnSelects || !filter.columnKey);
   const orderedFilters = direction === "rtl" ? [...visibleFilters].reverse() : visibleFilters;
-  const clearSearch = Boolean(filterSummary && onSearchChange && onReset && hasActiveFilters && visibleFilters.length === 0);
+  // With dedicated search fields, clearing is the separate button so it does not sit in an empty search box.
+  const clearSearch = Boolean(filterSummary && onSearchChange && onReset && hasActiveFilters && visibleFilters.length === 0 && !searchFields);
   const navigationOrder =
     direction === "ltr"
       ? "order-2 flex shrink-0 flex-wrap items-center justify-end gap-2"

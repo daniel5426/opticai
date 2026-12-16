@@ -36,7 +36,7 @@ export default function AllExamsPage() {
   const [hasMore, setHasMore] = useState(false)
   const [searchInput, setSearchInput] = useState(search.q)
   const committedClientSearch = React.useMemo(
-    () => ({ firstName: search.firstName, lastName: search.lastName, idNumber: search.idNumber, phone: search.phone }),
+    () => ({ firstName: search.firstName ?? "", lastName: search.lastName ?? "", idNumber: search.idNumber ?? "", phone: search.phone ?? "" }),
     [search.firstName, search.lastName, search.idNumber, search.phone]
   )
   const clientSearch = useClientSearchFields(committedClientSearch, (fields) =>

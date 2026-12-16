@@ -19,12 +19,16 @@ interface ClientSearchFieldsProps {
   values: Fields
   onChange: (key: ClientSearchKey, value: string) => void
   className?: string
+  /** "row" lines the fields up from small screens on; "grid" keeps them 2×2 (dialogs, narrow panels). */
+  layout?: "row" | "grid"
+  autoFocus?: boolean
 }
 
 /** First name, last name, ID number and phone as one compact toolbar group (2×2 on phones). */
-export function ClientSearchFields({ values, onChange, className }: ClientSearchFieldsProps) {
+export function ClientSearchFields({ values, onChange, className, layout = "row", autoFocus = false }: ClientSearchFieldsProps) {
   const { t } = useTranslation()
   const { direction } = useAppLocale()
+  const rtl = direction === "rtl"
   const inputs = React.useRef<Partial<Record<ClientSearchKey, HTMLInputElement | null>>>({})
 
   return (
@@ -32,7 +36,7 @@ export function ClientSearchFields({ values, onChange, className }: ClientSearch
       role="group"
       aria-label={t("clientSearch.groupLabel")}
       dir={direction}
-      className={cn("grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-nowrap sm:items-center", className)}
+      className={cn("grid w-full grid-cols-2 gap-2", layout === "row" && "sm:flex sm:w-auto sm:flex-nowrap sm:items-center", className)}
     >
       {FIELDS.map(({ key, label, icon: Icon, numeric, width }) => {
         const value = values[key]
@@ -41,7 +45,7 @@ export function ClientSearchFields({ values, onChange, className }: ClientSearch
           inputs.current[key]?.focus()
         }
         return (
-          <div key={key} className={cn("relative min-w-0", width)}>
+          <div key={key} className={cn("relative min-w-0", layout === "row" && width)}>
             <Icon
               aria-hidden="true"
               className="text-muted-foreground pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
@@ -53,6 +57,7 @@ export function ClientSearchFields({ values, onChange, className }: ClientSearch
               value={value}
               inputMode={numeric ? "tel" : undefined}
               autoComplete="off"
+              autoFocus={autoFocus && key === "firstName"}
               spellCheck={false}
               onChange={(event) => onChange(key, event.target.value)}
               onKeyDown={(event) => {
@@ -63,8 +68,14 @@ export function ClientSearchFields({ values, onChange, className }: ClientSearch
                 }
               }}
               data-canvas-surface=""
-              className={cn(canvasSurfaceClassName, "h-9 ps-8 text-sm", value && "pe-7")}
-              dir={direction}
+              // Digits stay left-to-right (so "054-71 23" does not reorder) but keep the page's alignment.
+              className={cn(
+                canvasSurfaceClassName,
+                "h-9 text-sm",
+                rtl ? "pr-8 text-right" : "pl-8 text-left",
+                value && (rtl ? "pl-7" : "pr-7"),
+              )}
+              dir={numeric ? "ltr" : direction}
             />
             {value ? (
               <button

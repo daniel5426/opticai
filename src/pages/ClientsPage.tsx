@@ -55,7 +55,7 @@ export default function ClientsPage() {
   const isFamilyMode = search.mode === "families"
   // Clients are searched by the dedicated fields; the free-text search is kept for families.
   const committedClientSearch = React.useMemo(
-    () => ({ firstName: search.firstName, lastName: search.lastName, idNumber: search.idNumber, phone: search.phone }),
+    () => ({ firstName: search.firstName ?? "", lastName: search.lastName ?? "", idNumber: search.idNumber ?? "", phone: search.phone ?? "" }),
     [search.firstName, search.lastName, search.idNumber, search.phone]
   )
   const clientSearch = useClientSearchFields(committedClientSearch, (fields) =>

@@ -8,9 +8,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "@/components/ui/checkbox"
 import { getPaginatedClients } from "@/lib/db/clients-db"
+import { ClientSearchFields } from "@/components/client-search-fields"
+import { EMPTY_CLIENT_SEARCH, clientMatchesSearch, useClientSearchFields, type ClientSearchFields as ClientSearchValues } from "@/lib/client-search-fields"
 import { createFamily, updateFamily, addClientToFamily, removeClientFromFamily } from "@/lib/db/family-db"
 import { toast } from "sonner"
-import { SearchIcon, Loader2 } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { useUser } from "@/contexts/UserContext"
 import { Skeleton } from "@/components/ui/skeleton"
 import { clientFullName } from "@/lib/client-name";
@@ -34,8 +36,8 @@ export function FamilyManagementModal({ isOpen, onClose, family, onFamilyChange 
   const [clients, setClients] = useState<Client[]>([])
   const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState<ClientSearchValues>(EMPTY_CLIENT_SEARCH)
+  const clientSearch = useClientSearchFields(debouncedSearch, setDebouncedSearch)
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const listRef = React.useRef<HTMLDivElement | null>(null)
@@ -59,14 +61,10 @@ export function FamilyManagementModal({ isOpen, onClose, family, onFamilyChange 
       setClients([])
       setTotal(0)
       setOffset(0)
-      setSearchQuery('')
+      clientSearch.clear()
+      setDebouncedSearch(EMPTY_CLIENT_SEARCH)
     }
   }, [isOpen, family])
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(searchQuery), 400)
-    return () => clearTimeout(t)
-  }, [searchQuery])
 
   const fetchPage = async (nextOffset: number, isLoadMore: boolean = false) => {
     if (!currentClinic) return
@@ -80,7 +78,7 @@ export function FamilyManagementModal({ isOpen, onClose, family, onFamilyChange 
         limit: pageSize,
         offset: nextOffset,
         order: 'id_desc',
-        q: debouncedSearch || undefined,
+        clientFields: debouncedSearch,
       })
       setClients(prev => (nextOffset === 0 ? items : [...prev, ...items]))
       setTotal(total)
@@ -154,13 +152,7 @@ export function FamilyManagementModal({ isOpen, onClose, family, onFamilyChange 
   }, [currentMembers])
 
   const displayClients = React.useMemo(() => {
-    const match = (c: Client) => {
-      const name = `${c.first_name || ''} ${c.last_name || ''}`.toLowerCase()
-      const nid = (c.national_id || '').toLowerCase()
-      const q = (debouncedSearch || '').toLowerCase().trim()
-      if (!q) return true
-      return name.includes(q) || nid.includes(q)
-    }
+    const match = (c: Client) => clientMatchesSearch(c, debouncedSearch)
     const head: Client[] = []
     const seen = new Set<number>()
     for (const m of currentMembers) {
@@ -293,16 +285,7 @@ export function FamilyManagementModal({ isOpen, onClose, family, onFamilyChange 
         <div className="space-y-4">
           <h3 className="text-lg font-semibold">חברי המשפחה</h3>
           
-          <div className="relative">
-            <SearchIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="חפש לקוח לפי שם או תעודת זהות..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 text-right"
-              dir="rtl"
-            />
-          </div>
+          <ClientSearchFields layout="grid" values={clientSearch.values} onChange={clientSearch.setField} />
           
           <div ref={listRef} className="max-h-64 overflow-y-auto border rounded-lg p-3" style={{scrollbarWidth: 'none'}}>
             {loading ? (

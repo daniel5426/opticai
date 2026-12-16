@@ -89,3 +89,17 @@ test.each([
   expect(onChange).toHaveBeenCalledWith("lastName", "")
   await i18n.changeLanguage("he")
 })
+
+test("matches clients on screen like the backend: digits only, zeros and check digit optional", async () => {
+  const { clientMatchesSearch } = await import("@/lib/client-search-fields")
+  const dana = { first_name: "Dana", last_name: "Smithson", national_id: "012345674", phone_home: "03-555 1234", additional_phone: "+972-54-777-8888" }
+  const levi = { first_name: "Johnny", last_name: "Levi", national_id: "3456789" }
+  const by = (fields: Partial<typeof EMPTY_CLIENT_SEARCH>) => ({ ...EMPTY_CLIENT_SEARCH, ...fields })
+  expect(clientMatchesSearch(dana, by({ firstName: "da", lastName: "SMITH" }))).toBe(true)
+  expect(clientMatchesSearch(dana, by({ firstName: "da", lastName: "levi" }))).toBe(false)
+  expect(clientMatchesSearch(dana, by({ idNumber: "12345674" }))).toBe(true)
+  expect(clientMatchesSearch(dana, by({ phone: "054 777-8888" }))).toBe(true)
+  expect(clientMatchesSearch(dana, by({ phone: "035551234" }))).toBe(true)
+  expect(clientMatchesSearch(levi, by({ idNumber: "034567891" }))).toBe(true)
+  expect(clientMatchesSearch(levi, by({ idNumber: "034567898" }))).toBe(false)
+})

@@ -11,7 +11,7 @@ export default function AllOrdersPage() {
   const search = useSearch({ from: "/orders" });
   const navigate = useNavigate();
   const clientSearchFields = React.useMemo(
-    () => ({ firstName: search.firstName, lastName: search.lastName, idNumber: search.idNumber, phone: search.phone }),
+    () => ({ firstName: search.firstName ?? "", lastName: search.lastName ?? "", idNumber: search.idNumber ?? "", phone: search.phone ?? "" }),
     [search.firstName, search.lastName, search.idNumber, search.phone],
   );
   const changeClientSearchFields = (fields: ClientSearchFields) =>

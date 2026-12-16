@@ -112,3 +112,49 @@ export function useClientSearchFields(committed: ClientSearchFields, commit: (fi
 
   return { values, setField, clear }
 }
+
+const digitsOf = (value: unknown) => String(value ?? "").replace(/\D/g, "")
+
+/** Digits a phone must contain: no separators, no leading 0 and no +972/00972 prefix (as the backend). */
+export function normalizePhoneSearch(value: string) {
+  let digits = digitsOf(value)
+  if (digits.startsWith("00")) digits = digits.slice(2)
+  if (digits.startsWith("972") && digits.length > 9) digits = digits.slice(3)
+  return digits.replace(/^0+/, "")
+}
+
+function israeliIdCheckDigitValid(digits: string) {
+  if (!digits || digits.length > 9) return false
+  const sum = digits.padStart(9, "0").split("").reduce((total, character, index) => {
+    const product = Number(character) * (index % 2 === 0 ? 1 : 2)
+    return total + (product > 9 ? product - 9 : product)
+  }, 0)
+  return sum % 10 === 0
+}
+
+type SearchableClient = { first_name?: string | null; last_name?: string | null; national_id?: string | null; phone_mobile?: string | null; phone_home?: string | null; phone_work?: string | null; additional_phone?: string | null }
+
+/** The backend's client field match, for clients already on screen (e.g. current family members). */
+export function clientMatchesSearch(client: SearchableClient, fields: ClientSearchFields) {
+  const { firstName, lastName, idNumber, phone } = trimClientSearch(fields)
+  const contains = (value: unknown, part: string) => String(value ?? "").toLowerCase().includes(part.toLowerCase())
+  if (firstName && !contains(client.first_name, firstName)) return false
+  if (lastName && !contains(client.last_name, lastName)) return false
+  if (idNumber) {
+    const typed = digitsOf(idNumber)
+    if (!typed) {
+      if (!contains(client.national_id, idNumber)) return false
+    } else {
+      const wanted = typed.replace(/^0+/, "")
+      const stored = digitsOf(client.national_id).replace(/^0+/, "")
+      const withoutCheckDigit = wanted.length >= 6 && israeliIdCheckDigitValid(typed) ? wanted.slice(0, -1).replace(/^0+/, "") : ""
+      if (wanted ? !(stored.includes(wanted) || (withoutCheckDigit && stored === withoutCheckDigit)) : stored !== "") return false
+    }
+  }
+  if (phone) {
+    const wanted = normalizePhoneSearch(phone)
+    const phones = [client.phone_mobile, client.phone_home, client.phone_work, client.additional_phone].map(digitsOf)
+    if (!wanted || !phones.some((stored) => stored.includes(wanted))) return false
+  }
+  return true
+}
