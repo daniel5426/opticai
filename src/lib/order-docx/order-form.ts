@@ -108,7 +108,7 @@ function regularForm(data: RegularOrderPrintModel, includeBilling: boolean): For
         [data.l_sph, data.l_cyl, data.l_ax, data.l_pris, data.l_base, data.l_add, data.l_pd, data.l_pd_close, data.l_high],
       ],
       // Combined PD, under PD FAR and PD NEAR.
-      summary: { label: "PD משולב", cells: [null, null, null, null, null, null, data.comb_pd, data.comb_pd_close, null] },
+      summary: { label: "- משולב PD", cells: [null, null, null, null, null, null, data.comb_pd, data.comb_pd_close, null] },
     },
     {
       type: "grid",
