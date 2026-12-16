@@ -66,6 +66,7 @@ const VA_CONVERSION_MAP: Record<string, string> = {
   "1.5": "6/3",
 };
 
+const MAX_LETTER_MODIFIER = 3
 const VA_MODIFIER_REGEX = /([\+\-]\d+)$/
 const VA_METER_REGEX = /^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/
 
@@ -263,18 +264,19 @@ export const VASelect = memo(function VASelect({
     }
   }
 
-  const handleModifierClick = (e: React.MouseEvent) => {
+  // Letters read beyond (+) or missed (−) on the line, one step per press.
+  const stepModifier = (delta: 1 | -1) => (e: React.MouseEvent) => {
     e.preventDefault()
-    if (disabled) return
+    if (disabled || !localBase) return
 
-    const modifiersList = ["", "+1", "+2", "+3", "-1", "-2", "-3"]
-    const currentIndex = modifiersList.indexOf(modifierRef.current)
-    const nextIndex = (currentIndex + 1) % modifiersList.length
-    const nextModifier = modifiersList[nextIndex]
+    const current = Number(modifierRef.current || 0) || 0
+    const next = Math.max(-MAX_LETTER_MODIFIER, Math.min(MAX_LETTER_MODIFIER, current + delta))
+    if (next === current) return
+    const nextModifier = next === 0 ? "" : next > 0 ? `+${next}` : `${next}`
 
     setModifier(nextModifier)
     modifierRef.current = nextModifier
-    
+
     if (onChange) {
       const storedBase = !literalVA && mode === "meter"
         ? displayToCanonicalOption?.get(localBase) || canonicalizeMeterVAForDistance(localBase)
@@ -469,6 +471,11 @@ export const VASelect = memo(function VASelect({
             )}
           />
           <span className="truncate">{triggerLabel}</span>
+          {modifier && triggerLabel && (
+            <span data-slot="va-modifier-value" className="ms-0.5 text-[0.85em] font-semibold text-primary">
+              {modifier}
+            </span>
+          )}
         </button>
         {open && containerRef.current && (
           <VAWheelPicker
@@ -487,22 +494,37 @@ export const VASelect = memo(function VASelect({
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={handleModifierClick}
-        disabled={disabled}
-        tabIndex={-1}
-        aria-label={t("vaPicker.modifier")}
-        title={t("vaPicker.modifier")}
+      <div
+        data-slot="va-modifier"
         className={cn(
-          "absolute rounded-tr-md rounded-br-md px-1 right-0 top-0 w-5 h-full text-[length:calc(0.625rem*var(--field-scale))] font-bold flex items-center justify-center transition-all border-none focus:outline-none",
-          modifier ? "text-primary bg-primary/5" : "text-muted-foreground/30",
-          !disabled && "hover:text-accent-foreground hover:bg-accent",
-          disabled && "!bg-transparent"
+          "absolute right-0 top-0 flex h-full w-5 flex-col overflow-hidden rounded-r-md",
+          disabled && "hidden",
         )}
       >
-        {modifier || "±"}
-      </button>
+        {([1, -1] as const).map(delta => {
+          const value = Number(modifier || 0) || 0
+          const atLimit = delta > 0 ? value >= MAX_LETTER_MODIFIER : value <= -MAX_LETTER_MODIFIER
+          return (
+            <button
+              key={delta}
+              type="button"
+              onClick={stepModifier(delta)}
+              onMouseDown={(event) => event.preventDefault()}
+              disabled={disabled || !localBase || atLimit}
+              tabIndex={-1}
+              aria-label={t(delta > 0 ? "vaPicker.addLetter" : "vaPicker.removeLetter")}
+              title={t(delta > 0 ? "vaPicker.addLetter" : "vaPicker.removeLetter")}
+              className={cn(
+                "flex flex-1 items-center justify-center border-none text-[length:calc(0.75rem*var(--field-scale,1))] font-semibold leading-none transition-colors focus:outline-none",
+                "text-muted-foreground/50 hover:bg-accent hover:text-foreground active:bg-primary/10 active:text-primary",
+                "disabled:pointer-events-none disabled:opacity-30",
+              )}
+            >
+              {delta > 0 ? "+" : "−"}
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 })

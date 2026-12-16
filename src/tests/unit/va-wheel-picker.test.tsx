@@ -171,3 +171,25 @@ describe("VA wheel on free-text OptiTech cells", () => {
     expect(screen.queryByRole("listbox")).toBeNull()
   })
 })
+
+describe("VA letter modifier buttons", () => {
+  test("+ and − step the letters up and down from the current value", () => {
+    const onChange = vi.fn()
+    const { rerender } = render(<VASelect value="6/9" onChange={onChange} />)
+    fireEvent.click(screen.getByRole("button", { name: "One more letter read (+)" }))
+    expect(onChange).toHaveBeenLastCalledWith("6/9+1")
+    rerender(<VASelect value="6/9+1" onChange={onChange} />)
+    expect(screen.getByRole("combobox").textContent).toContain("+1")
+    fireEvent.click(screen.getByRole("button", { name: "One letter missed (−)" }))
+    expect(onChange).toHaveBeenLastCalledWith("6/9")
+    rerender(<VASelect value="6/9-3" onChange={onChange} />)
+    expect((screen.getByRole("button", { name: "One letter missed (−)" }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: "One more letter read (+)" }))
+    expect(onChange).toHaveBeenLastCalledWith("6/9-2")
+  })
+
+  test("buttons wait for a value", () => {
+    render(<VASelect value="" onChange={vi.fn()} />)
+    expect((screen.getByRole("button", { name: "One more letter read (+)" }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
