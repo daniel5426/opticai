@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { DateInput } from "@/components/ui/date";
 import { UserSelect } from "@/components/ui/user-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { VAWheelField } from "./shared/VAWheelField";
 import { FastInput, FastSelect, FastTextarea } from "./shared/OptimizedInputs";
 import { BASE_VALUES_SIMPLE } from "./data/exam-constants";
 import { OptitechPreviousPrescriptions } from "./OptitechPreviousPrescriptions";
@@ -111,9 +112,8 @@ export function OptitechGlassesCheckCard({ isEditing, readField, writeField, rea
         />
       );
     }
-    return (
+    const textInput = (
       <FastInput
-        key={key}
         type="text"
         dir="ltr"
         aria-label={`${column.label} ${key}`}
@@ -122,6 +122,11 @@ export function OptitechGlassesCheckCard({ isEditing, readField, writeField, rea
         disabled={!isEditing}
         className={CELL_INPUT}
       />
+    );
+    return column.kind === "acuity" ? (
+      <VAWheelField key={key} disabled={!isEditing}>{textInput}</VAWheelField>
+    ) : (
+      <React.Fragment key={key}>{textInput}</React.Fragment>
     );
   };
 

@@ -1,5 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
+import { VAWheelField } from "./shared/VAWheelField";
 import { FastInput, FastSelect } from "./shared/OptimizedInputs";
 import { BASE_VALUES_SIMPLE } from "./data/exam-constants";
 import { formatOptitechNumber, isBareAcuityToken } from "@/lib/optitech-glasses-check";
@@ -82,7 +83,7 @@ export function OptitechGlassesTestBox({ data, onChange, isEditing }: Props) {
         />
       );
     }
-    return (
+    const textInput = (
       <FastInput
         type="text"
         dir="ltr"
@@ -94,6 +95,11 @@ export function OptitechGlassesTestBox({ data, onChange, isEditing }: Props) {
         disabled={!isEditing}
         className={CELL_INPUT}
       />
+    );
+    return column.kind === "acuity" ? (
+      <VAWheelField disabled={!isEditing}>{textInput}</VAWheelField>
+    ) : (
+      textInput
     );
   };
 

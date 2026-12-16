@@ -2,6 +2,7 @@ import React from "react"
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { VASelect } from "@/components/exam/shared/VASelect"
+import { VAWheelField } from "@/components/exam/shared/VAWheelField"
 import i18n from "@/localization/i18n"
 
 vi.mock("@/contexts/UserContext", () => ({ useUser: () => ({ currentUser: { va_format: "meter" } }) }))
@@ -111,5 +112,62 @@ describe("VA wheel picker", () => {
     setup()
     expect(screen.getByRole("combobox", { name: "Acuité visuelle" })).toBeTruthy()
     await act(() => i18n.changeLanguage("en"))
+  })
+})
+
+describe("VA wheel on free-text OptiTech cells", () => {
+  function renderField(initial = "6/9-1", disabled = false) {
+    const onChange = vi.fn()
+    function Cell() {
+      const [value, setValue] = React.useState(initial)
+      return (
+        <VAWheelField disabled={disabled}>
+          <input
+            aria-label="VA R"
+            value={value}
+            disabled={disabled}
+            onChange={(event) => { setValue(event.target.value); onChange(event.target.value) }}
+          />
+        </VAWheelField>
+      )
+    }
+    render(<Cell />)
+    return { onChange, input: screen.getByRole("textbox", { name: "VA R" }) as HTMLInputElement }
+  }
+
+  test("click opens on the typed value; arrows and Enter keep the letter modifier", () => {
+    const { onChange, input } = renderField("6/9-1")
+    fireEvent.click(input)
+    expect(screen.getByRole("listbox")).toBeTruthy()
+    expect(screen.getByRole("option", { selected: true }).textContent).toBe("6/9")
+    fireEvent.keyDown(input, { key: "ArrowDown" })
+    fireEvent.keyDown(input, { key: "Enter" })
+    expect(onChange).toHaveBeenLastCalledWith("6/7.5-1")
+    expect(input.value).toBe("6/7.5-1")
+    expect(screen.queryByRole("listbox")).toBeNull()
+  })
+
+  test("wheel and click choose a value; bare OptiTech values are found", () => {
+    const { onChange, input } = renderField("12")
+    fireEvent.click(input)
+    expect(screen.getByRole("option", { selected: true }).textContent).toBe("6/12")
+    act(() => { fireEvent.wheel(screen.getByRole("listbox"), { deltaY: 100 }) })
+    expect(screen.getByRole("option", { selected: true }).textContent).toBe("6/9")
+    fireEvent.click(screen.getByRole("option", { name: "6/24" }))
+    expect(onChange).toHaveBeenLastCalledWith("6/24")
+  })
+
+  test("typing closes the wheel and leaves the field free for text", () => {
+    const { onChange, input } = renderField("")
+    fireEvent.click(input)
+    fireEvent.keyDown(input, { key: "C" })
+    expect(screen.queryByRole("listbox")).toBeNull()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  test("read-only cells never open", () => {
+    const { input } = renderField("6/6", true)
+    fireEvent.click(input)
+    expect(screen.queryByRole("listbox")).toBeNull()
   })
 })

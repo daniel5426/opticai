@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { DateInput } from "@/components/ui/date";
 import { UserSelect } from "@/components/ui/user-select";
+import { VAWheelField } from "./shared/VAWheelField";
 import { FastInput, FastTextarea } from "./shared/OptimizedInputs";
 import type { OptitechExamFields } from "./OptitechGlassesCheckCard";
 import { formatOptitechNumber, isBareAcuityToken, OPTITECH_GLASSES_NOTES_FIELD, type OptitechFieldRef } from "@/lib/optitech-glasses-check";
@@ -107,9 +108,8 @@ export function OptitechContactCheckCard({ isEditing, readField, writeField, rea
 
   const input = (column: Column, refs: OptitechFieldRef[], key: string, className = CELL_INPUT) => {
     const value = read(refs);
-    return (
+    const textInput = (
       <FastInput
-        key={key}
         type="text"
         dir={column.kind === "text" || column.kind === "code" ? "auto" : "ltr"}
         aria-label={`${column.label} ${key}`}
@@ -118,6 +118,11 @@ export function OptitechContactCheckCard({ isEditing, readField, writeField, rea
         disabled={!isEditing}
         className={className}
       />
+    );
+    return column.kind === "acuity" ? (
+      <VAWheelField key={key} disabled={!isEditing}>{textInput}</VAWheelField>
+    ) : (
+      <React.Fragment key={key}>{textInput}</React.Fragment>
     );
   };
 
