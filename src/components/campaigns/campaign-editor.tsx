@@ -13,8 +13,9 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TablePagination } from '@/components/table-pagination';
-import { CampaignChoice, CampaignField, CampaignHint, CampaignSetting, campaignRuleTrackClassName, campaignSurfaceClassName } from '@/components/campaigns/campaign-form-controls';
-import { money, type CampaignDraft, type Condition, type Quote, type Run } from '@/lib/campaigns';
+import { CampaignChoice, CampaignField, CampaignHint, campaignRuleTrackClassName, campaignSurfaceClassName } from '@/components/campaigns/campaign-form-controls';
+import { LOW_BALANCE, LowBalanceCard } from '@/components/client-messages/LowBalanceCard';
+import { money, type CampaignDraft, type CampaignInsights, type Condition, type Quote, type Run } from '@/lib/campaigns';
 import { useAppLocale } from '@/localization/use-app-locale';
 import { cn } from '@/utils/tailwind';
 
@@ -32,16 +33,19 @@ function operatorsFor(catalog: CampaignCatalog | null, field: string) {
   return catalog.operators[type] ?? [];
 }
 const scheduleKinds = ['once', 'daily', 'monthly', 'yearly', 'custom'] as const;
+// How long one client waits before the same campaign may reach them again.
+const repeatPeriods = [30, 90, 180, 365];
 const messageLocales = [{ value: 'he', label: 'עברית' }, { value: 'en', label: 'English' }, { value: 'fr', label: 'Français' }] as const;
 
 export function CampaignEditor({
-  draft, catalog, tab, busy, dirty, canManage, quote, previewError, runs, deliveries, conditions,
+  draft, insights, catalog, tab, busy, dirty, canManage, quote, previewError, runs, deliveries, conditions,
   kind, start, days, maxCost, zone,
   onTabChange, onChange, onConditions, onBack, onSave, onPreview, onRequestSend, onActivate,
   onKindChange, onStartChange, onDaysChange, onMaxCostChange, onZoneChange, onTestPreview, onTestSend,
   onPause, onArchive, onRetry, onCancelRun, onOpenDeliveries, onDeliveryPageChange,
 }: {
   draft: CampaignDraft;
+  insights?: CampaignInsights;
   catalog: CampaignCatalog | null;
   tab: string;
   busy: boolean;
@@ -91,6 +95,12 @@ export function CampaignEditor({
   const stepIcons = [Users, FileText, Send, CheckCheck];
   const NextIcon = direction === 'rtl' ? ChevronLeft : ChevronRight;
   const BackIcon = direction === 'rtl' ? ChevronRight : ChevronLeft;
+  const isBoolean = (field: string) => catalog?.fields?.[field]?.type === 'boolean';
+  const chooseField = (index: number, field: string) => {
+    const previous = conditions[index];
+    updateCondition(index, { field, operator: 'equals', value: isBoolean(field) ? 'true' : isBoolean(previous.field) ? '' : previous.value });
+  };
+  const repeat = draft.execute_once_per_client ? 'once' : draft.repeat_days ? String(draft.repeat_days) : 'always';
   const updateCondition = (index: number, value: Partial<Condition>) => onConditions(conditions.map((item, i) => i === index ? { ...item, ...value } : item));
 
   return (
@@ -106,7 +116,7 @@ export function CampaignEditor({
             <Button type="button" aria-label={tr('save')} title={tr('save')} disabled={busy || !draft.name.trim() || draft.status === 'scheduled' || !dirty} onClick={onSave}>{tr('save')}<Save className="size-4" /></Button>
           </div>}
         </header>
-        {draft.last_error && <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{i18n.exists(`campaign.${draft.last_error}`) ? tr(draft.last_error) : tr('error')}</p>}
+        {draft.last_error === LOW_BALANCE ? <LowBalanceCard /> : draft.last_error && <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{i18n.exists(`campaign.${draft.last_error}`) ? tr(draft.last_error) : tr('error')}</p>}
         <TabsList aria-label={tr('setupSteps')} className="no-scrollbar h-auto w-full justify-start gap-1 overflow-x-auto rounded-none border-b bg-transparent p-0">
           {sections.map((section, index) => {
             const Icon = stepIcons[index];
@@ -131,15 +141,21 @@ export function CampaignEditor({
                     {index > 0 && <div className="flex items-center gap-3"><span className="h-px flex-1 bg-border" /><CampaignChoice label={tr('operator')} disabled={locked} className="h-8 w-24" value={condition.logic || 'AND'} onValueChange={(value) => updateCondition(index, { logic: value as 'AND' | 'OR' })} options={['AND', 'OR'].map(value => ({ value, label: tr(value) }))} /><span className="h-px flex-1 bg-border" /></div>}
                     <div>
                       <div className={cn('grid gap-3 sm:items-end', campaignRuleTrackClassName)}>
-                        <CampaignField id={`rule-field-${condition.id ?? `imported-${index}`}`} label={tr('field')}><CampaignChoice id={`rule-field-${condition.id ?? `imported-${index}`}`} label={tr('field')} disabled={locked} value={condition.field} onValueChange={(field) => updateCondition(index, { field, operator: 'equals' })} options={Object.keys(catalog?.fields || {}).map(value => ({ value, label: fieldLabel(value) }))} /></CampaignField>
+                        <CampaignField id={`rule-field-${condition.id ?? `imported-${index}`}`} label={tr('field')}><CampaignChoice id={`rule-field-${condition.id ?? `imported-${index}`}`} label={tr('field')} disabled={locked} value={condition.field} onValueChange={(field) => chooseField(index, field)} options={Object.keys(catalog?.fields || {}).map(value => ({ value, label: fieldLabel(value) }))} /></CampaignField>
                         <CampaignField id={`rule-operator-${condition.id ?? `imported-${index}`}`} label={tr('operator')}><CampaignChoice id={`rule-operator-${condition.id ?? `imported-${index}`}`} label={tr('operator')} disabled={locked} value={condition.operator} onValueChange={(operator) => updateCondition(index, { operator })} options={operatorsFor(catalog, condition.field).map(value => ({ value, label: operatorLabel(value) }))} /></CampaignField>
-                        <CampaignField id={`rule-value-${condition.id ?? `imported-${index}`}`} label={tr('value')}><Input id={`rule-value-${condition.id ?? `imported-${index}`}`} disabled={locked || ['is_empty', 'is_not_empty'].includes(condition.operator)} value={condition.value} center={catalog?.fields?.[condition.field]?.type === 'number'} dir={catalog?.fields?.[condition.field]?.type === 'number' ? 'ltr' : direction} onChange={(event) => updateCondition(index, { value: event.target.value })} /></CampaignField>
+                        <CampaignField id={`rule-value-${condition.id ?? `imported-${index}`}`} label={tr('value')}>{isBoolean(condition.field) ? <CampaignChoice id={`rule-value-${condition.id ?? `imported-${index}`}`} label={tr('value')} disabled={locked} value={['true', '1'].includes(String(condition.value).toLowerCase()) ? 'true' : 'false'} onValueChange={(value) => updateCondition(index, { value })} options={[{ value: 'true', label: tr('yes') }, { value: 'false', label: tr('no') }]} /> : <Input id={`rule-value-${condition.id ?? `imported-${index}`}`} disabled={locked || ['is_empty', 'is_not_empty'].includes(condition.operator)} value={condition.value} center={catalog?.fields?.[condition.field]?.type === 'number'} dir={catalog?.fields?.[condition.field]?.type === 'number' ? 'ltr' : direction} onChange={(event) => updateCondition(index, { value: event.target.value })} />}</CampaignField>
                         <Button type="button" variant="ghost" size="icon" aria-label={tr('remove')} className="text-muted-foreground hover:text-destructive" onClick={() => onConditions(conditions.filter((_, i) => i !== index))}><X className="size-4" /></Button>
                       </div>
                     </div>
                   </div>)}
                 </div>}
-                <div className="border-t border-border/60 pt-4"><CampaignSetting id="campaign-once-client" label={tr('onceClient')} checked={draft.execute_once_per_client} onCheckedChange={(checked) => onChange({ execute_once_per_client: checked })} /></div>
+                <div className="border-t border-border/60 pt-4"><CampaignField id="campaign-repeat" label={tr('repeat')} className="max-w-xs">
+                  <CampaignChoice id="campaign-repeat" label={tr('repeat')} disabled={locked} value={repeat}
+                    onValueChange={(value) => onChange({ execute_once_per_client: value === 'once', repeat_days: Number(value) || null })}
+                    options={[{ value: 'always', label: tr('repeatAlways') },
+                      ...[...new Set([...repeatPeriods, ...(draft.repeat_days ? [draft.repeat_days] : [])])].sort((a, b) => a - b).map(value => ({ value: String(value), label: t('campaign.repeatAfter', { count: value }) })),
+                      { value: 'once', label: tr('repeatOnce') }]} />
+                </CampaignField><p className="mt-2 text-xs text-muted-foreground">{tr('monthlyLimit')}</p></div>
               </fieldset>
 
             </TabsContent>
@@ -171,13 +187,13 @@ export function CampaignEditor({
                 {previewError && <p role="alert" className="text-sm text-destructive">{tr('error')}</p>}
                 {quote && <>
                   {quote.billing_units != null && quote.billing_units !== quote.sms && <p className="text-muted-foreground text-sm">{tr('smsUnitHelp')}</p>}
-                  {(quote.channels || quote.included > 0 || Object.keys(quote.excluded).length > 0) && <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-4">{quote.channels&&(['email','sms'] as const).filter(channel => channel === 'email' ? quote.emails > 0 : quote.sms > 0).map(channel=><Badge key={channel} variant="outline">{tr(channel)} · {tr('included')}: {quote.channels?.[channel].included_units} · {tr('paidUnits')}: {quote.channels?.[channel].paid_units}</Badge>)}{!quote.channels && quote.included > 0 && <Badge variant="secondary">{tr('included')}: {quote.included}</Badge>}{Object.entries(quote.excluded).map(([key, value]) => (
+                  {(quote.channels || quote.included > 0 || Object.keys(quote.excluded).length > 0) && <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-4">{quote.channels&&(['email','sms'] as const).filter(channel => channel === 'email' ? quote.emails > 0 : quote.sms > 0).map(channel=><Badge key={channel} variant="outline">{tr(channel)} · {tr(channel === 'sms' ? 'includedSms' : 'includedEmail')}: {quote.channels?.[channel].included_units} · {tr('paidUnits')}: {quote.channels?.[channel].paid_units}</Badge>)}{!quote.channels && quote.included > 0 && <Badge variant="secondary">{tr('included')}: {quote.included}</Badge>}{Object.entries(quote.excluded).map(([key, value]) => (
                     <span key={key} className="inline-flex items-center gap-1">
                       <Badge variant="secondary">{tr(key)}: {value}</Badge>
-                      {key === 'opted_out' && <CampaignHint label={tr('opted_out')} text={tr('clientConsentHelp')} />}
+                      {(key === 'opted_out' || key === 'recently_contacted') && <CampaignHint label={tr(key)} text={tr(key === 'opted_out' ? 'clientConsentHelp' : 'monthlyLimit')} />}
                     </span>
                   ))}</div>}
-                  {quote.errors.length > 0 && <div className="space-y-1.5">{quote.errors.map(item => <p role="alert" className="text-sm text-destructive" key={item}>{tr(item)}</p>)}</div>}
+                  <QuoteErrors errors={quote.errors} />
                   {quote.sample.length > 0 && <details className="border-t border-border/50 pt-4"><summary className="cursor-pointer text-sm text-muted-foreground">{tr('messagePreview')}</summary><div className="mt-4 space-y-4">{quote.sample.map((sample, index) => <article key={index} dir={messageDirection} className="border-s-2 border-border ps-3"><p className="mb-1 text-xs text-muted-foreground">{tr(sample.channel)}</p>{sample.subject && <p className="text-sm font-medium">{sample.subject}</p>}<p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6">{sample.content}</p></article>)}</div></details>}
                 </>}
                 <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/50 pt-4">
@@ -188,6 +204,10 @@ export function CampaignEditor({
             </TabsContent>
             <TabsContent value="results" className="mt-0 space-y-4">
               <SectionHeading icon={<CheckCheck className="size-5" />} title={tr('results')} />
+              {Boolean(insights?.contacted) && <section aria-label={tr('insightsTitle')} className={cn(campaignSurfaceClassName, 'space-y-3')}>
+                <div className="flex flex-wrap gap-3">{(['contacted', 'visited', 'ordered', 'returned'] as const).map(key => <div className="min-w-24 rounded-lg bg-muted/60 px-4 py-3" key={key}><p className="text-xs text-muted-foreground">{tr(key)}</p><p className="mt-1 text-xl font-semibold tabular-nums">{insights![key]}</p></div>)}</div>
+                <p className="text-xs text-muted-foreground">{tr('insightsHint')}</p>
+              </section>}
               {!runs.length && <EmptyPanel icon={<Send className="size-5" />} title={tr('noRuns')} description={tr('resultsEmptyHint')} />}
               {runs.map((run) => <article key={run.id} className={cn(campaignSurfaceClassName, 'space-y-4')}>
                 <div className="flex flex-wrap items-center justify-between gap-3"><button type="button" className="space-y-1 text-start text-base font-semibold underline decoration-border underline-offset-4 hover:text-primary" aria-label={`${tr('results')} · ${tr(run.status)} · ${new Date(run.created_at).toLocaleString(locale)}`} onClick={() => onOpenDeliveries(run.id)}><bdi>{new Date(run.created_at).toLocaleString(locale)}</bdi><span className="mt-1 block text-xs text-muted-foreground">{tr('cost')} · {money(run.charged, locale)}</span></button><Badge variant="secondary">{tr(run.status)}</Badge></div>
@@ -241,9 +261,18 @@ function MessageContent({ channel, draft, catalog, direction, onChange }: { chan
       {channel === 'sms' && <CampaignHint label={tr('billingUnits')} text={tr('smsLengthHelp')} />}</div>
     {channel === 'email' && <CampaignField id="campaign-subject" label={tr('subject')}><Input id="campaign-subject" dir={direction} value={draft.subject} onChange={event => onChange({ subject: event.target.value })} /></CampaignField>}
     <CampaignField id={`campaign-${channel}-content`} label={tr('messageBody')}><Textarea id={`campaign-${channel}-content`} dir={direction} className="min-h-40 resize-y leading-7" value={content} onChange={event => handleContent(event.target.value)} /></CampaignField>
+    {channel === 'email' && <p className="text-xs text-muted-foreground">{tr('emailLegalHint')}</p>}
     {catalog && catalog.placeholders.length > 0 && <CampaignChoice label={tr('placeholders')} placeholder={tr('placeholders')} value="" className="w-40" onValueChange={value => handleContent(`${content} {${value}}`)} options={catalog.placeholders.map(value => ({ value, label: t(`campaign.placeholderLabels.${value}`, { defaultValue: value }) }))} />}
 
   </section>;
+}
+
+function QuoteErrors({ errors, onLeave }: { errors: string[]; onLeave?: () => void }) {
+  const { t } = useTranslation();
+  if (!errors.length) return null;
+  return <div className="space-y-1.5">{errors.map(code => code === LOW_BALANCE
+    ? <LowBalanceCard key={code} onLeave={onLeave} />
+    : <p role="alert" className="text-sm text-destructive" key={code}>{t(`campaign.${code}`)}</p>)}</div>;
 }
 
 function TestSendDialog({ draft, busy, disabled, onPreview, onSend }: { draft: CampaignDraft; busy: boolean; disabled: boolean; onPreview: (target: CampaignTestTarget) => Promise<Quote>; onSend: (target: CampaignTestTarget, quote: Quote) => Promise<boolean> }) {
@@ -287,7 +316,7 @@ function TestSendDialog({ draft, busy, disabled, onPreview, onSend }: { draft: C
       {draft.sms_enabled && <CampaignField id="campaign-test-sms" label={tr('testSms')}><Input id="campaign-test-sms" type="tel" dir="ltr" disabled={busy} value={sms} onChange={event=>setSms(event.target.value)} /></CampaignField>}
       <div aria-live="polite" className="flex min-h-5 items-center justify-between gap-3 text-sm"><span className="text-muted-foreground">{tr('cost')}</span><span className="font-medium tabular-nums">{pending ? <RefreshCw aria-label={tr('calculating')} className="size-4 animate-spin motion-reduce:animate-none" /> : freshQuote ? money(freshQuote.total_cost,locale) : '—'}</span></div>
       {error && <p role="alert" className="text-sm text-destructive">{i18n.exists(`campaign.${error}`)?tr(error):tr('error')}</p>}
-      {freshQuote && freshQuote.errors.length > 0 && <div className="space-y-1.5">{freshQuote.errors.map(item=><p role="alert" key={item} className="text-sm text-destructive">{tr(item)}</p>)}</div>}
+      {freshQuote && <QuoteErrors errors={freshQuote.errors} onLeave={()=>setOpen(false)} />}
       <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={()=>setOpen(false)}>{tr('cancel')}</Button><Button type="submit" disabled={busy || pending || !valid || !freshQuote || freshQuote.errors.length > 0}>{tr('test')}<Send className="size-4" /></Button></DialogFooter>
     </form></DialogContent></Dialog>
   </>;

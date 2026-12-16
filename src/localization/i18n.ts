@@ -9,6 +9,7 @@ import layoutDurationTranslations from "./layout-duration.json";
 import clientSearchTranslations from "./client-search.json";
 import scannerTranslations from "./scanner.json";
 import campaignTranslations from "./campaigns.json";
+import clientMessageTranslations from "./client-messages.json";
 import saveStatusTranslations from "./save-status.json";
 import contactLensDetailsTranslations from "./contact-lens-details.json";
 import clientContactTranslations from "./client-contact.json";
@@ -1476,6 +1477,10 @@ for (const [language, translations] of Object.entries(saveStatusTranslations)) {
 
 for (const [language, translations] of Object.entries(campaignTranslations)) {
   i18n.addResourceBundle(language, "translation", { campaign: translations }, true, true);
+}
+
+for (const [language, translations] of Object.entries(clientMessageTranslations)) {
+  i18n.addResourceBundle(language, "translation", { clientMessages: translations }, true, true);
 }
 
 for (const [language, translations] of Object.entries(scannerTranslations)) {

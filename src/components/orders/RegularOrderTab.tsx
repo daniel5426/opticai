@@ -181,6 +181,7 @@ export default function RegularOrderTab({
         </OrderSheetRow>
 
         <FulfillmentSection
+          orderId={formData.id}
           details={orderDetailsFormData}
           setDetails={setOrderDetailsFormData}
           lens={lens}

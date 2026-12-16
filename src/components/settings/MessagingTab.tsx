@@ -16,7 +16,7 @@ import { CampaignHint } from '@/components/campaigns/campaign-form-controls';
 import { CircleAlert, Info, Plus, Wallet, Mail, MessageSquare } from 'lucide-react';
 
 type LedgerRow={id:string;kind:string;amount:number;created_at:string};
-export function MessagingTab({ company = false, returnedTopupId }: { company?: boolean; returnedTopupId?: string }) {
+export function MessagingTab({ company = false, returnedTopupId, startTopup = false, onTopupStarted }: { company?: boolean; returnedTopupId?: string; startTopup?: boolean; onTopupStarted?: () => void }) {
   const {t,i18n}=useTranslation();const {direction}=useAppLocale();const {currentClinic}=useUser();
   const locale=i18n.language.split('-')[0];const tr=(k:string)=>t(`campaign.${k}`);
   const [summary,setSummary]=React.useState<MessagingSummary|null>(null);
@@ -44,6 +44,13 @@ export function MessagingTab({ company = false, returnedTopupId }: { company?: b
     } catch{setError(true);}
   },[company,currentClinic?.id,query,page,range]);
   React.useEffect(()=>{void refresh();const timer=window.setInterval(()=>void refresh(),30000);return()=>window.clearInterval(timer);},[refresh]);
+  // A "top up" link from elsewhere lands on the amount choice; clearing the link keeps it from reopening later.
+  const canPay = summary?.can_pay;
+  React.useEffect(() => {
+    if (!startTopup || canPay === undefined) return;
+    if (canPay) setChoosing(true);
+    onTopupStarted?.();
+  }, [startTopup, canPay, onTopupStarted]);
   const refreshRef = React.useRef(refresh);
   refreshRef.current = refresh;
   React.useEffect(() => {

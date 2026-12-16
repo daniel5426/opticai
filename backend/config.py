@@ -131,6 +131,9 @@ class Settings:
 
     CAMPAIGNS_ENABLED: bool = os.getenv("CAMPAIGNS_ENABLED", "false" if APP_ENV == "production" else "true").lower() == "true"
     CAMPAIGN_SENDING_ENABLED: bool = os.getenv("CAMPAIGN_SENDING_ENABLED", "false").lower() == "true"
+    # Order updates and appointment reminders. Independent of campaigns: turn on only when every
+    # API instance on this database runs migration 0083's code.
+    SERVICE_MESSAGES_ENABLED: bool = os.getenv("SERVICE_MESSAGES_ENABLED", "false").lower() == "true"
     MICROPAY_TOKEN: str = os.getenv("MICROPAY_TOKEN", "")
     MICROPAY_SENDER: str = os.getenv("MICROPAY_SENDER", "").strip()
     MICROPAY_WEBHOOK_SECRET: str = os.getenv("MICROPAY_WEBHOOK_SECRET", "")

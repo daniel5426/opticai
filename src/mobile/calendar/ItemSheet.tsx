@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { deleteAppointment } from "@/lib/db/appointments-db";
 import { deleteCalendarEvent } from "@/lib/db/calendar-events-db";
 import { AppointmentStatusSwitches } from "@/components/appointments/appointment-status";
+import { AppointmentReminder } from "@/components/client-messages/AppointmentReminder";
 import { PhoneSheet } from "../PhoneSheet";
 import { clock, type CalendarItem } from "./day-layout";
 import type { PhoneCalendar } from "./use-phone-calendar";
@@ -93,6 +94,7 @@ export function ItemSheet({ item, dayLabel, calendar, onClose, onEdit }: {
             className="bg-foreground/5 divide-border/60 divide-y rounded-lg px-1.5 py-0.5 text-base [&_label]:min-h-12 [&_label]:hover:bg-transparent"
           />
         )}
+        <AppointmentReminder appointment={appointment} />
         {isAppointment && item.subtitle && <p className="text-base">{item.subtitle}</p>}
         {isAppointment && item.source.note && <p className="bg-foreground/5 rounded-lg px-3.5 py-3 text-base whitespace-pre-wrap">{item.source.note}</p>}
       </div>

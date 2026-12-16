@@ -1,6 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { AppointmentFormFields } from "@/components/appointments/appointment-form-fields";
+import { AppointmentReminder } from "@/components/client-messages/AppointmentReminder";
 import { Button } from "@/components/ui/button";
 import { CustomModal } from "@/components/ui/custom-modal";
 import { Trash2, Loader2, Play, IdCard, Phone, type LucideIcon } from "lucide-react";
@@ -119,6 +120,7 @@ export function AppointmentModal({
           autoDefaultToCurrentUser={!editingAppointment}
           idPrefix="calendar-appointment"
         />
+        <AppointmentReminder appointment={editingAppointment} />
       </div>
       <div className="mt-4 flex justify-center gap-2">
         {editingAppointment && (

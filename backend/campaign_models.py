@@ -1,7 +1,7 @@
 """Campaign delivery and messaging finance. Money is stored in micro-ILS, never floats."""
 import uuid
 from datetime import UTC, datetime
-from sqlalchemy import Column, String, Integer, BigInteger, Boolean, DateTime, Text, JSON, ForeignKey, UniqueConstraint
+from sqlalchemy import Column, String, Integer, BigInteger, Boolean, DateTime, Text, JSON, ForeignKey, Index, UniqueConstraint, false
 from database import Base
 
 def uid():
@@ -89,6 +89,16 @@ class MessagingClinic(Base):
     budget = Column(BigInteger)
     reply_to = Column(String(320))
     timezone = Column(String(64), nullable=False, default='Asia/Jerusalem')
+    language = Column(String(2), nullable=False, default='he', server_default='he')  # Language clients are written to.
+    templates_version = Column(Integer, nullable=False, default=0, server_default='0')  # Ready-made campaigns already created.
+    reminder_enabled = Column(Boolean, nullable=False, default=False, server_default=false())
+    reminder_channel = Column(String(12), nullable=False, default='sms_or_email', server_default='sms_or_email')
+    reminder_days = Column(Integer, nullable=False, default=1, server_default='1')
+    reminder_time = Column(String(5), nullable=False, default='10:00', server_default='10:00')
+    reminder_text = Column(Text)  # Null uses the built-in text in the clinic's message language.
+    reminder_actor_id = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
+    reminder_error = Column(String(80))
+    order_ready_text = Column(Text)
 
 class MessagingLedger(Base):
     __tablename__ = 'messaging_ledger'
@@ -132,6 +142,8 @@ class CampaignDetails(Base):
     max_cost = Column(BigInteger)
     actor_id = Column(Integer, ForeignKey('users.id'))
     last_error = Column(String(80))
+    template_key = Column(String(40))  # Ready-made campaign this one was created from.
+    repeat_days = Column(Integer)  # Days before the same client may receive this campaign again.
 
 class CampaignRun(Base):
     __tablename__ = 'campaign_runs'
@@ -149,11 +161,17 @@ class CampaignRun(Base):
 class CampaignDelivery(Base):
     __tablename__ = 'campaign_deliveries'
     id = Column(String(32), primary_key=True, default=uid)
-    run_id = Column(String(32), ForeignKey('campaign_runs.id'), nullable=False, index=True)
-    campaign_id = Column(Integer, ForeignKey('campaigns.id'), nullable=False, index=True)
+    purpose = Column(String(16), nullable=False, default='campaign', server_default='campaign')  # campaign, order, reminder
+    run_id = Column(String(32), ForeignKey('campaign_runs.id'), index=True)  # Campaign messages only.
+    campaign_id = Column(Integer, ForeignKey('campaigns.id'), index=True)
+    service_key = Column(String(180))  # One message per order request or appointment slot.
+    order_id = Column(Integer, ForeignKey('orders.id', ondelete='SET NULL'), index=True)
+    contact_lens_order_id = Column(Integer, ForeignKey('contact_lens_orders.id', ondelete='SET NULL'), index=True)
+    appointment_id = Column(Integer, ForeignKey('appointments.id', ondelete='SET NULL'), index=True)
+    actor_id = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
     company_id = Column(Integer, ForeignKey('companies.id'), nullable=False, index=True)
     clinic_id = Column(Integer, ForeignKey('clinics.id'), nullable=False, index=True)
-    client_id = Column(Integer, ForeignKey('clients.id'))
+    client_id = Column(Integer, ForeignKey('clients.id', ondelete='SET NULL'), index=True)
     channel = Column(String(12), nullable=False)
     destination = Column(String(320), nullable=False)
     content = Column(Text, nullable=False)
@@ -175,12 +193,13 @@ class CampaignDelivery(Base):
     settled = Column(Boolean, nullable=False, default=False)
     test = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=now)
-    __table_args__ = (UniqueConstraint('run_id', 'channel', 'destination', name='uq_campaign_delivery_destination'),)
+    __table_args__ = (UniqueConstraint('run_id', 'channel', 'destination', name='uq_campaign_delivery_destination'),
+        Index('uq_campaign_deliveries_service_key', 'service_key', unique=True))
 
 class CampaignContactClaim(Base):
     __tablename__ = 'campaign_contact_claims'
     campaign_id = Column(Integer, ForeignKey('campaigns.id'), primary_key=True)
-    client_id = Column(Integer, ForeignKey('clients.id'), primary_key=True)
+    client_id = Column(Integer, ForeignKey('clients.id', ondelete='CASCADE'), primary_key=True)
     channel = Column(String(12), primary_key=True)
     delivery_id = Column(String(32), ForeignKey('campaign_deliveries.id'), nullable=False)
 

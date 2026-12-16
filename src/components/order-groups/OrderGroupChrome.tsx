@@ -205,6 +205,8 @@ export function OrderGroupTabs({
 }
 
 interface OrderGroupToolbarProps {
+  /** Message button for the open order. */
+  notify?: React.ReactNode;
   direction: "rtl" | "ltr";
   printDisabled: boolean;
   /** Why printing must wait (unsaved changes): the button looks disabled and, when clicked, says so. */
@@ -223,6 +225,7 @@ interface OrderGroupToolbarProps {
 }
 
 export function OrderGroupToolbar({
+  notify,
   direction,
   printDisabled,
   printBlockedReason,
@@ -242,6 +245,7 @@ export function OrderGroupToolbar({
 
   return (
     <div className="flex shrink-0 items-center gap-1.5 pb-1.5">
+      {notify}
       {printBlockedReason ? (
         <Button
           variant="outline"

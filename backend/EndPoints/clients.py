@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from database import get_db
 from models import AuthSession, Client, Family, Clinic, User, OpticalExam, Appointment, Order, Referral, File, MedicalLog, ContactLensOrder, ExamLayoutInstance, CampaignClientExecution, RecentClientVisit, PrescriptionSearchIndex
+from campaign_models import CampaignContactClaim, CampaignDelivery
+from pydantic import BaseModel
 from schemas import ClientCreate, ClientUpdate, Client as ClientSchema, ClientOrdersContext, ClientMergeRequest, ClientMergeResult
 from sqlalchemy import and_, func, or_
 from auth import get_current_auth_session, get_current_user
@@ -189,6 +191,12 @@ def get_clients_last_exam_dates(
     return {str(client_id): last_exam_date for client_id, last_exam_date in rows if last_exam_date}
 
 
+def record_offers_answer(client: Client, user: User, accepts: bool) -> None:
+    client.send_notifications = accepts
+    client.marketing_asked_at = datetime.now(timezone.utc)
+    client.marketing_asked_by_user_id = user.id
+
+
 @router.post("/", response_model=ClientSchema)
 def create_client(
     client: ClientCreate,
@@ -211,6 +219,7 @@ def create_client(
         except Exception:
             pass
     db_client = Client(**payload)
+    if db_client.send_notifications: record_offers_answer(db_client, current_user, True)
     db.add(db_client)
     db.commit()
     db.refresh(db_client)
@@ -312,7 +321,7 @@ def merge_clients(
         group.revision += 1
 
     reassigned_counts = {}
-    for model in (OpticalExam, Appointment, Order, ContactLensOrder, Referral, File, MedicalLog, CampaignClientExecution, PrescriptionSearchIndex, FollowupTask, DocumentIndex):
+    for model in (OpticalExam, Appointment, Order, ContactLensOrder, Referral, File, MedicalLog, CampaignClientExecution, CampaignDelivery, PrescriptionSearchIndex, FollowupTask, DocumentIndex):
         count = (
             db.query(model)
             .execution_options(include_deleted=True)
@@ -320,6 +329,17 @@ def merge_clients(
             .update({"client_id": canonical.id}, synchronize_session=False)
         )
         reassigned_counts[model.__tablename__] = count
+    # "Once per client" claims are unique per client, so keep one when several duplicates have it.
+    claims = db.query(CampaignContactClaim).filter(CampaignContactClaim.client_id.in_(all_ids)).all()
+    kept = {(claim.campaign_id, claim.channel) for claim in claims if claim.client_id == canonical.id}
+    for claim in claims:
+        if claim.client_id == canonical.id:
+            continue
+        key, delivery_id = (claim.campaign_id, claim.channel), claim.delivery_id
+        db.delete(claim)
+        if key not in kept:
+            kept.add(key)
+            db.add(CampaignContactClaim(campaign_id=key[0], channel=key[1], client_id=canonical.id, delivery_id=delivery_id))
 
     db.query(RecentClientVisit).filter(RecentClientVisit.client_id.in_(duplicate_ids)).delete(synchronize_session=False)
 
@@ -523,12 +543,33 @@ def update_client(
             update_fields['profile_picture'] = upload_base64_image(update_fields['profile_picture'], f"clients/{db_client.clinic_id or 'no-clinic'}/{client_id}/profile")
         except Exception:
             pass
+    # Only a changed switch is an answer; saving the rest of the form is not.
+    offers = update_fields.get("send_notifications")
+    if offers is not None and offers != db_client.send_notifications:
+        record_offers_answer(db_client, current_user, offers)
     for field, value in update_fields.items():
         setattr(db_client, field, value)
     
     db.commit()
     db.refresh(db_client)
     return db_client
+
+class OffersAnswer(BaseModel):
+    accepts: bool
+
+@router.put("/{client_id}/offers-answer", response_model=ClientSchema)
+def answer_offers(
+    client_id: int,
+    answer: OffersAnswer,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """The client's spoken answer to "may we send you offers?", recorded by staff."""
+    client = get_scoped_client(db, current_user, client_id)
+    record_offers_answer(client, current_user, answer.accepts)
+    db.commit()
+    db.refresh(client)
+    return client
 
 @router.delete("/{client_id}")
 def delete_client(

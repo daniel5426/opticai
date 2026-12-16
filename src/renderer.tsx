@@ -29,10 +29,6 @@ if (typeof window !== 'undefined' && !window.electronAPI) {
     ...googleWebAPI,
     
     // Add mocks for other Electron-only APIs used in the app to prevent crashes
-    emailTestConnection: async () => {
-      console.warn('emailTestConnection is not implemented on web');
-      return false;
-    },
     exportHtmlToPdf: async () => {
       throw new Error('exportHtmlToPdf is only available in Electron');
     },

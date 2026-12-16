@@ -998,6 +998,10 @@ class ApiClient {
     });
   }
 
+  async saveOffersAnswer(id: number, accepts: boolean) {
+    return this.request<Client>(`/clients/${id}/offers-answer`, { method: 'PUT', body: JSON.stringify({ accepts }) });
+  }
+
   async updateClient(id: number, client: any) {
     return this.request<Client>(`/clients/${id}`, {
       method: 'PUT',
@@ -2189,13 +2193,6 @@ class ApiClient {
     return this.request<EmailLog[]>(`/email-logs/appointment/${appointmentId}`);
   }
 
-  async createEmailLog(emailLog: any) {
-    return this.request<EmailLog>('/email-logs/', {
-      method: 'POST',
-      body: JSON.stringify(emailLog),
-    });
-  }
-
   // Settings
   async getSettings(clinicId: number) {
     const url = `/settings/clinic/${clinicId}`;
@@ -2511,29 +2508,6 @@ class ApiClient {
 
   async ccStatsTopSkus(companyId: number, months: number = 6, limit: number = 10) {
     return this.request(`/control-center/stats/top-skus/${companyId}?months=${months}&limit=${limit}`);
-  }
-
-  // Email operations
-  async emailTestConnection() {
-    return this.request('/email/test-connection', {
-      method: 'POST',
-    });
-  }
-
-  async emailSendTestReminder(appointmentId: number) {
-    return this.request(`/email/send-test-reminder/${appointmentId}`, {
-      method: 'POST',
-    });
-  }
-
-  async emailSchedulerStatus() {
-    return this.request('/email/scheduler/status');
-  }
-
-  async emailSchedulerRestart() {
-    return this.request('/email/scheduler/restart', {
-      method: 'POST',
-    });
   }
 
   async campaignRequest<T = unknown>(path: string, body?: unknown, method?: string) {

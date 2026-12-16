@@ -8,6 +8,7 @@ import { SiteHeader } from '@/components/site-header';
 import { TableListLayout, TableListPageContent } from '@/components/table-list-layout';
 import { TableFiltersBar } from '@/components/table-filters-bar';
 import { CampaignCardsGrid } from '@/components/campaigns/CampaignCardsGrid';
+import { LOW_BALANCE, useLowBalanceToast } from '@/components/client-messages/LowBalanceCard';
 import { CampaignEditor, type CampaignCatalog, type CampaignDeliveries, type CampaignTestTarget } from '@/components/campaigns/campaign-editor';
 import { TableRow, TableCell, TableHead } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
@@ -18,7 +19,7 @@ import { useUser } from '@/contexts/UserContext';
 import { usePrysmAgent } from '@/contexts/PrysmAgentContext';
 import { useAgentDraft } from '@/lib/agent-page-context';
 import { useAppLocale } from '@/localization/use-app-locale';
-import { campaignApi, blankCampaign, money, type CampaignDraft, type Condition, type Quote, type Run } from '@/lib/campaigns';
+import { campaignApi, blankCampaign, money, type CampaignDraft, type CampaignInsights, type Condition, type Quote, type Run } from '@/lib/campaigns';
 
 type CampaignView = 'table' | 'cards';
 function readCampaignView():CampaignView {
@@ -66,9 +67,24 @@ export default function CampaignsPage() {
   const canManage = (currentUser?.role_level || 1) >= 3;
   const refresh = useCallback(async () => {
     if (!currentClinic?.id) return;
-    try { const data = await campaignApi<CampaignDraft[]>(`/campaigns/?clinic_id=${currentClinic.id}`); setItems(data); setError(false); }
+    try { const data = await campaignApi<CampaignDraft[]>(`/campaigns/?clinic_id=${currentClinic.id}&locale=${locale}`); setItems(data); setError(false); }
     catch { setError(true); } finally { setLoading(false); }
-  },[currentClinic?.id]);
+  },[currentClinic?.id,locale]);
+  const [insights,setInsights] = useState<Record<number,CampaignInsights>>({});
+  // Counting an audience is the heavy part of the page, so the list shows first and fills in three at a time.
+  useEffect(() => {
+    let active=true;
+    const waiting=items.flatMap(item=>item.id&&item.status!=='archived'?[item.id]:[]);
+    const next=async():Promise<void>=>{
+      const id=waiting.shift();
+      if(!active||!id)return;
+      try {const value=await campaignApi<CampaignInsights>(`/campaigns/${id}/insights`);if(active)setInsights(old=>({...old,[id]:value}));}
+      catch { /* An older server has no counts; the campaign still works without them. */ }
+      return next();
+    };
+    void Promise.all([next(),next(),next()]);
+    return ()=>{active=false;};
+  },[items]);
   useEffect(() => { const run=agent?.runtime?.controller?.activeRunId||null;if(previousAgentRun.current&&!run)void refresh();previousAgentRun.current=run; },[agent?.runtime?.controller?.activeRunId,refresh]);
   useEffect(() => { editorSession.current++; loadedCampaign.current=undefined; setDraft(null); setRunDetails(null); setQuote(null); setDirty(false); void refresh(); void campaignApi<CampaignCatalog>('/campaigns/catalog').then(setCatalog).catch(()=>setError(true)); },[refresh]);
   useEffect(() => { let active=true; if (!search.campaign) { editorSession.current++; loadedCampaign.current=undefined; setDraft(null); setQuote(null); setDirty(false); } if (search.campaign && loadedCampaign.current !== search.campaign) { editorSession.current++; setRunDetails(null); void campaignApi<CampaignDraft>(`/campaigns/${search.campaign}`).then(value=>{if(active&&value.clinic_id===currentClinic?.id){loadedCampaign.current=value.id;setDraft(value);setDirty(false);setQuote(null);setPreviewError(false);
@@ -81,11 +97,12 @@ export default function CampaignsPage() {
     update(); const timer = window.setInterval(update,5000);
     return ()=>{active=false;window.clearInterval(timer);};
   },[draft?.id]);
+  const lowBalanceToast=useLowBalanceToast();
   const act = async (fn:()=>Promise<void>) => {
     if (operation.current) return false;
     operation.current=true;setBusy(true);
     try { await fn();return true; }
-    catch(e) { const code=e instanceof Error?e.message:'';toast.error(i18n.exists(`campaign.${code}`)?tr(code):tr('error'));return false; }
+    catch(e) { const code=e instanceof Error?e.message:'';if(code===LOW_BALANCE){setConfirm(false);lowBalanceToast();return false;}toast.error(i18n.exists(`campaign.${code}`)?tr(code):tr('error'));return false; }
     finally { operation.current=false;setBusy(false); }
   };
   const change = (value:Partial<CampaignDraft>) => {setDraft(old=>old?{...old,...value}:old);setQuote(null);setPreviewError(false);setDirty(true);};
@@ -141,7 +158,9 @@ export default function CampaignsPage() {
     if(session!==editorSession.current)return;
     const approval=await campaignApi<Quote>(`/campaigns/${saved.id}/preview`,{});
     if(session!==editorSession.current)return;
-    if(approval.errors.length)throw new Error(approval.errors[0]);
+    // A repeating campaign may have nobody to write to today and still be worth scheduling.
+    const blocking=approval.errors.find(code=>code!=='no_recipients'||kind==='once');
+    if(blocking)throw new Error(blocking);
     const value=await campaignApi<CampaignDraft>(`/campaigns/${saved.id}/schedule`,{revision:saved.revision,quote:approval.quote,schedule:{kind,start,timezone:zone,days},max_cost:Math.round(Number(maxCost)*1_000_000)});
     if(session===editorSession.current){setDraft(value);setQuote(null);await refresh();}
   });
@@ -169,12 +188,12 @@ export default function CampaignsPage() {
     {error&&<p role="alert" className="mb-3 text-destructive">{tr('error')} <Button variant="ghost" onClick={()=>void refresh()}>{tr('refresh')}</Button></p>}
     {!draft?<div className="flex min-h-0 flex-1 flex-col gap-2.5">
       <ListPageHeader title={tr('title')} actions={<><Button variant="outline" onClick={createWithAi} disabled={!agent?.available||agent.pending||Boolean(agent.runtime?.controller?.activeRunId)||!canManage}>{tr('ai')}<Sparkles className="size-4"/></Button><Button disabled={!canManage} onClick={()=>{editorSession.current++;setKind('once');setStart('');setDays(1);setZone('Asia/Jerusalem');setMaxCost('');setRetryRun(null);setPreviewError(false);setDraft(blankCampaign(locale,currentClinic?.id));setDirty(true);setQuote(null);setRuns([]);setTab('audience');}}>{tr('new')}<Plus className="size-4"/></Button></>} className="mb-1" />
-      {view==='cards'?<><TableFiltersBar {...listToolbar}/><CampaignCardsGrid items={visibleItems} loading={loading} emptyMessage={tr(items.length?'noMatches':'empty')} onOpen={select}/></>:<TableListLayout loading={loading} columnCount={4} toolbar={listToolbar}
-        header={<TableRow>{['name','channel','status','next_run'].map(k=><TableHead key={k}>{tr(k)}</TableHead>)}</TableRow>} emptyState={!loading&&!visibleItems.length?tr(items.length?'noMatches':'empty'):undefined}>
-        {visibleItems.map(c=><TableRow key={c.id}><TableCell><button className="text-start font-medium" onClick={()=>select(c)}>{c.name}</button></TableCell><TableCell><div className="flex flex-wrap gap-3 text-sm text-muted-foreground">{c.email_enabled&&<span className="inline-flex items-center gap-1"><Mail className="size-4"/>{tr('email')}</span>}{c.sms_enabled&&<span className="inline-flex items-center gap-1"><MessageSquare className="size-4"/>{tr('sms')}</span>}</div></TableCell><TableCell><Badge variant="secondary">{tr(c.status||'needs_review')}</Badge></TableCell><TableCell dir="ltr">{c.next_run?new Date(c.next_run).toLocaleString(locale):'—'}</TableCell></TableRow>)}
+      {view==='cards'?<><TableFiltersBar {...listToolbar}/><CampaignCardsGrid items={visibleItems} insights={insights} loading={loading} emptyMessage={tr(items.length?'noMatches':'empty')} onOpen={select}/></>:<TableListLayout loading={loading} columnCount={6} toolbar={listToolbar}
+        header={<TableRow>{['name','channel','status','reachable','returned','next_run'].map(k=><TableHead key={k}>{tr(k)}</TableHead>)}</TableRow>} emptyState={!loading&&!visibleItems.length?tr(items.length?'noMatches':'empty'):undefined}>
+        {visibleItems.map(c=><TableRow key={c.id}><TableCell><button className="text-start font-medium" onClick={()=>select(c)}>{c.name}</button></TableCell><TableCell><div className="flex flex-wrap gap-3 text-sm text-muted-foreground">{c.email_enabled&&<span className="inline-flex items-center gap-1"><Mail className="size-4"/>{tr('email')}</span>}{c.sms_enabled&&<span className="inline-flex items-center gap-1"><MessageSquare className="size-4"/>{tr('sms')}</span>}</div></TableCell><TableCell><Badge variant="secondary">{tr(c.status||'needs_review')}</Badge></TableCell><TableCell className="tabular-nums">{insights[c.id!]?t('campaign.reachableOf',{reachable:insights[c.id!].reachable,matched:insights[c.id!].matched}):'—'}</TableCell><TableCell className="tabular-nums">{insights[c.id!]?.contacted?t('campaign.returnedOf',{returned:insights[c.id!].returned,contacted:insights[c.id!].contacted}):'—'}</TableCell><TableCell dir="ltr">{c.next_run?new Date(c.next_run).toLocaleString(locale):'—'}</TableCell></TableRow>)}
       </TableListLayout>}
     </div>:<CampaignEditor
-      draft={draft} catalog={catalog} tab={tab} busy={busy} dirty={dirty} canManage={canManage}
+      draft={draft} insights={draft.id?insights[draft.id]:undefined} catalog={catalog} tab={tab} busy={busy} dirty={dirty} canManage={canManage}
       quote={quote} previewError={previewError} runs={runs} deliveries={runDetails} conditions={conditions}
       kind={kind} start={start} days={days} maxCost={maxCost} zone={zone}
       onTabChange={changeTab} onChange={change} onConditions={setConditions} onBack={closeDraft} onSave={save} onPreview={()=>void preview()}

@@ -56,10 +56,13 @@ def send_email(delivery, reply_to, unsubscribe, clinic_name):
     address = sender.split('<')[-1].rstrip('>').strip()
     safe_name = clinic_name.replace('\r', '').replace('\n', '').replace('"', '')
     payload = {'from': f'"{safe_name} via Prysm" <{address}>', 'to': [delivery.destination],
-        'subject': delivery.subject, 'text': delivery.content + '\n\n' + unsubscribe,
-        'html': '<div style="white-space:pre-wrap">' + html.escape(delivery.content) + '</div><p><a href="' + html.escape(unsubscribe, quote=True) + '">Unsubscribe · הסרה · Désinscription</a></p>',
-        'headers': {'List-Unsubscribe': '<' + unsubscribe + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'},
+        'subject': delivery.subject, 'text': delivery.content,
+        'html': '<div dir="auto" style="white-space:pre-wrap">' + html.escape(delivery.content) + '</div>',
         'tags': [{'name': 'delivery_id', 'value': delivery.id}]}
+    if unsubscribe:  # Advertising only; order updates and reminders are not something to unsubscribe from.
+        payload['text'] += '\n\n' + unsubscribe
+        payload['html'] += '<p><a href="' + html.escape(unsubscribe, quote=True) + '">Unsubscribe · הסרה · Désinscription</a></p>'
+        payload['headers'] = {'List-Unsubscribe': '<' + unsubscribe + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'}
     if reply_to: payload['reply_to'] = reply_to
     try:
         response = httpx.post('https://api.resend.com/emails', json=payload,

@@ -2,7 +2,7 @@
 import json
 import re
 from datetime import date, datetime
-from sqlalchemy import and_, or_, exists, select, func
+from sqlalchemy import and_, or_, exists, select, func, literal, extract
 from fastapi import HTTPException
 from models import Client, Appointment, OpticalExam, Order, ContactLensOrder, CampaignClientExecution
 from security.scope import client_clinic_condition
@@ -42,6 +42,7 @@ def validate_filters(raw):
 
 def predicate(field, operator, value, clinic_id, today, dialect):
     relations = {'exam': (OpticalExam, OpticalExam.exam_date), 'order': (Order, Order.order_date),
+                 'contact_lens_order': (ContactLensOrder, ContactLensOrder.order_date),
                  'appointment': (Appointment, Appointment.date)}
     if field == 'age':
         # Exact birthday arithmetic is expressed as date bounds, including leap-day births.
@@ -62,10 +63,30 @@ def predicate(field, operator, value, clinic_id, today, dialect):
         if operator == 'greater_equal': return Client.date_of_birth <= birthday(math.ceil(n))
         if operator == 'less_than': return and_(Client.date_of_birth <= today, Client.date_of_birth > birthday(math.ceil(n)))
         if operator == 'less_equal': return and_(Client.date_of_birth <= today, Client.date_of_birth > lower)
-    if field.startswith('has_') and field != 'has_family' or field.startswith('total_') or field.startswith('last_') and field.endswith('_days'):
-        key = 'exam' if 'exam' in field else 'order' if 'order' in field else 'appointment'
+    def activity(*names):
+        """This clinic's latest date for the client across the given kinds of record, or null."""
+        never = literal(date(1, 1, 1))
+        latest = [func.coalesce(select(func.max(func.date(relations[name][1]))).where(*owned(relations[name][0]))
+            .correlate(Client).scalar_subquery(), never) for name in names]
+        newest = latest[0] if len(latest) == 1 else (func.max if dialect == 'sqlite' else func.greatest)(*latest)
+        return func.nullif(newest, never)
+
+    def owned(model):
+        return [model.client_id == Client.id, model.company_id == Client.company_id, model.clinic_id == clinic_id, model.deleted_at.is_(None)]
+
+    if field == 'birthday_this_month':
+        column = and_(Client.date_of_birth.is_not(None), extract('month', Client.date_of_birth) == today.month)
+    elif field == 'exam_without_order':
+        # Examined here, with no glasses or lens order on or after the day of the last exam.
+        examined = activity('exam')
+        column = and_(examined.is_not(None), func.coalesce(activity('order', 'contact_lens_order'), literal(date(1, 1, 1))) < examined)
+    elif field == 'last_activity_days':
+        recent = activity('exam', 'order', 'contact_lens_order', 'appointment')
+        column = (func.julianday(today) - func.julianday(recent)) if dialect == 'sqlite' else (today - recent)
+    elif field.startswith('has_') and field != 'has_family' or field.startswith('total_') or field.startswith('last_') and field.endswith('_days'):
+        key = 'contact_lens_order' if 'contact_lens' in field else 'exam' if 'exam' in field else 'order' if 'order' in field else 'appointment'
         model, when = relations[key]
-        conditions = [model.client_id == Client.id, model.company_id == Client.company_id, model.clinic_id == clinic_id, model.deleted_at.is_(None)]
+        conditions = owned(model)
         if field.startswith('has_'):
             column = exists(select(model.id).where(*conditions))
         elif field.startswith('total_'):
@@ -136,6 +157,7 @@ def normalize(channel, value):
     return value if re.fullmatch(r'\+9725\d{8}', value) else None
 
 
-def suppressed(db, company_id, channel, destination):
-    return db.query(MessagingSuppression.id).filter(MessagingSuppression.scope.in_([0, company_id]),
+def suppressed(db, company_id, channel, destination, marketing=True):
+    """Unsubscribing stops advertising only; addresses the provider rejected stay blocked for every message."""
+    return db.query(MessagingSuppression.id).filter(MessagingSuppression.scope.in_([0, company_id] if marketing else [0]),
         MessagingSuppression.channel == channel, MessagingSuppression.destination == destination).first() is not None

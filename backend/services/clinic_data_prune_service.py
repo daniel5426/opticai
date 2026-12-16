@@ -340,6 +340,7 @@ def _delete_operational_rows(db: Session, job: ClinicDataPruneJob) -> dict[str, 
     db.query(ReferralEye).filter(ReferralEye.referral_id.in_(referral_ids)).delete(synchronize_session=False)
     db.query(EmailLog).filter(EmailLog.appointment_id.in_(appointment_ids)).delete(synchronize_session=False)
     db.query(CampaignClientExecution).filter(CampaignClientExecution.campaign_id.in_(campaign_ids)).delete(synchronize_session=False)
+    _detach_messages(db, clinic_id, campaign_ids)
     db.query(ChatMessage).filter(ChatMessage.chat_id.in_(chat_ids)).delete(synchronize_session=False)
     for model in (
         FollowupTask,
@@ -360,6 +361,26 @@ def _delete_operational_rows(db: Session, job: ClinicDataPruneJob) -> dict[str, 
     ):
         db.query(model).filter(model.clinic_id == clinic_id).delete(synchronize_session=False)
     return counts
+
+
+def _detach_messages(db: Session, clinic_id: int, campaign_ids) -> None:
+    """Stop unsent messages and keep only the anonymous billing record of those already sent."""
+    from campaign_models import CampaignContactClaim, CampaignDelivery, CampaignDetails, CampaignRun, MessagingClinic
+    from services import messaging_billing as money
+    company_id = db.query(Clinic.company_id).filter(Clinic.id == clinic_id).scalar()
+    mine = db.query(CampaignDelivery).filter(CampaignDelivery.clinic_id == clinic_id)
+    if mine.filter(CampaignDelivery.settled.is_(False)).first():
+        account = money.account(db, company_id)
+        money.cancel_queued_deliveries(db, account, mine.filter_by(status="queued").with_for_update().populate_existing().all())
+        db.flush()
+    db.query(CampaignContactClaim).filter(CampaignContactClaim.campaign_id.in_(campaign_ids)).delete(synchronize_session=False)
+    # The service key names an appointment, so it goes too; NULL keys never collide.
+    mine.update({"client_id": None, "campaign_id": None, "run_id": None, "order_id": None, "contact_lens_order_id": None,
+        "appointment_id": None, "service_key": None, "destination": "", "content": "", "subject": ""}, synchronize_session=False)
+    db.query(CampaignRun).filter(CampaignRun.campaign_id.in_(campaign_ids)).delete(synchronize_session=False)
+    db.query(CampaignDetails).filter(CampaignDetails.campaign_id.in_(campaign_ids)).delete(synchronize_session=False)
+    # A clinic that starts over gets its ready-made campaigns again.
+    db.query(MessagingClinic).filter(MessagingClinic.clinic_id == clinic_id).update({"templates_version": 0}, synchronize_session=False)
 
 
 def run_prune_job(db: Session, job: ClinicDataPruneJob, storage: FileStorageService | None) -> None:

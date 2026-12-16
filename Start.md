@@ -42,9 +42,12 @@ Each API process owns an in-process `table_exports` consumer for leased `table_e
 
 ## Campaign delivery consumer
 
-The API owns campaign reconciliation and the leased delivery consumer. The
-scheduler/submission path runs only when `CAMPAIGN_SENDING_ENABLED=true`; services
-start/stop with the app and coordinate replicas in PostgreSQL. The disabled default sends nothing. Callback inbox reconciliation and the
+The API owns campaign reconciliation and the leased delivery consumer. Campaigns
+are scheduled and submitted only when `CAMPAIGN_SENDING_ENABLED=true`. Order
+updates ("Notify client") and appointment reminders share the consumer and run
+only when `SERVICE_MESSAGES_ENABLED=true`; they do not need the campaign switches.
+Services start/stop with the app and coordinate replicas in PostgreSQL. Both switches default to off, which sends nothing.
+With either one on and real provider keys in `backend/.env`, messages from the local app reach real clients. Callback inbox reconciliation and the
 worker heartbeat continue while sending is disabled. The owner catalog is a second delivery kill switch. Startup never
 creates messaging tables or grants credit. Configure providers and apply Alembic
 explicitly through the authorized migration/release workflow in `CI.md`.

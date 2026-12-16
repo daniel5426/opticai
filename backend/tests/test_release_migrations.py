@@ -43,7 +43,7 @@ def test_release_migrations_preserve_existing_clients_and_fit_version_table(pg_e
         connection.execute(text('ALTER TABLE billings DROP COLUMN line_subtotal_offset'))
         connection.execute(text('ALTER TABLE billings DROP COLUMN line_total_offset'))
         connection.execute(text('ALTER TABLE auth_action_tokens DROP COLUMN failed_attempts'))
-        connection.execute(text('ALTER TABLE clients DROP COLUMN send_notifications'))
+        connection.execute(text('ALTER TABLE clients DROP COLUMN send_notifications, DROP COLUMN marketing_asked_at, DROP COLUMN marketing_asked_by_user_id'))
         connection.execute(text('ALTER TABLE order_line_item DROP COLUMN discount_percent'))
         connection.execute(text('ALTER TABLE optical_exams DROP COLUMN creation_request_hash'))
         connection.execute(text('ALTER TABLE optical_exams DROP COLUMN creation_key CASCADE'))
@@ -93,6 +93,8 @@ def test_release_migrations_preserve_existing_clients_and_fit_version_table(pg_e
         assert connection.execute(text('SELECT clinic_id, count(*) FROM lookup_glasses_type GROUP BY clinic_id ORDER BY clinic_id')).all() == [(1, 7), (2, 7)]
         assert connection.execute(text('SELECT email_per_clinic,sms_per_clinic FROM messaging_catalog WHERE id=1')).one() == (1000,200)
         assert connection.execute(text('SELECT count(*) FROM messaging_consents')).scalar() == 0
+        assert connection.execute(text('SELECT company_id, balance FROM messaging_accounts')).all() == [(1, 10_000_000)]
+        assert connection.execute(text('SELECT key, amount FROM messaging_ledger')).all() == [('starting-credit:1', 10_000_000)]
         assert connection.execute(text('SELECT provider_login,checkout_mode FROM messaging_topups LIMIT 1')).first() is None
         assert connection.execute(text('SELECT first_name,send_notifications FROM clients WHERE id=1')).one() == ('Preserve', False)
         for table in ('lookup_supplier', 'lookup_frame_supplier', 'lookup_contact_lens_supplier'):

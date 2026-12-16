@@ -42,12 +42,6 @@ export interface ElectronAPI {
   getChatMessages: (chatId: number) => Promise<ChatMessage[]>;
   createChatMessage: (messageData: Omit<ChatMessage, 'id' | 'timestamp'>) => Promise<ChatMessage | null>;
 
-  // Email operations
-  emailTestConnection: (clinicId?: number) => Promise<boolean>;
-  emailSendTestReminder: (appointmentId: number) => Promise<boolean>;
-  emailSchedulerStatus: () => Promise<{ isRunning: boolean; nextRun: string | null }>;
-  emailSchedulerRestart: () => Promise<boolean>;
-
   // Campaign operations
   campaignSchedulerStatus: () => Promise<{ isRunning: boolean; nextRun: string | null }>;
   campaignSchedulerRestart: () => Promise<boolean>;

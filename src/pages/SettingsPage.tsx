@@ -1,5 +1,5 @@
-import { useSearch } from "@tanstack/react-router";
-import { messagingTopupIdFromSearch } from "@/lib/messaging-topup-return";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { START_TOPUP, messagingTopupIdFromSearch } from "@/lib/messaging-topup-return";
 import { TerminalPaymentsTab } from "@/components/settings/TerminalPaymentsTab";
 import { campaignsEnabled } from "@/lib/feature-flags";
 import { MessagingTab } from "@/components/settings/MessagingTab";
@@ -29,8 +29,8 @@ import { useUser } from "@/contexts/UserContext";
 import { apiClient } from "@/lib/api-client";
 import { ProfileTab } from "@/components/settings/ProfileTab";
 import { PreferencesTab } from "@/components/settings/PreferencesTab";
-import { NotificationsTab } from "@/components/settings/NotificationsTab";
-import { EmailTab } from "@/components/settings/EmailTab";
+import { ClientMessagesTab } from "@/components/settings/ClientMessagesTab";
+import { useClientMessagesEnabled } from "@/lib/client-messages";
 import { DateRange } from "react-day-picker";
 import { ROLE_LEVELS, isRoleAtLeast } from "@/lib/role-levels";
 import { useQueryClient } from "@tanstack/react-query";
@@ -59,21 +59,11 @@ const SETTINGS_SNAPSHOT_FIELDS: (keyof Settings)[] = [
   "work_start_time",
   "work_end_time",
   "appointment_duration",
-  "send_email_before_appointment",
-  "email_days_before",
-  "email_time",
   "working_days",
   "break_start_time",
   "break_end_time",
   "max_appointments_per_day",
   "va_test_distance",
-  "email_provider",
-  "email_smtp_host",
-  "email_smtp_port",
-  "email_smtp_secure",
-  "email_username",
-  "email_password",
-  "email_from_name",
 ];
 
 const CLINIC_SNAPSHOT_FIELDS: (keyof Clinic)[] = [
@@ -177,12 +167,17 @@ function sortSettingsValue(value: unknown): unknown {
 export default function SettingsPage() {
   const { messaging_topup } = useSearch({ from: "/settings" });
   const returnedTopupId = messagingTopupIdFromSearch(messaging_topup);
+  const startTopup = messaging_topup === START_TOPUP;
   // On a phone: only what a manager changes on the go. The rest stays on the computer.
   const onPhone = usePhoneShell();
-  const [section, setSection] = useState(campaignsEnabled && returnedTopupId ? "messaging" : onPhone ? "preferences" : "personal-profile");
+  const messagesEnabled = useClientMessagesEnabled();
+  const messagingAvailable = campaignsEnabled || messagesEnabled;
+  const [section, setSection] = useState(campaignsEnabled && (returnedTopupId || startTopup) ? "messaging" : onPhone ? "preferences" : "personal-profile");
   useEffect(() => {
-    if (campaignsEnabled && returnedTopupId) setSection("messaging");
-  }, [returnedTopupId]);
+    if (messagingAvailable && (returnedTopupId || startTopup)) setSection("messaging");
+  }, [messagingAvailable, returnedTopupId, startTopup]);
+  const navigate = useNavigate();
+  const clearTopupStart = useCallback(() => void navigate({ to: "/settings", search: {}, replace: true }), [navigate]);
   const { direction } = useAppLocale();
   const { t } = useTranslation();
   const { settings, updateSettings: updateBaseSettings } = useSettings();
@@ -255,9 +250,6 @@ export default function SettingsPage() {
     work_start_time: "08:00",
     work_end_time: "18:00",
     appointment_duration: 30,
-    send_email_before_appointment: false,
-    email_days_before: 1,
-    email_time: "10:00",
     working_days: '["sunday","monday","tuesday","wednesday","thursday"]',
     break_start_time: "",
     break_end_time: "",
@@ -712,23 +704,6 @@ export default function SettingsPage() {
     }
   };
 
-  const handleTestEmailConnection = async () => {
-    try {
-      toast.info("בודק חיבור אימייל...");
-      const result = await window.electronAPI.emailTestConnection(
-        currentClinic?.id,
-      );
-      if (result) {
-        toast.success("חיבור האימייל תקין!");
-      } else {
-        toast.error("שגיאה בחיבור האימייל. בדוק את ההגדרות.");
-      }
-    } catch (error) {
-      console.error("Error testing email connection:", error);
-      toast.error("שגיאה בבדיקת חיבור האימייל");
-    }
-  };
-
   // Google Calendar handlers
   if (loading) {
     return (
@@ -757,7 +732,7 @@ export default function SettingsPage() {
                 {t("clinicSettingsDescription")}
               </p>
             </div>
-            <div className={section === "messaging" && !hasSettingsUnsavedChanges ? "hidden" : "flex items-center gap-3 pt-6 pl-1 max-sm:p-0"}>
+            <div className={(section === "messaging" || section === "client-messages") && !hasSettingsUnsavedChanges ? "hidden" : "flex items-center gap-3 pt-6 pl-1 max-sm:p-0"}>
               {hasSettingsUnsavedChanges && !saving && (
                 <div className="animate-fade-in flex items-center gap-1.5 text-xs font-medium text-amber-600">
                   <span className="h-2 w-2 rounded-full bg-amber-500" />
@@ -839,27 +814,16 @@ export default function SettingsPage() {
                     />
                   </TabsContent>
 
-                  <TabsContent value="notifications" className="mt-0 space-y-6">
-                    <NotificationsTab
-                      localSettings={localSettings}
-                      onInputChange={handleInputChange}
-                    />
-                  </TabsContent>
+                  {messagesEnabled && <TabsContent value="client-messages" className="mt-0 space-y-6">
+                    <ClientMessagesTab clinicId={currentClinic?.id} canManage={isRoleAtLeast(currentUser?.role_level, ROLE_LEVELS.manager)} />
+                  </TabsContent>}
 
-                  {campaignsEnabled && <TabsContent value="messaging" className="mt-0 space-y-6"><MessagingTab returnedTopupId={returnedTopupId} /></TabsContent>}
+                  {messagingAvailable && <TabsContent value="messaging" className="mt-0 space-y-6"><MessagingTab returnedTopupId={returnedTopupId} startTopup={startTopup} onTopupStarted={clearTopupStart} /></TabsContent>}
                   {currentClinic?.id && isRoleAtLeast(currentUser?.role_level, ROLE_LEVELS.manager) && (
                     <TabsContent value="terminal-payments" className="mt-0 space-y-6">
                       <TerminalPaymentsTab clinicId={currentClinic.id} direction={direction} />
                     </TabsContent>
                   )}
-                  <TabsContent value="email" className="mt-0 space-y-6">
-                    <EmailTab
-                      localSettings={localSettings}
-                      onInputChange={handleInputChange}
-                      onTestConnection={handleTestEmailConnection}
-                    />
-                  </TabsContent>
-
                   <TabsContent value="users" className="mt-0 space-y-6">
                     <UsersTab
                       users={users}
@@ -974,24 +938,11 @@ export default function SettingsPage() {
                     >
                       {t("clinicSettings")}
                     </TabsTrigger>
-                    <TabsTrigger
-                      value="notifications"
-                      className="w-full justify-start text-start"
-                    >
-                      {t("notifications")}
-                    </TabsTrigger>
+                    {messagesEnabled && <TabsTrigger value="client-messages" className="w-full justify-start text-start">{t("clientMessages.settings.tab")}</TabsTrigger>}
                     {!onPhone && currentClinic?.id && isRoleAtLeast(currentUser?.role_level, ROLE_LEVELS.manager) && (
                       <TabsTrigger value="terminal-payments" className="w-full justify-start text-start">{t("terminal.title")}</TabsTrigger>
                     )}
-                    {!onPhone && campaignsEnabled && <TabsTrigger value="messaging" className="w-full justify-start text-start">{t("campaign.usageTitle")}</TabsTrigger>}
-                    {!onPhone && (
-                    <TabsTrigger
-                      value="email"
-                      className="w-full justify-start text-start"
-                    >
-                      {t("emailSettings")}
-                    </TabsTrigger>
-                    )}
+                    {!onPhone && messagingAvailable && <TabsTrigger value="messaging" className="w-full justify-start text-start">{t("campaign.usageTitle")}</TabsTrigger>}
                     <TabsTrigger
                       value="personal-profile"
                       className="w-full justify-start text-start"

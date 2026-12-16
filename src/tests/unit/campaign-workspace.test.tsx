@@ -11,7 +11,7 @@ vi.mock('@/components/site-header',()=>({SiteHeader:({title}:{title:string})=><h
 import CampaignsPage from '@/pages/CampaignsPage';
 import { MessagingTopupDialog } from '@/components/settings/MessagingTopupDialog';
 import { MessagingTab } from '@/components/settings/MessagingTab';
-import { messagingTopupFromAppUrl, messagingTopupIdFromSearch } from '@/lib/messaging-topup-return';
+import { messagingTopupFromAppUrl, messagingTopupIdFromSearch, validateMessagingTopupSearch } from '@/lib/messaging-topup-return';
 
 const returnedId = '0123456789abcdef0123456789abcdef';
 
@@ -28,6 +28,9 @@ it('only accepts scoped messaging return links for the active desktop protocol',
     'prysm://messaging/topup?id=not-an-id',
   ]) expect(messagingTopupFromAppUrl(link, 'prysm')).toBeUndefined();
   expect(messagingTopupIdFromSearch(`topup-${'0'.repeat(32)}`)).toBe('0'.repeat(32));
+  expect(validateMessagingTopupSearch({ messaging_topup: `topup-${returnedId}` })).toEqual({ messaging_topup: `topup-${returnedId}` });
+  expect(validateMessagingTopupSearch({ messaging_topup: 'new' })).toEqual({ messaging_topup: 'new' });
+  expect(validateMessagingTopupSearch({ messaging_topup: 'other' })).toEqual({});
 });
 const draft={id:1,revision:1,name:'Recall',clinic_id:1,subject:'Recall',filters:'[]',email_enabled:true,email_content:'Hello {first_name}',sms_enabled:false,sms_content:'',locale:'en',all_clients:true,execute_once_per_client:true,status:'draft'};
 beforeEach(()=>{mocks.search={};localStorage.removeItem('campaigns.view');mocks.role=4;mocks.open.mockReset();mocks.navigate.mockReset();mocks.request.mockReset();mocks.request.mockImplementation(async(path:string,body:unknown)=>{
@@ -45,6 +48,31 @@ beforeEach(()=>{mocks.search={};localStorage.removeItem('campaigns.view');mocks.
  throw new Error('Unexpected '+path);
  });});
 afterEach(cleanup);
+
+describe.each(['he','en','fr'])('campaign audience and results in %s',locale=>{
+ const counts={contacted:40,visited:6,ordered:3,returned:8,matched:120,reachable:75,excluded:{}};
+ const open=async(saved:object)=>{
+  await i18n.changeLanguage(locale);const fallback=mocks.request.getMockImplementation()!;
+  mocks.request.mockImplementation(async(path:string,body:unknown,method?:string)=>{
+   if(path==='/campaigns/catalog')return {fields:{exam_without_order:{type:'boolean'}},operators:{boolean:['equals']},placeholders:['first_name']};
+   if(path.startsWith('/campaigns/?'))return [{...draft,...saved}];
+   if(path==='/campaigns/1/insights')return counts;
+   return fallback(path,body,method);
+  });
+  render(<CampaignsPage/>);await screen.findByRole('button',{name:'Recall'});
+ };
+ it('shows who can be reached and who came back',async()=>{
+  await open({});
+  expect(await screen.findByText(i18n.t('campaign.reachableOf',{reachable:75,matched:120}))).toBeInTheDocument();
+  expect(screen.getByText(i18n.t('campaign.returnedOf',{returned:8,contacted:40}))).toBeInTheDocument();
+ });
+ it('offers Yes and No for a yes/no condition and keeps the saved repeat period',async()=>{
+  await open({all_clients:false,execute_once_per_client:false,repeat_days:300,filters:JSON.stringify([{field:'exam_without_order',operator:'equals',value:'true'}])});
+  fireEvent.click(screen.getByRole('button',{name:'Recall'}));
+  expect(await screen.findByRole('combobox',{name:i18n.t('campaign.value')})).toHaveTextContent(i18n.t('campaign.yes'));
+  expect(screen.getByRole('combobox',{name:i18n.t('campaign.repeat')})).toHaveTextContent('300');
+ });
+});
 
 describe.each(['he','en','fr'])('campaign workspace in %s',locale=>{
  it('remembers the card view, preserves search across views and opens the same campaign',async()=>{
@@ -350,4 +378,39 @@ describe.each(['he','en','fr'])('campaign workspace in %s',locale=>{
   expect(screen.queryByRole('textbox',{name:i18n.t('campaign.customTopup')})).not.toBeInTheDocument();
   expect(mocks.request).not.toHaveBeenCalledWith(`/messaging/topups/${returnedId}/reconcile`, {}, undefined);
  });
+});
+
+describe.each(['he','en','fr'])('short balance in %s',locale=>{
+ const short=async()=>{
+  await i18n.changeLanguage(locale);const fallback=mocks.request.getMockImplementation()!;
+  mocks.request.mockImplementation(async(path:string,body:unknown,method?:string)=>{
+   if(path.startsWith('/campaigns/?'))return [{...draft,last_error:'insufficient_balance'}];
+   if(path.endsWith('/preview'))return {quote:'quote',total_cost:10000,included:0,emails:1,sms:0,segments:0,billing_units:0,errors:['insufficient_balance'],excluded:{},sample:[]};
+   return fallback(path,body,method);
+  });
+  render(<CampaignsPage/>);fireEvent.click(await screen.findByRole('button',{name:'Recall'}));
+ };
+ it('offers the top-up card for a stopped campaign and in the review',async()=>{
+  await short();
+  const name=new RegExp(i18n.t('campaign.balanceNeeded'));
+  expect(await screen.findAllByRole('button',{name})).toHaveLength(1);
+  fireEvent.mouseDown(screen.getByRole('tab',{name:new RegExp(i18n.t('campaign.review'))}),{button:0});
+  await waitFor(()=>expect(screen.getAllByRole('button',{name})).toHaveLength(2));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole('button',{name})[1]);
+  expect(mocks.navigate).toHaveBeenLastCalledWith({to:'/settings',search:{messaging_topup:'new'}});
+ });
+ it('opens the amount choice from a top-up link, once',async()=>{
+  await i18n.changeLanguage(locale);const started=vi.fn();
+  render(<MessagingTab startTopup onTopupStarted={started}/>);
+  expect(await screen.findByRole('dialog',{name:i18n.t('campaign.chooseAmount')})).toBeInTheDocument();
+  expect(started).toHaveBeenCalledTimes(1);
+ });
+});
+
+it('does not open the amount choice for staff who cannot pay',async()=>{
+ mocks.role=3;const started=vi.fn();
+ render(<MessagingTab startTopup onTopupStarted={started}/>);
+ await waitFor(()=>expect(started).toHaveBeenCalled());
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });

@@ -4,9 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppLocale } from '@/localization/use-app-locale';
-import type { CampaignDraft } from '@/lib/campaigns';
+import type { CampaignDraft, CampaignInsights } from '@/lib/campaigns';
 
-export function CampaignCardsGrid({items,loading,emptyMessage,onOpen}:{items:CampaignDraft[];loading:boolean;emptyMessage:string;onOpen:(campaign:CampaignDraft)=>void}) {
+export function CampaignCardsGrid({items,insights,loading,emptyMessage,onOpen}:{items:CampaignDraft[];insights:Record<number,CampaignInsights>;loading:boolean;emptyMessage:string;onOpen:(campaign:CampaignDraft)=>void}) {
   const {t}=useTranslation();
   const {direction,locale}=useAppLocale();
   const tr=(key:string)=>t(`campaign.${key}`);
@@ -21,6 +21,10 @@ export function CampaignCardsGrid({items,loading,emptyMessage,onOpen}:{items:Cam
         <span className="flex w-full min-w-0 items-start justify-between gap-3"><span id={`campaign-card-${campaign.id}-name`} title={campaign.name} className="line-clamp-2 min-w-0 flex-1 break-words text-base font-semibold leading-snug"><bdi>{campaign.name}</bdi></span><Badge variant="secondary" className="shrink-0">{tr(campaign.status||'needs_review')}</Badge></span>
         <span className="flex flex-wrap gap-3 text-sm text-muted-foreground">{campaign.email_enabled&&<span className="inline-flex items-center gap-1.5"><Mail className="size-3.5" aria-hidden="true"/>{tr('email')}</span>}{campaign.sms_enabled&&<span className="inline-flex items-center gap-1.5"><MessageSquare className="size-3.5" aria-hidden="true"/>{tr('sms')}</span>}</span>
         <span className="line-clamp-2 whitespace-pre-line break-words text-sm leading-5 text-muted-foreground">{campaign.email_enabled?(campaign.subject || campaign.email_content):campaign.sms_content}</span>
+        {insights[campaign.id!]&&<span className="grid gap-1 text-sm tabular-nums">
+          <span>{t('campaign.reachableOf',{reachable:insights[campaign.id!].reachable,matched:insights[campaign.id!].matched})}</span>
+          {insights[campaign.id!].contacted>0&&<span className="text-muted-foreground">{t('campaign.returnedOf',{returned:insights[campaign.id!].returned,contacted:insights[campaign.id!].contacted})}</span>}
+        </span>}
         <span className="mt-auto flex w-full flex-wrap items-end justify-between gap-3 border-t border-border/50 pt-3">
           <span className="min-w-0 text-xs leading-5 text-muted-foreground"><span className="block">{campaign.next_run ? tr('next_run') : ''}</span><bdi>{campaign.next_run?new Date(campaign.next_run).toLocaleString(locale):''}</bdi></span>
           <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-primary">{tr('open')}<GoIcon className="size-4" aria-hidden="true"/></span>

@@ -42,7 +42,7 @@ def state(monkeypatch):
     db=sessions()
     co=Company(name='Clinic',owner_full_name='Owner'); foreign=Company(name='Other',owner_full_name='Other')
     db.add_all([co,foreign]);db.flush()
-    clinic=Clinic(name='A',company_id=co.id,unique_id='A',is_active=True)
+    clinic=Clinic(name='A',company_id=co.id,unique_id='A',is_active=True,phone_number='03-5555555',clinic_address='Main 1',clinic_city='Haifa')
     other=Clinic(name='B',company_id=foreign.id,unique_id='B',is_active=True)
     db.add_all([clinic,other]);db.flush()
     user=User(username='manager',email='owner@example.com',role_level=4,company_id=co.id,clinic_id=clinic.id,is_active=True)
@@ -406,7 +406,8 @@ def test_existing_unsubscribe_survives_disabled_campaign_authoring(state, monkey
 
 
 
-def test_postgres_concurrent_runs_cannot_spend_the_same_balance(state):
+def test_postgres_concurrent_runs_cannot_spend_the_same_balance(state, monkeypatch):
+    monkeypatch.setattr(engine, 'recent_contacts', lambda *a, **k: (set(), set()))  # Isolate the money lock from the monthly limit.
     s=state
     if s.db.get_bind().dialect.name != 'postgresql': pytest.skip('Requires disposable PostgreSQL')
     from concurrent.futures import ThreadPoolExecutor
@@ -1050,7 +1051,8 @@ def test_resend_429_quota_is_not_a_delivery_failure(monkeypatch):
     assert result.status == 'retry' and result.code == 'email_daily_quota' and result.retry_after > 0
 
 
-def test_postgres_concurrent_runs_cannot_reserve_the_same_included_unit(state):
+def test_postgres_concurrent_runs_cannot_reserve_the_same_included_unit(state, monkeypatch):
+    monkeypatch.setattr(engine, 'recent_contacts', lambda *a, **k: (set(), set()))  # Isolate the money lock from the monthly limit.
     import concurrent.futures
     s = state
     if s.db.bind.dialect.name != 'postgresql': pytest.skip('PostgreSQL lock semantics')

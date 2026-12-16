@@ -10,7 +10,8 @@ from models import Campaign, User, Clinic
 from campaign_models import CampaignDetails, CampaignRun, CampaignDelivery
 from security.scope import get_allowed_clinic_ids, get_scoped_campaign, normalize_clinic_id_for_company
 from security.entitlements import campaign_access
-from services import campaign_engine as engine, messaging_billing as money
+from services import campaign_engine as engine, campaign_templates, messaging_billing as money
+from services.subscription_service import require_module
 
 router = APIRouter(prefix='/campaigns', tags=['campaigns'])
 
@@ -27,6 +28,7 @@ class CampaignWrite(BaseModel):
     locale: str = 'he'
     all_clients: bool = False
     revision: int | None = None
+    repeat_days: int | None = Field(default=None, ge=1, le=3660)
 
 class RunRequest(BaseModel):
     request_key: str = Field(min_length=8, max_length=80)
@@ -43,6 +45,12 @@ class ScheduleRequest(BaseModel):
     quote: str
     schedule: dict
     max_cost: int = Field(ge=0)
+
+
+def campaigns_allowed(db, company_id):
+    try: require_module(db, company_id, 'campaigns')
+    except HTTPException: return False
+    return True
 
 
 def save_draft(db, user, payload, campaign=None, commit=True):
@@ -68,6 +76,8 @@ def save_draft(db, user, payload, campaign=None, commit=True):
     for key in ('name', 'filters', 'email_enabled', 'email_content', 'sms_enabled', 'sms_content', 'execute_once_per_client'):
         setattr(campaign, key, getattr(payload, key))
     d.subject, d.locale, d.all_clients = payload.subject.strip() or campaign.name, payload.locale, payload.all_clients
+    # Older apps do not send this; keep the stored value instead of clearing it.
+    if 'repeat_days' in payload.model_fields_set: d.repeat_days = payload.repeat_days
     d.revision += 1
     d.status, d.last_error, d.next_run, campaign.active = 'draft', None, None, False
     if commit: db.commit()
@@ -83,8 +93,9 @@ def catalog(user: User = Depends(get_current_user)):
 
 
 @router.get('/')
-def list_campaigns(clinic_id: int | None = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def list_campaigns(clinic_id: int | None = None, locale: str = 'he', user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     ids = get_allowed_clinic_ids(db, user, clinic_id)
+    if campaigns_allowed(db, user.company_id): campaign_templates.seed(db, ids, locale)
     result = [engine.serialize(db, c) for c in db.query(Campaign).filter(Campaign.clinic_id.in_(ids)).order_by(Campaign.id.desc()).all()]
     db.commit()
     return result
@@ -105,6 +116,16 @@ def get_campaign(campaign_id: int, user: User = Depends(get_current_user), db: S
 @router.put('/{campaign_id}')
 def update_campaign(campaign_id: int, payload: CampaignWrite, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return save_draft(db, user, payload, get_scoped_campaign(db, user, campaign_id))
+
+
+@router.get('/{campaign_id}/insights')
+def insights(campaign_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Who a send today would reach, and what earlier sends brought back."""
+    c = get_scoped_campaign(db, user, campaign_id)
+    d = engine.details(db, c)
+    result = {**engine.reach(db, c, d), **engine.results(db, c)}
+    db.commit()
+    return result
 
 
 @router.post('/{campaign_id}/preview')
@@ -183,7 +204,9 @@ def schedule(campaign_id: int, payload: ScheduleRequest, user: User = Depends(ge
             raise ValueError()
     except (JWTError, ValueError): money.reject('quote_stale')
     if payload.revision != d.revision: money.reject('quote_stale')
-    if preview['errors']: money.reject(preview['errors'][0])
+    # A repeating campaign may have nobody to write to today and still be worth scheduling.
+    blocking = [code for code in preview['errors'] if code != 'no_recipients' or payload.schedule.get('kind', 'once') == 'once']
+    if blocking: money.reject(blocking[0])
     if payload.max_cost < preview['total_cost']: money.reject('budget_below_quote', 422)
     next_run = engine.next_occurrence(payload.schedule, engine.now())
     if not next_run: money.reject('invalid_schedule', 422)

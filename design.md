@@ -119,7 +119,7 @@ Prysm uses a restrained, operational interface for optical-clinic workflows. The
 - The layout is chosen per page, never while a page is open, so resizing a window cannot drop an unsaved form.
 - Use `PhoneSheet` for details and forms, `PhoneSegments` for a choice of a few, and targets of at least 44px. Field text is 16px or larger, or iOS zooms in on focus.
 - Phone forms use the phone's own date, time and list pickers. This is the one exception to the shared `DateInput`, `TimeInput` and `Select`.
-- Exams, referrals and exam layouts stay on the computer: no menu entries, no client tabs, and a short notice if a link leads there (`src/mobile/computer-only.ts`). Phone settings cover only clinic hours, holidays, notifications, users, the personal profile and appearance.
+- Exams, referrals and exam layouts stay on the computer: no menu entries, no client tabs, and a short notice if a link leads there (`src/mobile/computer-only.ts`). Phone settings cover only clinic hours, holidays, messages and reminders, users, the personal profile and appearance.
 - The calendar has day, month and list views. A tap opens or adds; press and hold lifts an item to move it, drop it on another day, or drag its top and bottom handles. Dragging the hours or pinching stretches the day, and a double tap on the hours resets it. Everything a gesture does to an item is also possible from the edit form.
 - Keep it plain: white background, hairlines between sections, solid blocks in the examiner's color, plain list rows. No gradients, floating cards, colored side stripes or icon badges.
 
@@ -130,6 +130,15 @@ Prysm uses a restrained, operational interface for optical-clinic workflows. The
 - Review uses one card with automatic audience/cost calculation, a corner refresh action, and send actions. Save draft edits before calculating; never send or activate a schedule automatically.
 - Test sending uses one dialog with explicit destinations, its own price quote, and an explicit send button. Keep its quote separate from the campaign quote and preserve request keys on uncertain retries.
 - Place a visible Back button at logical start of the footer and Next at logical end. Omit step-count and continuation copy.
+- Yes/no audience conditions use a Yes/No choice, never a typed value. The campaign list shows who can be reached out of everyone matching, and who came back.
+
+## Client messages
+
+- Consent to offers is one on/off toggle. Ask once, in one line on a new order, and never again after either answer. Service messages do not depend on it.
+- "Notify client" sits beside the order status as an icon button; its icon and label show the last update. The dialog shows the recipient, the editable text and the cost, and sends only on its Send button. Promotions belong in campaigns.
+- An appointment shows its reminder as one quiet icon or line, including why none will be sent. Show nothing when the clinic has reminders off.
+- When a message cannot be paid for, show the shared `LowBalanceCard`, never a red error line. It opens the wallet's amount choice in settings; staff who cannot pay are told to ask the company owner. Use `useLowBalanceToast` only where there is no room for the card.
+- Message text follows the client message language, not the screen language, so message fields and previews use `dir="auto"`.
 
 ## Analytics surfaces
 

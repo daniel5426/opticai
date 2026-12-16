@@ -543,6 +543,9 @@ class Client(SoftDeletableMixin, Base):
     blocked_checks = Column(Boolean)
     blocked_credit = Column(Boolean)
     send_notifications = Column(Boolean, nullable=False, default=False, server_default=false())
+    # When staff last recorded the client's answer about receiving offers. Null: not asked here yet.
+    marketing_asked_at = Column(DateTime(timezone=True))
+    marketing_asked_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"))
     sorting_group = Column(String)
     referring_party = Column(String)
     file_location = Column(String)

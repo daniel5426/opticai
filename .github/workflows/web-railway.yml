@@ -19,6 +19,10 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # The unit tests are the longest release gate; the one-off steps are split between the two runners.
+    strategy:
+      matrix:
+        shard: [1, 2]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -53,7 +57,7 @@ jobs:
 
       - name: Test change selection
         run: node scripts/devdesk-check.mjs --selection-test
-        if: steps.changes.outputs.run == 'true'
+        if: steps.changes.outputs.run == 'true' && matrix.shard == 1
 
       - name: Apply public release dependency lock
         run: DEVDESK_RELEASE_BUILD=1 node scripts/devdesk-release-inputs.mjs apply
@@ -67,16 +71,16 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p test_release_pipeline.py
           node --test scripts/desktop-release.test.mjs
-        if: steps.changes.outputs.run == 'true'
+        if: steps.changes.outputs.run == 'true' && matrix.shard == 1
 
       - name: Test web
-        run: npm test -- --run
+        run: npm test -- --run --shard=${{ matrix.shard }}/2
         if: steps.changes.outputs.run == 'true'
 
       - name: Test hosted agent streaming proxy
         run: node --test --test-timeout=15000 scripts/agent-web-proxy.test.mjs
-        if: steps.changes.outputs.run == 'true'
+        if: steps.changes.outputs.run == 'true' && matrix.shard == 1
 
       - name: Build web
         run: npm run build:web
-        if: steps.changes.outputs.run == 'true'
+        if: steps.changes.outputs.run == 'true' && matrix.shard == 2

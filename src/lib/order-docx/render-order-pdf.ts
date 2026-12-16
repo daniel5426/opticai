@@ -89,6 +89,7 @@ const PDF_CSS = `
   .charges td { padding: 6px 8px; font-weight: 700; }
   .charges .k { font-weight: 400; }
   .notes { white-space: pre-wrap; }
+  .notice { margin-top: 14px; color: #666; font-size: 10.5px; }
   .ltr { direction: ltr; unicode-bidi: isolate; }
 `;
 
@@ -124,6 +125,7 @@ function blockHtml(block: FormBlock): string {
       .map(([label, value]) => `<div class="notes"><span class="k">${htmlText(label)}</span>${htmlText(value as string)}</div>`)
       .join("")}</div>`;
   }
+  if (block.type === "notice") return `<div class="notice" dir="auto">${htmlText(block.text)}</div>`;
   const eye = block.eyes ? '<th class="eye"></th>' : "";
   const labels = block.labels
     .map((label, index) => `<th${block.widths ? ` style="width:${block.widths[index]}%"` : ""}${block.widths && index === 0 ? ' class="start"' : ""}>${htmlText(label)}</th>`)

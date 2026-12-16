@@ -2,6 +2,7 @@ import { useSearch } from "@tanstack/react-router";
 import { messagingTopupIdFromSearch } from "@/lib/messaging-topup-return";
 import { GoogleCalendarIntegration } from "@/components/settings/GoogleCalendarIntegration";
 import { campaignsEnabled } from "@/lib/feature-flags";
+import { useClientMessagesEnabled } from "@/lib/client-messages";
 import { MessagingTab } from "@/components/settings/MessagingTab";
 import { getAppearanceStore } from "@/lib/appearance";
 import React, { useState, useEffect } from "react"
@@ -39,10 +40,12 @@ import { useAppLocale } from "@/localization/use-app-locale"
 export default function ControlCenterSettingsPage() {
   const { messaging_topup } = useSearch({ from: "/control-center/settings" });
   const returnedTopupId = messagingTopupIdFromSearch(messaging_topup);
+  const messagesEnabled = useClientMessagesEnabled();
+  const messagingAvailable = campaignsEnabled || messagesEnabled;
   const [section, setSection] = useState(campaignsEnabled && returnedTopupId ? "messaging" : "company-profile");
   useEffect(() => {
-    if (campaignsEnabled && returnedTopupId) setSection("messaging");
-  }, [returnedTopupId]);
+    if (messagingAvailable && returnedTopupId) setSection("messaging");
+  }, [messagingAvailable, returnedTopupId]);
   const { t } = useTranslation()
   const { direction } = useAppLocale()
   const { currentUser, setCurrentUser } = useUser()
@@ -878,7 +881,7 @@ export default function ControlCenterSettingsPage() {
                     <AboutTab />
                   </TabsContent>
 
-                  {campaignsEnabled && <TabsContent value="messaging" className="space-y-6 mt-0"><MessagingTab company returnedTopupId={returnedTopupId} /></TabsContent>}
+                  {messagingAvailable && <TabsContent value="messaging" className="space-y-6 mt-0"><MessagingTab company returnedTopupId={returnedTopupId} /></TabsContent>}
                   <TabsContent value="subscription" className="space-y-6 mt-0">
                     <SubscriptionTab />
                   </TabsContent>
@@ -902,7 +905,7 @@ export default function ControlCenterSettingsPage() {
                     {isRoleAtLeast(currentUser?.role_level, ROLE_LEVELS.ceo) && (
                       <TabsTrigger value="subscription" className="w-full justify-end text-right">תוכנית ומנוי</TabsTrigger>
                     )}
-                    {campaignsEnabled && <TabsTrigger value="messaging" className="w-full justify-start text-start">{t("campaign.usageTitle")}</TabsTrigger>}
+                    {messagingAvailable && <TabsTrigger value="messaging" className="w-full justify-start text-start">{t("campaign.usageTitle")}</TabsTrigger>}
                     <TabsTrigger value="about" className="w-full justify-end text-right">אודות האפליקציה</TabsTrigger>
                   </TabsList>
                 </div>

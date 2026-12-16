@@ -1,6 +1,6 @@
 # OpticAI CI and delivery
 
-Last Updated: 2026-12-14
+Last Updated: 2026-12-17
 
 The current release contract is staging verification -> production promotion -> desktop publication. Preserve it. Owner `daniel5426` may use the existing direct-main workflow; contributors follow AGENTS.md.
 
@@ -220,6 +220,21 @@ metadata is optional for both existing conversations and current clients.
 Normal entry to the main agent page starts a new conversation. Expanding a visible sidebar deliberately preserves its conversation and draft. Recorded audio reuses a currently visible agent conversation; with both agent surfaces closed, Send selects a new SDK conversation before submitting. Startup no longer automatically restores the last device-saved thread; existing conversations remain available through history.
 
 Migration note: Not needed; existing server conversations and local storage are preserved. This changes frontend selection defaults without a schema or API change.
+
+## Release v1.0.117
+
+Includes PRs #158–#166, automatic arrival marking, the campaign upgrade, order updates
+and appointment reminders, and the starting message credit. The old desktop email reminder
+code is removed; on 2026-12-17 no production clinic had a mailbox configured for it.
+`SERVICE_MESSAGES_ENABLED` is unset in production, so order updates and reminders stay
+hidden until it is turned on as described in "Order updates, appointment reminders and
+ready-made campaigns".
+
+Migration note — Apply additive `0083_service_messages` and `0084_starting_message_credit`
+through the API pre-deploy gate. 0084 credits 10 companies in production.
+
+Web CI splits the unit tests over two parallel runners. They were the longest release gate
+(184 of 254 seconds in v1.0.116).
 
 ## Release v1.0.116
 
@@ -1045,3 +1060,45 @@ transaction ID for refunds. Prysm-created links reconcile using the Allpay API
 login export and remain the supported route until then. Promo checkout never
 grants access. Record each paid period manually against its unique payment
 reference. Free credit uses the existing audited wallet adjustment.
+
+## Order updates, appointment reminders and ready-made campaigns
+
+`SERVICE_MESSAGES_ENABLED` (default false) turns on order updates and appointment
+reminders for every clinic. They use the messaging allowance and wallet, the owner
+catalog switch and the campaign providers, but not `CAMPAIGNS_ENABLED` or
+`CAMPAIGN_SENDING_ENABLED`. Reminders stay off per clinic until a manager enables
+them. Clients ask `/client-messages/status`; a 404 from an older API counts as off.
+
+Rollout order:
+
+1. Apply `0083_service_messages`. It is additive apart from making
+   `campaign_id`/`run_id` nullable on `campaign_deliveries`, and it works with the previous API.
+2. Deploy the API to every instance with the switch off. The previous worker fails
+   on a delivery that has no campaign, so old and new workers must not overlap once
+   the switch is on.
+3. Confirm the provider identity (`MICROPAY_SENDER`, `CAMPAIGN_EMAIL_FROM`), then
+   set `SERVICE_MESSAGES_ENABLED=true`. Send one order update to an owned phone and email.
+4. Release the app. Older desktop versions keep their own unreliable email reminder
+   scheduler until they update, so ask a clinic that configured it to update before
+   enabling the new reminders; otherwise a client could get two.
+
+`0084_starting_message_credit` gives every company that exists when it runs a one-time
+10 ILS (about 3 USD), except cancelled companies and unfinished signups. Each grant is a
+`starting-credit:<company_id>` ledger row of kind `adjustment`, so it cannot be granted
+twice. Downgrading leaves the money in place.
+
+To roll back, turn the switch off; queued messages stay in the queue unsent. Return to
+the previous API only when no delivery without a campaign is queued or in progress.
+
+The app no longer reads the clinic mailbox settings. Their columns and stored
+passwords remain for older desktop versions; deleting them is a separate production
+step that needs explicit approval once those versions are gone.
+
+Opening campaigns creates eight inactive ready-made drafts per clinic, in the language
+of the first person who opens the page. The campaign results count only appointments
+and orders created after the send.
+
+Qualification: `backend/tests/test_service_messages.py`,
+`backend/tests/test_campaign_messaging.py`, `backend/tests/test_starting_message_credit.py` (SQLite, then a disposable loopback
+PostgreSQL through `TEST_CAMPAIGN_DATABASE_URL`), and
+`src/tests/unit/{client-messages,campaign-workspace,order-group-pickup-offer,order-group-print}.test.*`.

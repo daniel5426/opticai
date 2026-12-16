@@ -23,21 +23,11 @@ export async function getSettings(clinicId?: number): Promise<Settings | null> {
       work_start_time: '08:00',
       work_end_time: '17:00',
       appointment_duration: 30,
-      send_email_before_appointment: false,
-      email_days_before: 1,
-      email_time: '09:00',
       working_days: 'Sunday,Monday,Tuesday,Wednesday,Thursday',
       break_start_time: '12:00',
       break_end_time: '13:00',
       max_appointments_per_day: 20,
-      va_test_distance: 6,
-      email_provider: '',
-      email_smtp_host: '',
-      email_smtp_port: 587,
-      email_smtp_secure: false,
-      email_username: '',
-      email_password: '',
-      email_from_name: ''
+      va_test_distance: 6
     };
     const createResponse = await apiClient.createSettings(defaultSettings);
     if (createResponse.error) {

@@ -71,6 +71,8 @@ import { SortColumns, SortState, sortRows } from "@/lib/table-sorting";
 import { useSettings } from "@/hooks/useSettings";
 import { DateSearchHelper } from "@/lib/date-search-helper";
 import { AppointmentFormFields } from "@/components/appointments/appointment-form-fields";
+import { AppointmentReminder, ReminderIcon } from "@/components/client-messages/AppointmentReminder";
+import { useReminderStates, type MessageSummary } from "@/lib/client-messages";
 import { flattenActiveExamLayouts } from "@/components/appointments/exam-layouts";
 import { NewClientAppointmentModal } from "@/components/appointments/new-client-appointment-modal";
 import { CustomModal } from "@/components/ui/custom-modal";
@@ -113,7 +115,7 @@ interface AppointmentTableRowProps {
   appointment: Appointment;
   onEdit: (appointment: Appointment) => void;
   onDelete: (appointment: Appointment) => void;
-  onSendEmail: (id: number) => void;
+  reminder?: MessageSummary;
   clientId: number;
 }
 
@@ -121,7 +123,7 @@ const AppointmentTableRow = React.memo(function AppointmentTableRow({
   appointment,
   onEdit,
   onDelete,
-  onSendEmail,
+  reminder,
   clientId,
 }: AppointmentTableRowProps) {
   const { t } = useTranslation();
@@ -136,7 +138,10 @@ const AppointmentTableRow = React.memo(function AppointmentTableRow({
       </TableCell>
       <ClinicTableCell clinicId={appointment.clinic_id} />
       <TableCell onClick={() => onEdit(appointment)} className="cursor-pointer">
-        {appointment.time}
+        <span className="inline-flex items-center gap-1.5">
+          {appointment.time}
+          {reminder && <ReminderIcon reminder={reminder} />}
+        </span>
       </TableCell>
       {clientId === 0 && (
         <TableCell>
@@ -494,6 +499,7 @@ export function AppointmentsTable({
       ? finalFilteredData
       : sortRows(finalFilteredData, activeSort, sortColumns);
   }, [activeSort, finalFilteredData, onSortChange, sortColumns]);
+  const reminders = useReminderStates(dataToRender);
 
   const resetAllForms = () => {
     setAppointmentFormData({
@@ -987,22 +993,6 @@ export function AppointmentsTable({
     setIsDeleteModalOpen(false);
   };
 
-  const handleSendTestEmail = async (appointmentId: number) => {
-    try {
-      toast.info("שולח תזכורת...");
-      const result =
-        await window.electronAPI.emailSendTestReminder(appointmentId);
-      if (result) {
-        toast.success("תזכורת נשלחה בהצלחה");
-      } else {
-        toast.error("שגיאה בשליחת התזכורת");
-      }
-    } catch (error) {
-      console.error("Error sending test email:", error);
-      toast.error("שגיאה בשליחת התזכורת");
-    }
-  };
-
   const headerSelects = [
     {
       key: "date-scope",
@@ -1175,6 +1165,7 @@ export function AppointmentsTable({
             autoDefaultToCurrentUser={!editingAppointment}
             idPrefix="appointments-page"
           />
+          <AppointmentReminder appointment={editingAppointment} />
         </fieldset>
         <div className="mt-4 flex justify-start gap-2">
           {editingAppointment ? (
@@ -1343,7 +1334,7 @@ export function AppointmentsTable({
                       appointment={appointment}
                       onEdit={openEditDialog}
                       onDelete={handleDelete}
-                      onSendEmail={handleSendTestEmail}
+                      reminder={reminders[String(appointment.id)]}
                       clientId={clientId}
                     />
                   ))

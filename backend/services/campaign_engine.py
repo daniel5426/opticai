@@ -3,12 +3,13 @@ import calendar
 import hashlib
 import hmac
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from jose import jwt, JWTError
 from fastapi import HTTPException
 from sqlalchemy import func
-from models import Campaign, CampaignClientExecution, Clinic, Client, Settings, User
+from models import Appointment, Campaign, CampaignClientExecution, Clinic, Client, ContactLensOrder, Order, Settings, User
 from campaign_models import (CampaignDetails, CampaignRun, CampaignDelivery, CampaignContactClaim,
     MessagingEvent, MessagingSuppression, MessagingLedger, now, uid)
 from services import campaign_filters as filters, campaign_providers as providers, messaging_billing as money
@@ -39,7 +40,7 @@ def serialize(db, campaign):
     return {**{key: getattr(campaign, key) for key in ('id', 'clinic_id', 'name', 'filters', 'email_enabled',
         'email_content', 'sms_enabled', 'sms_content', 'execute_once_per_client', 'created_at', 'active', 'last_executed', 'mail_sent', 'sms_sent', 'emails_sent_count', 'sms_sent_count')},
         **{key: getattr(d, key) for key in ('revision', 'subject', 'locale', 'all_clients', 'status', 'schedule',
-            'next_run', 'max_cost', 'last_error')}}
+            'next_run', 'max_cost', 'last_error', 'template_key', 'repeat_days')}}
 
 
 def unsubscribe_url(delivery_id):
@@ -61,7 +62,6 @@ def decode_unsubscribe(token):
     try:
         if '.' not in token:
             import base64
-            import re
             if not re.fullmatch(r'[A-Za-z0-9_-]{38}', token): raise ValueError()
             raw = base64.b64decode(token[:22] + '==', altchars=b'-_', validate=True)
             delivery_id = raw.hex()
@@ -75,29 +75,80 @@ def decode_unsubscribe(token):
         money.reject('invalid_link', 404)
 
 
-def render(content, client, clinic, config):
-    values = {'first_name': client.first_name or '', 'last_name': client.last_name or '', 'clinic_name': clinic.name,
-        'clinic_phone': getattr(config, 'clinic_phone', '') or '', 'clinic_email': getattr(config, 'clinic_email', '') or '',
-        'clinic_address': getattr(config, 'clinic_address', '') or ''}
-    import re
-    if set(re.findall(r'\{([^{}]+)\}', content or '')) - set(values): money.reject('invalid_placeholder', 422)
-    return re.sub(r'\{([^{}]+)\}', lambda m: values[m.group(1)], content or '')
+def clinic_profile(db, clinic):
+    """Public clinic details. The clinic record is what the app edits; older installs only have Settings."""
+    legacy = db.query(Settings).filter_by(clinic_id=clinic.id).first()
+    def first(*values): return next((v.strip() for v in values if v and v.strip()), '')
+    address = first(clinic.clinic_address, getattr(legacy, 'clinic_address', None), clinic.location)
+    city = first(clinic.clinic_city, getattr(legacy, 'clinic_city', None))
+    return {'clinic_name': first(clinic.clinic_name, getattr(legacy, 'clinic_name', None), clinic.name),
+        'clinic_phone': first(clinic.phone_number, getattr(legacy, 'clinic_phone', None)),
+        'clinic_email': first(clinic.email, getattr(legacy, 'clinic_email', None)),
+        'clinic_address': f'{address}, {city}' if address and city and city not in address else address}
 
 
-def audience(db, campaign, d, test_destinations=None):
+PLACEHOLDER = re.compile(r'\{([^{}]+)\}')
+
+
+def render(content, client, profile, extra=None):
+    values = {'first_name': client.first_name or '', 'last_name': client.last_name or '', **profile, **(extra or {})}
+    if set(PLACEHOLDER.findall(content or '')) - set(values): money.reject('invalid_placeholder', 422)
+    text = PLACEHOLDER.sub(lambda m: values[m.group(1)], content or '')
+    if not values['first_name']: text = re.sub(r'^[,\s]+', '', re.sub(r' +,', ',', text))  # "Hello , ..." without a name.
+    return text
+
+
+AD_LABEL = 'פרסומת'
+
+
+def ad_email(subject, body, profile):
+    """Israeli law: an advertising email opens its subject with the ad label and names the advertiser with an address and contact."""
+    if not subject.startswith(AD_LABEL): subject = f'{AD_LABEL}: {subject}'
+    contact = ' · '.join(v for v in (profile['clinic_phone'], profile['clinic_email']) if v)
+    return subject[:300], '\n'.join([body.rstrip(), '', '--', profile['clinic_name'], *(v for v in (profile['clinic_address'], contact) if v)])
+
+
+def missing_details(campaign, d, profile):
+    """Clinic details an ad needs before it may be sent: the legal footer, and any the text itself uses."""
+    if campaign.email_enabled and not (profile['clinic_address'] and (profile['clinic_phone'] or profile['clinic_email'])): return True
+    used = [d.subject, campaign.email_content] if campaign.email_enabled else []
+    if campaign.sms_enabled: used.append(campaign.sms_content)
+    return any(profile.get(name) == '' for text in used for name in PLACEHOLDER.findall(text or ''))
+
+
+# A calendar month at its shortest, so a campaign that repeats monthly is never blocked by its own last send.
+MARKETING_GAP = timedelta(days=27, hours=12)
+REACHED = (*ACCEPTED, 'queued', 'sending', 'uncertain')
+
+
+def recent_contacts(db, since, **scope):
+    """(client, channel) and (channel, destination) pairs that already got a campaign message since a date."""
+    clients, destinations = set(), set()
+    for client_id, channel, destination in db.query(CampaignDelivery.client_id, CampaignDelivery.channel, CampaignDelivery.destination).filter_by(
+            purpose='campaign', test=False, **scope).filter(CampaignDelivery.created_at >= since, CampaignDelivery.status.in_(REACHED)):
+        if client_id: clients.add((client_id, channel))
+        destinations.add((channel, destination))
+    return clients, destinations
+
+
+def eligible(db, campaign, d, skip, test_destinations=None, retry=False):
+    """Clients who match and may receive each channel now; everyone else is reported through skip(reason)."""
     clinic = db.get(Clinic, campaign.clinic_id)
-    config = db.query(Settings).filter_by(clinic_id=clinic.id).first()
     cfg = money.clinic_settings(db, clinic.id)
     today = now().astimezone(ZoneInfo(cfg.timezone)).date()
-    skipped = {}
-    targets, seen = [], set()
+    seen = set()
     blocked = {(r.channel, r.destination) for r in db.query(MessagingSuppression).filter(MessagingSuppression.scope.in_([0, clinic.company_id])).all()}
-    claimed = set()
+    claimed, contacted, recent_clients, recent_destinations = set(), set(), set(), set()
     if campaign.execute_once_per_client:
         claimed = {(r.client_id, r.channel) for r in db.query(CampaignContactClaim).filter_by(campaign_id=campaign.id)}
         for r in db.query(CampaignClientExecution).filter_by(campaign_id=campaign.id, status='success'):
             for channel in ([r.channel] if r.channel in ('email', 'sms') else ['email', 'sms']): claimed.add((r.client_id, channel))
-    def skip(code): skipped[code] = skipped.get(code, 0) + 1
+    # Retries only repeat messages that failed, so the limits below were already applied to them.
+    if test_destinations is None and not retry:
+        if d.repeat_days and not campaign.execute_once_per_client:
+            contacted = recent_contacts(db, now() - timedelta(days=d.repeat_days), campaign_id=campaign.id)[0]
+        pairs, recent_destinations = recent_contacts(db, now() - MARKETING_GAP, company_id=clinic.company_id)
+        recent_clients = {client_id for client_id, _ in pairs}
     clients = filters.clients_query(db, campaign, d, clinic.company_id, today).order_by(Client.id).yield_per(500)
     if test_destinations is not None:
         if len(test_destinations) > 3: money.reject('test_limit', 422)
@@ -105,35 +156,62 @@ def audience(db, campaign, d, test_destinations=None):
         clients = [Client(id=None, first_name='Test', last_name='', send_notifications=True,
             email=item.get('email'), phone_mobile=item.get('sms')) for item in test_destinations]
     for client in clients:
-        for channel, enabled, raw, content in [('email', campaign.email_enabled, client.email, campaign.email_content),
-                ('sms', campaign.sms_enabled, client.phone_mobile, campaign.sms_content)]:
+        skip('matched')
+        for channel, enabled, raw in [('email', campaign.email_enabled, client.email), ('sms', campaign.sms_enabled, client.phone_mobile)]:
             if not enabled: continue
             if not client.send_notifications: skip('opted_out'); continue
             destination = filters.normalize(channel, raw)
             if not destination: skip('invalid_' + channel); continue
             if (channel, destination) in blocked: skip('suppressed'); continue
             if (channel, destination) in seen: skip('duplicate'); continue
-            if campaign.execute_once_per_client and client.id and (client.id, channel) in claimed:
+            if client.id and ((client.id, channel) in claimed or (client.id, channel) in contacted):
                 skip('already_contacted'); continue
-            if not content or not content.strip(): money.reject('empty_' + channel, 422)
-            body = render(content, client, clinic, config)
-            subject = render(d.subject or campaign.name, client, clinic, config)
-            if channel == 'sms': body += '\n' + sms_unsubscribe_url('0' * 32)
-            count = providers.segments(body) if channel == 'sms' else 1
-            if count > 10: money.reject('sms_too_long', 422)
-            units, policy = 1, None
-            if channel == 'sms':
-                try: units, policy = providers.sms_adapter().billing(body)
-                except (ValueError, TypeError): money.reject('sms_tariff_not_configured', 422)
+            if client.id in recent_clients or (channel, destination) in recent_destinations:
+                skip('recently_contacted'); continue
             seen.add((channel, destination))
-            targets.append({'client_id': client.id, 'channel': channel, 'destination': destination,
-                'content': body, 'subject': subject, 'segments': count, 'billing_units': units, 'billing_policy': policy})
+            yield client, channel, destination
+
+
+def reach(db, campaign, d):
+    """How many clients match, and how many of them a send today would reach."""
+    counts, reached = {}, set()
+    def skip(code): counts[code] = counts.get(code, 0) + 1
+    for client, _, _ in eligible(db, campaign, d, skip): reached.add(client.id)
+    return {'matched': counts.pop('matched', 0), 'reachable': len(reached), 'excluded': counts}
+
+
+def audience(db, campaign, d, test_destinations=None, retry=False):
+    profile = clinic_profile(db, db.get(Clinic, campaign.clinic_id))
+    skipped, targets = {}, []
+    def skip(code):
+        if code != 'matched': skipped[code] = skipped.get(code, 0) + 1
+    for client, channel, destination in eligible(db, campaign, d, skip, test_destinations, retry):
+        content = campaign.email_content if channel == 'email' else campaign.sms_content
+        if not content or not content.strip(): money.reject('empty_' + channel, 422)
+        body = render(content, client, profile)
+        subject = render(d.subject or campaign.name, client, profile)
+        units, policy = 1, None
+        if channel == 'email': subject, body = ad_email(subject, body, profile)
+        else:
+            # The law requires naming the advertiser in the message itself.
+            if profile['clinic_name'] not in body: body = profile['clinic_name'] + ': ' + body
+            body += '\n' + sms_unsubscribe_url('0' * 32)
+        count = providers.segments(body) if channel == 'sms' else 1
+        if count > 10: skip('sms_too_long'); continue
+        if channel == 'sms':
+            try: units, policy = providers.sms_adapter().billing(body)
+            except (ValueError, TypeError):
+                # Only a long name can make one client's text too long; the rest must still be sent.
+                if not providers.sms_adapter().ready(): money.reject('sms_tariff_not_configured', 422)
+                skip('sms_too_long'); continue
+        targets.append({'client_id': client.id, 'channel': channel, 'destination': destination,
+            'content': body, 'subject': subject, 'segments': count, 'billing_units': units, 'billing_policy': policy})
     return targets, skipped
 
 
 def estimate(db, campaign, d, acct, test_destinations=None, retry_run=None):
     prices = money.catalog(db)
-    targets, skipped = audience(db, campaign, d, test_destinations)
+    targets, skipped = audience(db, campaign, d, test_destinations, retry=retry_run is not None)
     if retry_run:
         source = db.query(CampaignRun).filter_by(id=retry_run, campaign_id=campaign.id, company_id=acct.company_id).first()
         if not source or source.snapshot.get('test') or source.snapshot.get('revision') != d.revision:
@@ -155,6 +233,8 @@ def estimate(db, campaign, d, acct, test_destinations=None, retry_run=None):
     adapter = providers.sms_adapter()
     if campaign.sms_enabled and (not adapter or not adapter.ready()): errors.append('sms_not_configured')
     if not acct.period_start: errors.append('allowance_period_required')
+    if test_destinations is None and missing_details(campaign, d, clinic_profile(db, db.get(Clinic, campaign.clinic_id))):
+        errors.append('clinic_details_required')
     for t in targets:
         rate = prices.email_rate if t['channel'] == 'email' else prices.sms_rate
         channel = t['channel']
@@ -167,7 +247,7 @@ def estimate(db, campaign, d, acct, test_destinations=None, retry_run=None):
         t['cost'] = (rate or 0) * (t['billing_units'] - t['allowance'])
         channels[channel]['cost'] += t['cost']
         total += t['cost']
-    if not targets: errors.append('no_recipients')
+    if not targets: errors.append('sms_too_long' if skipped.get('sms_too_long') else 'no_recipients')
     if total > acct.balance - acct.reserved: errors.append('insufficient_balance')
     digest = hashlib.sha256(json.dumps({'targets': targets, 'revision': d.revision, 'catalog': prices.revision}, sort_keys=True).encode()).hexdigest()
     return {'targets': targets, 'excluded': skipped, 'total_cost': total, 'included': included, 'channels': channels,
@@ -212,7 +292,8 @@ def create_run(db, campaign, user, request_key, quote=None, tests=None, schedule
         d.status, d.last_error = 'draft', None
     run = CampaignRun(id=uid(), company_id=user.company_id, clinic_id=campaign.clinic_id,
         campaign_id=campaign.id, request_key=request_key, actor_id=user.id,
-        snapshot={'revision': d.revision, 'catalog': value['catalog_revision'], 'cost': value['total_cost'], 'excluded': value['excluded'], 'test': tests is not None, 'retry_run': retry_run})
+        snapshot={'revision': d.revision, 'catalog': value['catalog_revision'], 'cost': value['total_cost'], 'excluded': value['excluded'], 'test': tests is not None, 'retry_run': retry_run,
+            'existing': {name: db.query(func.max(model.id)).filter(model.company_id == user.company_id).scalar() or 0 for name, model, _ in RETURNS}})
     deliveries = []
     for target in value['targets']:
         delivery = CampaignDelivery(id=uid(), run_id=run.id, campaign_id=campaign.id, company_id=user.company_id,
@@ -269,7 +350,33 @@ def run_summary(db, run):
         'reserved': sum(d.cost for d in db.query(CampaignDelivery).filter_by(run_id=run.id) if not d.settled)}
 
 
+RETURN_WINDOW = timedelta(days=30)
+RETURNS = (('visits', Appointment, Appointment.date), ('orders', Order, Order.order_date), ('lens_orders', ContactLensOrder, ContactLensOrder.order_date))
+
+
+def results(db, campaign):
+    """Clients who got the campaign, and how many then made a visit or an order dated within 30 days after it."""
+    sent = {}
+    for client_id, created_at, snapshot in db.query(CampaignDelivery.client_id, CampaignDelivery.created_at, CampaignRun.snapshot).join(
+            CampaignRun, CampaignRun.id == CampaignDelivery.run_id).filter(
+            CampaignDelivery.campaign_id == campaign.id, CampaignDelivery.test.is_(False), CampaignDelivery.client_id.is_not(None),
+            CampaignDelivery.status.in_(ACCEPTED)):
+        sent.setdefault(client_id, []).append((aware(created_at).astimezone(ZoneInfo('Asia/Jerusalem')).date(), (snapshot or {}).get('existing') or {}))
+    found = {name: set() for name, *_ in RETURNS}
+    ids, company_id = sorted(sent), db.get(Clinic, campaign.clinic_id).company_id
+    for name, model, when in RETURNS:
+        for offset in range(0, len(ids), 1000):
+            for row_id, client_id, day in db.query(model.id, model.client_id, when).filter(model.client_id.in_(ids[offset:offset + 1000]),
+                    model.company_id == company_id, model.deleted_at.is_(None), when.is_not(None)):
+                # These rows have no creation time, so the run remembers the last one that was already there.
+                if any(start <= day <= start + RETURN_WINDOW and row_id > existing.get(name, 0) for start, existing in sent[client_id]):
+                    found[name].add(client_id)
+    visited, ordered = found['visits'], found['orders'] | found['lens_orders']
+    return {'contacted': len(sent), 'visited': len(visited), 'ordered': len(ordered), 'returned': len(visited | ordered)}
+
+
 def finish_run(db, run_id):
+    if not run_id: return  # Order updates and reminders have no run.
     # Production sessions disable autoflush; aggregate the delivery's new state.
     db.flush()
     run = db.get(CampaignRun, run_id)
@@ -290,7 +397,7 @@ def apply_outcome(db, delivery, outcome):
         delivery.status = 'failed' if outcome.status == 'retry' else outcome.status
         if delivery.status in TERMINAL:
             money.settle_delivery(db, delivery, delivery.status in ACCEPTED)
-            if delivery.status in ACCEPTED and not delivery.test:
+            if delivery.status in ACCEPTED and not delivery.test and delivery.campaign_id:
                 campaign = db.get(Campaign, delivery.campaign_id)
                 if delivery.channel == 'email': campaign.emails_sent_count = (campaign.emails_sent_count or 0) + 1; campaign.mail_sent = True
                 else: campaign.sms_sent_count = (campaign.sms_sent_count or 0) + 1; campaign.sms_sent = True
@@ -310,7 +417,7 @@ def provider_event(db, event, provider):
         db.commit()
         return
     if not stub or stub.provider != provider: money.reject('event_not_matched', 503)  # provider retries races with send response
-    if event.get('destination') and event['destination'] != stub.destination: money.reject('event_not_matched', 400)
+    if event.get('destination') and stub.destination and event['destination'] != stub.destination: money.reject('event_not_matched', 400)
     acct = money.account(db, stub.company_id)
     state(db, provider).last_callback_at = now()
     prior = db.query(MessagingEvent).filter_by(key=event['key']).populate_existing().first()

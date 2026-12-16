@@ -343,6 +343,7 @@ class Client(ClientBase):
     merged_at: Optional[datetime] = None
     merged_by_user_id: Optional[int] = None
     merge_snapshot: Optional[Dict[str, Any]] = None
+    marketing_asked_at: Optional[datetime] = None
     
     class Config:
         from_attributes = True
@@ -393,7 +394,8 @@ class SettingsBase(BaseModel):
     email_smtp_port: Optional[int] = None
     email_smtp_secure: Optional[bool] = None
     email_username: Optional[str] = None
-    email_password: Optional[str] = None
+    # email_password is deliberately absent: the app no longer sends from clinic mailboxes, so the
+    # stored value is never returned and values from older desktop apps are ignored.
     email_from_name: Optional[str] = None
 
     @field_validator("va_test_distance")

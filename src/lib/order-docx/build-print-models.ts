@@ -1,3 +1,4 @@
+import { campaignsEnabled } from "@/lib/feature-flags";
 import { orderNumber } from "@/lib/order-number";
 import { sphAdditionFor } from "@/lib/addition-add-sources";
 import i18n from "@/localization/i18n";
@@ -156,6 +157,9 @@ function asContactOrder(order: LoadedOrderExportContext["order"]): ContactLensOr
   return order as ContactLensOrderEntity;
 }
 
+const offersNotice = (context: LoadedOrderExportContext) =>
+  campaignsEnabled && context.client?.send_notifications ? i18n.t("clientMessages.offers.notice") : "";
+
 export function buildRegularOrderPrintModel(
   context: LoadedOrderExportContext,
 ): RegularOrderPrintModel {
@@ -267,6 +271,7 @@ export function buildRegularOrderPrintModel(
     payment_status: money.paymentStatus,
     clinic_notes: toDisplayString(details.notes || order.notes),
     supplier_notes: toDisplayString(details.lens_order_notes),
+    offers_notice: offersNotice(context),
   };
 }
 
@@ -345,5 +350,6 @@ export function buildContactOrderPrintModel(
     payment_status: money.paymentStatus,
     clinic_notes: toDisplayString(order.notes),
     supplier_notes: toDisplayString(order.supplier_notes),
+    offers_notice: offersNotice(context),
   };
 }

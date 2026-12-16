@@ -36,6 +36,7 @@ from models import (
     TrashMember,
     User,
 )
+from campaign_models import CampaignDelivery
 from security.scope import assert_company_access, assert_record_scope, resolve_company_id
 from services.file_storage_service import FileStorageService
 from services.inventory_service import release_order_allocations_for_delete, restore_order_allocations
@@ -562,6 +563,10 @@ def _purge(db: Session, job: TrashJob, storage: FileStorageService) -> None:
                     _include_deleted(db.query(OrderGroup)).filter(OrderGroup.id.in_(group_ids),
                         OrderGroup.company_id == item.company_id).delete(synchronize_session=False)
                 alias_ids = [member.entity_id for member in members if member.entity_type == "client" and member.entity_id != root.id]
+                # Keep the billing record of messages already sent, without the person's details.
+                db.query(CampaignDelivery).filter(CampaignDelivery.company_id == item.company_id,
+                    CampaignDelivery.client_id.in_([root.id, *alias_ids])).update(
+                        {"client_id": None, "destination": "", "content": "", "subject": ""}, synchronize_session=False)
                 if alias_ids:
                     _include_deleted(db.query(Client)).filter(Client.id.in_(alias_ids),
                         Client.company_id == item.company_id).delete(synchronize_session=False)

@@ -2,7 +2,9 @@ import { apiClient } from './api-client';
 export type Condition = { id: string; field: string; operator: string; value: string; logic?: 'AND' | 'OR' };
 export type CampaignDraft = { id?: number; clinic_id?: number; revision?: number; name: string; subject: string; filters: string;
   email_enabled: boolean; email_content: string; sms_enabled: boolean; sms_content: string; locale: string; all_clients: boolean;
-  execute_once_per_client: boolean; status?: string; next_run?: string; max_cost?: number; last_error?: string; schedule?: Record<string, unknown> };
+  execute_once_per_client: boolean; status?: string; next_run?: string; max_cost?: number; last_error?: string; schedule?: Record<string, unknown>;
+  template_key?: string | null; repeat_days?: number | null };
+export type CampaignInsights = { matched: number; reachable: number; excluded: Record<string, number>; contacted: number; visited: number; ordered: number; returned: number };
 export type Quote = { quote: string; total_cost: number; included: number; emails: number; sms: number; segments: number; billing_units?: number;
   channels?: Record<'email' | 'sms', {included_units:number;paid_units:number;cost:number}>; errors: string[]; excluded: Record<string, number>; sample: { channel: string; content: string; subject: string; segments: number }[] };
 export type Run = { id: string; campaign_id: number; status: string; created_at: string; counts: Record<string, number>; charged: number; reserved: number; snapshot: {cost: number; test?: boolean} };
@@ -19,4 +21,4 @@ export type UsageRow = { id: string; run_id: string; campaign_id: number; clinic
 export type Topup = { checkout_mode?:'redirect'|'hosted_fields'; test_mode?:boolean; id: string; amount_minor: number; status: string; payment_url?: string; receipt_url?: string; created_at: string };
 export const campaignApi = async <T,>(path: string, body?: unknown, method?: string) => apiClient.campaignRequest<T>(path, body, method);
 export function money(value: number, locale: string) { return new Intl.NumberFormat(locale, {style:'currency',currency:'ILS', maximumFractionDigits: 2}).format(value / 1_000_000); }
-export const blankCampaign = (locale: string, clinic_id?: number): CampaignDraft => ({name:'',subject:'',filters:'[]',email_enabled:true,email_content:'',sms_enabled:false,sms_content:'',locale,all_clients:false,execute_once_per_client:false,clinic_id});
+export const blankCampaign = (locale: string, clinic_id?: number): CampaignDraft => ({name:'',subject:'',filters:'[]',email_enabled:true,email_content:'',sms_enabled:false,sms_content:'',locale,all_clients:false,execute_once_per_client:false,repeat_days:null,clinic_id});

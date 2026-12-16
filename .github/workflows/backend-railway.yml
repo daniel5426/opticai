@@ -105,4 +105,8 @@ jobs:
           backend/tests/test_campaign_release_gate.py
           backend/tests/test_campaign_callbacks.py
           backend/tests/test_campaign_messaging.py
+          backend/tests/test_service_messages.py
+          backend/tests/test_starting_message_credit.py
+          backend/tests/test_appointment_arrival.py
+          backend/tests/test_client_field_search.py
         if: steps.changes.outputs.run == 'true'

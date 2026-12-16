@@ -74,6 +74,8 @@ export interface Client {
   blocked_checks?: boolean;
   blocked_credit?: boolean;
   send_notifications?: boolean;
+  /** When a person last answered the offers question; null means never asked. */
+  marketing_asked_at?: string | null;
   sorting_group?: string;
   referring_party?: string;
   file_location?: string;
@@ -832,9 +834,6 @@ export interface Settings {
   work_start_time?: string;
   work_end_time?: string;
   appointment_duration?: number; // in minutes
-  send_email_before_appointment?: boolean;
-  email_days_before?: number; // 1 or 2 days before
-  email_time?: string; // time to send the reminder email
   working_days?: string; // JSON string of array of working days
   break_start_time?: string;
   break_end_time?: string;
@@ -842,13 +841,6 @@ export interface Settings {
   va_test_distance?: number;
 
   // Email Configuration
-  email_provider?: string; // 'gmail', 'outlook', 'yahoo', 'custom'
-  email_smtp_host?: string;
-  email_smtp_port?: number;
-  email_smtp_secure?: boolean;
-  email_username?: string;
-  email_password?: string; // Will be encrypted
-  email_from_name?: string;
 
   created_at?: string;
   updated_at?: string;

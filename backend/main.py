@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import config
 from EndPoints import discounts, order_groups, auth, companies, clinics, users, clients, families, appointments, medical_logs, orders, referrals, files, settings, work_shifts, lookups, campaigns, billing, chats, email_logs, exam_layouts, exams, unified_exam_data, ai, ai_sidebar, control_center, dashboard, search, whatsapp_webhook, whatsapp, softoptic_migration, migration, migration_source_data, clinic_data_prune, clinic_holidays, clinic_reports, calendar_events, inventory, plans, subscriptions, trash, web_auth
 from EndPoints import agent as prysm_agent
-from EndPoints import messaging
+from EndPoints import client_messages, messaging
 from EndPoints import table_exports, terminal_payments
 from EndPoints import google_oauth
 from agent.availability import health_router as agent_health_router, require_chat_readiness
@@ -135,8 +135,11 @@ app.include_router(calendar_events.router, prefix=config.settings.API_V1_STR)
 app.include_router(discounts.router, prefix=config.settings.API_V1_STR)
 app.include_router(messaging.public_router)
 app.include_router(messaging.callback_router, prefix=config.settings.API_V1_STR)
+app.include_router(client_messages.router, prefix=config.settings.API_V1_STR)
 if config.settings.CAMPAIGNS_ENABLED:
     app.include_router(campaigns.router, prefix=config.settings.API_V1_STR)
+# Order updates and reminders spend the same allowance and balance, so every clinic needs these screens.
+if config.settings.CAMPAIGNS_ENABLED or config.settings.SERVICE_MESSAGES_ENABLED:
     app.include_router(messaging.router, prefix=config.settings.API_V1_STR)
     app.include_router(messaging.admin_router, prefix=config.settings.API_V1_STR)
 app.include_router(billing.router, prefix=config.settings.API_V1_STR)

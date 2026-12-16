@@ -119,6 +119,8 @@ function blockXml(block: FormBlock): string {
 
   if (block.type === "notes") return heading("הערות") + block.notes.map((pair) => paragraph(pairRuns(pair))).join("");
 
+  if (block.type === "notice") return gap(150) + paragraph(run(block.text, { size: 16, color: "666666" }));
+
   const available = TEXT_WIDTH - (block.eyes ? EYE_WIDTH : 0);
   const widths = block.labels.map((_, index) =>
     block.widths ? (available * block.widths[index]) / 100 : available / block.labels.length);

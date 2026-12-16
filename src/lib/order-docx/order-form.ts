@@ -18,6 +18,8 @@ export type FormBlock =
    */
   | { type: "grid"; title: string; labels: string[]; rows: FormValue[][]; eyes?: boolean; widths?: number[]; defaults?: number[]; allColumns?: boolean; summary?: GridSummary }
   | { type: "notes"; notes: FormPair[] }
+  /** A small closing line. */
+  | { type: "notice"; text: string }
   /** The totals, on one line. */
   | { type: "charges"; pairs: FormPair[] };
 
@@ -80,6 +82,7 @@ function bottom(data: OrderData, includeBilling: boolean): FormBlock[] {
       pairs: [['סה"כ', data.total_price], ["התקבל", data.amount_paid], ["יתרה", data.balance_due], ["סטטוס תשלום", data.payment_status]] as FormPair[],
     }] : []),
     { type: "notes", notes: [["הערות קליניות", data.clinic_notes], ["הערות לספק", data.supplier_notes]] },
+    { type: "notice", text: data.offers_notice },
   ];
 }
 
@@ -183,6 +186,7 @@ function trimmed(block: FormBlock): FormBlock | null {
     return notes.length ? { ...block, notes } : null;
   }
   if (block.type === "charges") return block;
+  if (block.type === "notice") return block.text ? block : null;
   if (block.type === "info") {
     const pairs = block.pairs.filter(([, value]) => hasValue(value));
     return block.name || pairs.length ? { ...block, pairs } : null;

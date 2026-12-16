@@ -36,7 +36,12 @@ import { exportOrderToDocx } from '@/lib/order-docx/export-order-to-docx';
 import { cn } from '@/utils/tailwind';
 import { toast } from 'sonner';
 import { clientFullName } from "@/lib/client-name";
+import { OffersQuestion } from "@/components/client-messages/OffersQuestion";
+import { NotifyClientButton } from "@/components/client-messages/NotifyClientButton";
+import { NotifyClientDialog, type NotifyTarget } from "@/components/client-messages/NotifyClientDialog";
+import { useClientMessagesEnabled, useLatestOrderMessages } from "@/lib/client-messages";
 
+const readyForPickup=(entry?:GroupEntry)=>(entry?.kind==='contact'?entry.order.order_status:entry?.order.order_data?.details?.order_status)==='ממתין לאיסוף לקוח';
 interface DraftEntry extends GroupEntry { key: string; client: Client }
 const roundMoney=(value:number)=>Math.round(value*100)/100;
 const workspaceColumnClassName='mx-auto flex min-h-0 min-w-0 w-full max-w-[1024px] flex-1 flex-col overflow-hidden p-4 lg:p-5';
@@ -77,6 +82,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  const billingOpen=clientSidebarOpen&&panelMode==='billing';
  const [pendingKind,setPendingKind]=useState<OrderKind|null>(null);const [removing,setRemoving]=useState<DraftEntry|null>(null);
  const [printing,setPrinting]=useState(false);
+ const messagesEnabled=useClientMessagesEnabled();const [notifying,setNotifying]=useState<NotifyTarget|null>(null);const latestMessage=useLatestOrderMessages(entries.map(entry=>({kind:entry.kind,id:entry.order.id})));
  const handles=useRef(new Map<string,EntryHandle>());const initialKey=useRef(crypto.randomUUID());const pendingBaseline=useRef(false);const stateRef=useRef({group,entries,billing,lines,snapshots,payerId});stateRef.current={group,entries,billing,lines,snapshots,payerId};
  const suppressed=useRef(new Set<string>());
  const savedBilling=useRef('');
@@ -176,7 +182,9 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
    if(requestGeneration!==loadGeneration.current)return;
    const activeId=value.client_keys?.[active];flushSync(()=>hydrate(value,activeId,true));setEditing(true);
    queryClient.setQueryData(['order-group',value.id],value);
-   toast.success(t('orderGroupSaved'));
+   const ready=messagesEnabled&&group?value.entries.find(entry=>readyForPickup(entry)&&!readyForPickup(group.entries.find(previous=>previous.id===entry.id))):undefined;
+   if(ready?.order.id)toast.success(t('orderGroupSaved'),{duration:12000,description:t('clientMessages.pickupOffer',{name:clientFullName(value.clients.find(client=>client.id===ready.order.client_id)!)}),action:{label:t('clientMessages.notify'),onClick:()=>setNotifying({kind:ready.kind,orderId:ready.order.id})}});
+   else toast.success(t('orderGroupSaved'));
    if(!group){guard.allowNavigationRef.current=true;await navigate({to:'/clients/$clientId/orders/$orderId',params:{clientId:String(contextClientId),orderId:`group-${value.id}`},replace:true});}
   });}catch(reason){const message=reason instanceof Error?reason.message:'';setError(message);toast.error(t(message.includes('order_group_conflict')?'orderGroupConflict':'orderGroupSaveError'))}finally{guard.setIsSaveInFlight(false)}
  };
@@ -244,6 +252,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  const tabEntries=entries.map(entry=>({key:entry.key,client:entry.client,label:importedOrderName(t,metadata(entry).type)||t(entry.kind==='regular'?'orderGroupGlasses':'orderGroupContact'),values:metadata(entry)}));
  const payerOptions=Array.from(new Map([...(group?.clients||[]),...otherPayers,...entries.map(entry=>entry.client)].map(client=>[client.id,client])).values());
  const errorKey=error.includes('order_group_conflict')?'orderGroupConflict':error==='orderGroupImportPending'?'orderGroupImportPending':saveController.state==='error'?'orderGroupSaveError':'orderGroupLoadError';
+ const activeEntry=entries.find(entry=>entry.key===active);
  const removeLine=(id:number)=>setLines(previous=>{const line=previous.find(item=>item.id===id);if(line?.source_client_key&&line.source_slot)suppressed.current.add(`${line.source_client_key}:${line.source_slot}`);return previous.filter(item=>item.id!==id)});
 
  // The header keeps 'orders' highlighted until the unsaved-changes prompt lets the client tab open.
@@ -253,10 +262,11 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  <div className={workspaceColumnClassName}>
  <div className="flex shrink-0 items-end gap-3">
  <OrderGroupTabs entries={tabEntries} activeKey={active} editing={editing&&!guard.isSaveInFlight} addDisabled={loading||!editable||guard.isSaveInFlight} direction={direction} onSelect={setActive} onReorder={reorder} onRemove={key=>setRemoving(entries.find(entry=>entry.key===key)||null)} onMetadataChange={(key,patch)=>handles.current.get(key)?.setMetadata(patch as Record<string, unknown>)} onAdd={setPendingKind}/>
- <SaveStatus hideSaved state={saveController.state} onRetry={()=>void save()} onReload={()=>guard.handleNavigationAttempt(()=>void load(true))}/><OrderGroupToolbar direction={direction} printDisabled={!group||!entries.length} printBlockedReason={guard.hasUnsavedChanges?t('orderGroupSaveBeforePrint'):undefined} printing={printing} onPrint={all=>void print(all)} onExportWord={()=>void exportWord()} billingOpen={billingOpen} billingDisabled={loading} onToggleBilling={()=>{if(billingOpen)closeSidebar();else openBillingPanel()}} editing={editing} saving={guard.isSaveInFlight} editDisabled={loading||!editable||(editing&&billingSaving)||(!group&&Boolean(error))} onEditOrSave={()=>{if(editing)void save();else setEditing(true)}}/>
+ <SaveStatus hideSaved state={saveController.state} onRetry={()=>void save()} onReload={()=>guard.handleNavigationAttempt(()=>void load(true))}/><OrderGroupToolbar notify={activeEntry?.order.id?<NotifyClientButton key={activeEntry.key} kind={activeEntry.kind} orderId={activeEntry.order.id} latest={latestMessage(activeEntry.kind,activeEntry.order.id)} variant="outline" size="icon"/>:undefined} direction={direction} printDisabled={!group||!entries.length} printBlockedReason={guard.hasUnsavedChanges?t('orderGroupSaveBeforePrint'):undefined} printing={printing} onPrint={all=>void print(all)} onExportWord={()=>void exportWord()} billingOpen={billingOpen} billingDisabled={loading} onToggleBilling={()=>{if(billingOpen)closeSidebar();else openBillingPanel()}} editing={editing} saving={guard.isSaveInFlight} editDisabled={loading||!editable||(editing&&billingSaving)||(!group&&Boolean(error))} onEditOrSave={()=>{if(editing)void save();else setEditing(true)}}/>
  </div>
  <div data-order-surface className={cn(workspaceSurfaceClassName,entries[0]?.key===active&&'rounded-ss-none')} style={{scrollbarWidth:'none'}}>
  {error&&<div role="alert" className="flex shrink-0 items-center justify-between gap-3 border-b border-destructive/20 bg-destructive/5 px-4 py-2 text-sm text-destructive"><span>{t(errorKey)}</span><Button variant="ghost" size="sm" onClick={()=>guard.handleNavigationAttempt(()=>void load(true))}>{t('orderGroupReload')}</Button></div>}
+ {!loading&&editable&&activeEntry&&(!group||group.opened_date?.slice(0,10)===new Date().toLocaleDateString('en-CA'))&&<OffersQuestion key={`offers-${activeEntry.client.id}`} clientId={activeEntry.client.id!}/>}
  {loading?<OrderGroupPanelSkeleton/>:entries.length?entries.map(entry=><div key={entry.key} hidden={active!==entry.key} id={`order-panel-${entry.key}`} aria-labelledby={`order-tab-${entry.key}`} role="tabpanel">
  <LegacyOrderDetailPage mode={entry.order.id?'view':'new'} clientId={String(entry.client.id)} orderId={entry.order.id?.toString()} examId={entry.key==='initial'?props.examId:undefined} workspace={entryWorkspaces.get(entry.key)!}/>
  </div>):<div className="flex flex-1 flex-col items-center justify-center gap-3 py-16 text-center"><span className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground"><Plus className="size-5"/></span><p className="text-sm text-muted-foreground">{t('orderGroupEmpty')}</p></div>}
@@ -272,6 +282,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  </div></ClientSpaceLayout>
  <ClientSelectModal isOpen={pendingKind!==null||payerPicker} onClose={()=>{setPendingKind(null);setPayerPicker(false)}} onClientSelect={id=>{if(payerPicker){setPayerPicker(false);void getClientById(id).then(client=>{if(client){setOtherPayers(previous=>[...previous,client]);void saveBilling(undefined,undefined,id)}})}else void addClient(id)}} preferredClient={currentClient||entries.find(entry=>entry.client.id===contextClientId)?.client||group?.clients.find(client=>client.id===contextClientId)}/>
  <CustomModal isOpen={Boolean(removing)} onClose={()=>setRemoving(null)} onConfirm={remove} title={t('orderGroupRemoveOrder')} description={t('orderGroupRemoveConfirm')} confirmText={t('orderGroupRemoveOrder')} cancelText={t('cancel')} direction={direction}/>
+ <NotifyClientDialog target={notifying} onClose={()=>setNotifying(null)}/>
  <UnsavedChangesDialog open={guard.showUnsavedDialog} onConfirm={guard.handleUnsavedConfirm} onCancel={guard.handleUnsavedCancel}/>
  </>;
 }

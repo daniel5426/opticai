@@ -106,6 +106,8 @@ export interface RegularOrderPrintModel {
   payment_status: string;
   clinic_notes: string;
   supplier_notes: string;
+  /** Tells a client who receives offers how their details are used; empty for everyone else. */
+  offers_notice: string;
 }
 
 export interface ContactOrderPrintModel {
@@ -168,4 +170,6 @@ export interface ContactOrderPrintModel {
   payment_status: string;
   clinic_notes: string;
   supplier_notes: string;
+  /** Tells a client who receives offers how their details are used; empty for everyone else. */
+  offers_notice: string;
 }

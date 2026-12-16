@@ -15,6 +15,7 @@ import { apiClient } from "@/lib/api-client";
 import type { Clinic, User } from "@/lib/db/schema-interface";
 import { ORDER_STATUS_LABEL_KEYS, ORDER_STATUS_OPTIONS } from "@/lib/order-status";
 import { useAppLocale } from "@/localization/use-app-locale";
+import { NotifyClientButton } from "@/components/client-messages/NotifyClientButton";
 import { OrderField, OrderSection } from "../layout/OrderSheet";
 import { SUPPLIED_BY_CUSTOMER, type Frame, type OrderDetails, type OrderLens } from "./types";
 
@@ -61,6 +62,7 @@ const useCompanyClinics =(companyId?: number) => {
 };
 
 interface FulfillmentSectionProps {
+  orderId?: number;
   details: OrderDetails;
   setDetails: React.Dispatch<React.SetStateAction<OrderDetails>>;
   lens: OrderLens;
@@ -73,6 +75,7 @@ interface FulfillmentSectionProps {
 }
 
 export function FulfillmentSection({
+  orderId,
   details,
   setDetails,
   lens,
@@ -110,24 +113,27 @@ export function FulfillmentSection({
     >
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <OrderField label={t("orderGroupStatus")}>
-          <Select
-            dir={direction}
-            disabled={!isEditing}
-            value={details.order_status || ""}
-            onValueChange={(order_status) => update({ order_status })}
-          >
-            <SelectTrigger aria-label={t("orderGroupStatus")}>
-              <SelectValue placeholder="" />
-            </SelectTrigger>
-            <SelectContent>
-              {ORDER_STATUS_OPTIONS.map((status) => (
-                <SelectItem key={status} value={status}>
-                  {t(ORDER_STATUS_LABEL_KEYS[status])}
-                </SelectItem>
-              ))}
-              <ImportedValueItem value={details.order_status} options={ORDER_STATUS_OPTIONS} />
-            </SelectContent>
-          </Select>
+          <div className="flex items-center gap-1">
+            <Select
+              dir={direction}
+              disabled={!isEditing}
+              value={details.order_status || ""}
+              onValueChange={(order_status) => update({ order_status })}
+            >
+              <SelectTrigger aria-label={t("orderGroupStatus")}>
+                <SelectValue placeholder="" />
+              </SelectTrigger>
+              <SelectContent>
+                {ORDER_STATUS_OPTIONS.map((status) => (
+                  <SelectItem key={status} value={status}>
+                    {t(ORDER_STATUS_LABEL_KEYS[status])}
+                  </SelectItem>
+                ))}
+                <ImportedValueItem value={details.order_status} options={ORDER_STATUS_OPTIONS} />
+              </SelectContent>
+            </Select>
+            <NotifyClientButton kind="regular" orderId={orderId} status={details.order_status || ""} size="icon" />
+          </div>
         </OrderField>
 
         <OrderField label={t("orderWorkspace.priority")}>

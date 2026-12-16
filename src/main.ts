@@ -43,8 +43,6 @@ import {
 // import cors from "cors";
 // import { Server } from "http";
 import os from "os";
-import { emailScheduler } from "./lib/email/email-scheduler";
-import { emailService } from "./lib/email/email-service";
 
 import { apiClient } from "./lib/api-client";
 // Import will be done dynamically to allow hot reload
@@ -1759,64 +1757,6 @@ function setupIpcHandlers() {
   // Server Mode operations removed - using FastAPI backend instead
 
   // Removed AI IPC handlers; AI moved to backend
-
-  // Email operations
-  ipcMain.handle('email-test-connection', async (event, clinicId?: number) => {
-    try {
-      await emailService.updateFromSettings(clinicId);
-      return await emailService.testConnection();
-    } catch (error) {
-      console.error('Error testing email connection:', error);
-      return false;
-    }
-  });
-
-  ipcMain.handle('email-send-test-reminder', async (event, appointmentId: number) => {
-    try {
-      const appointmentResponse = await apiClient.getAppointmentById(appointmentId);
-      const appointment = appointmentResponse.data;
-      if (!appointment) {
-        return false;
-      }
-      
-      const clientResponse = await apiClient.getClientById(appointment.client_id);
-      const client = clientResponse.data;
-      if (!client || !client.email) {
-        return false;
-      }
-
-      const settingsResponse = await apiClient.getSettings(appointment.clinic_id);
-      const settings = settingsResponse.data;
-      if (!settings) {
-        return false;
-      }
-
-      await emailService.updateFromSettings(appointment.clinic_id);
-      return await emailService.sendAppointmentReminder(appointment, client, settings);
-    } catch (error) {
-      console.error('Error sending test reminder:', error);
-      return false;
-    }
-  });
-
-  ipcMain.handle('email-scheduler-status', async () => {
-    try {
-      return emailScheduler.getStatus();
-    } catch (error) {
-      console.error('Error getting scheduler status:', error);
-      return { isRunning: false, nextRun: null };
-    }
-  });
-
-  ipcMain.handle('email-scheduler-restart', async () => {
-    try {
-      emailScheduler.restart();
-      return true;
-    } catch (error) {
-      console.error('Error restarting scheduler:', error);
-      return false;
-    }
-  });
 
   // Campaign operations
   ipcMain.handle('campaign-scheduler-status', async () => {

@@ -21,7 +21,11 @@ export function messagingTopupFromAppUrl(value: string, protocol: string) {
   }
 }
 
+/** A link with this value opens the wallet with the amount choice; payment returns use `topup-<id>`. */
+export const START_TOPUP = 'new';
+
 export function validateMessagingTopupSearch(search: Record<string, unknown>): { messaging_topup?: string } {
+  if (search.messaging_topup === START_TOPUP) return { messaging_topup: START_TOPUP };
   const topupId = messagingTopupIdFromSearch(search.messaging_topup);
   return topupId ? { messaging_topup: `topup-${topupId}` } : {};
 }

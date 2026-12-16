@@ -57,12 +57,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getChatMessages: (chatId: number) => ipcRenderer.invoke('chat-get-messages', chatId),
   createChatMessage: (messageData: any) => ipcRenderer.invoke('chat-create-message', messageData),
 
-  // Email operations
-  emailTestConnection: (clinicId?: number) => ipcRenderer.invoke('email-test-connection', clinicId),
-  emailSendTestReminder: (appointmentId: number) => ipcRenderer.invoke('email-send-test-reminder', appointmentId),
-  emailSchedulerStatus: () => ipcRenderer.invoke('email-scheduler-status'),
-  emailSchedulerRestart: () => ipcRenderer.invoke('email-scheduler-restart'),
-
   // Campaign operations
   campaignSchedulerStatus: () => ipcRenderer.invoke('campaign-scheduler-status'),
   campaignSchedulerRestart: () => ipcRenderer.invoke('campaign-scheduler-restart'),
