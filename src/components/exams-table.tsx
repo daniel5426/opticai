@@ -6,7 +6,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { TableCell, TableHead, TableRow } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { Plus, Trash2 } from "lucide-react"
+import { Loader2, Plus, Printer, Trash2 } from "lucide-react"
 import { OpticalExam, ExamLayout } from "@/lib/db/schema-interface"
 import { ClientSelectModal } from "@/components/ClientSelectModal"
 import { CustomModal } from "@/components/ui/custom-modal"
@@ -25,6 +25,7 @@ import { ColumnFiltersProvider, useColumnFilterState } from "@/components/column
 import { matchesColumnFilters, type ColumnFilterDefinition, type ColumnFilters } from "@/lib/column-filters"
 import { SortColumns, SortState, sortRows } from "@/lib/table-sorting"
 import { useTranslation } from "react-i18next"
+import { printExamPrescription, prescriptionPrintMessage } from "@/lib/exam-prescription-print"
 
 interface ExamWithNames extends OpticalExam {
   username?: string
@@ -109,6 +110,7 @@ export function ExamsTable({
   const { currentClinic } = useUser()
   const clinicName = useRecordClinicName()
   const [previewExamId, setPreviewExamId] = useState<number | null>(null)
+  const [printingExamId, setPrintingExamId] = useState<number | null>(null)
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
   const [selectedTestName, setSelectedTestName] = useState<string>(ALL_FILTER_VALUE)
   const testNameFilter = externalTestNameFilter ?? selectedTestName
@@ -141,6 +143,21 @@ export function ExamsTable({
     }
     fetchActiveLayouts()
   }, [currentClinic?.id])
+
+  const handlePrintPrescription = async (exam: ExamWithNames) => {
+    if (!exam.id || printingExamId) return
+    setPrintingExamId(exam.id)
+    try {
+      const result = await printExamPrescription(exam, { t, language: locale, dir: direction })
+      const message = prescriptionPrintMessage(t, result)
+      if (message) toast.info(message.title, { description: message.description })
+    } catch (error) {
+      console.error("Error printing exam prescription:", error)
+      toast.error(t("examPrescriptionPrint.failed"))
+    } finally {
+      setPrintingExamId(null)
+    }
+  }
 
   const handleTestNameFilterChange = (value: string) => {
     if (onTestNameFilterChange) {
@@ -385,7 +402,7 @@ actions:clientId > 0 ? (
                   )}
                   <TableCell>{clinicName(exam.clinic_id, exam.clinic_name, exam.clinic) || "—"}</TableCell>
                   <TableCell>{exam.full_name || exam.username}</TableCell>
-                  <TableCell>
+                  <TableCell className="whitespace-nowrap">
                     <Button
                       variant="ghost"
                       className="h-8 w-8 p-0"
@@ -409,6 +426,23 @@ actions:clientId > 0 ? (
                       title={t("examList.preview")}
                     >
                       <Eye className="text-muted-foreground h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="h-8 w-8 p-0"
+                      disabled={printingExamId === exam.id}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handlePrintPrescription(exam)
+                      }}
+                      title={t("examPrescriptionPrint.button")}
+                      aria-label={t("examPrescriptionPrint.button")}
+                    >
+                      {printingExamId === exam.id ? (
+                        <Loader2 className="text-muted-foreground h-4 w-4 animate-spin" />
+                      ) : (
+                        <Printer className="text-muted-foreground h-4 w-4" />
+                      )}
                     </Button>
                   </TableCell>
                 </TableRow>
