@@ -47,9 +47,9 @@
     "fewerCopies": "Fewer copies",
     "moreCopies": "More copies",
     "saveForAll": "Save print settings",
-    "saveForAllOn": "Applies to every print on this device and updates with each change.",
-    "saveForAllOff": "Every print on this device will open with these settings.",
-    "savedForAll": "Print settings saved for all prints"
+    "saveForAllOn": "Applies to every print in the app and updates with each change.",
+    "saveForAllOff": "Every print in the app will open with these settings.",
+    "savedForAll": "Print settings saved for every print in the app"
   },
   "he": {
     "title": "תצוגה מקדימה להדפסה",
@@ -99,9 +99,9 @@
     "fewerCopies": "פחות עותקים",
     "moreCopies": "יותר עותקים",
     "saveForAll": "שמירת הגדרות ההדפסה",
-    "saveForAllOn": "חל על כל ההדפסות במחשב זה ומתעדכן בכל שינוי.",
-    "saveForAllOff": "כל הדפסה במחשב זה תיפתח עם ההגדרות שבחרתם.",
-    "savedForAll": "הגדרות ההדפסה נשמרו לכל ההדפסות"
+    "saveForAllOn": "חל על כל ההדפסות במערכת ומתעדכן בכל שינוי.",
+    "saveForAllOff": "כל הדפסה במערכת תיפתח עם ההגדרות שבחרתם.",
+    "savedForAll": "הגדרות ההדפסה נשמרו לכל ההדפסות במערכת"
   },
   "fr": {
     "title": "Aperçu avant impression",
@@ -151,8 +151,8 @@
     "fewerCopies": "Moins de copies",
     "moreCopies": "Plus de copies",
     "saveForAll": "Enregistrer les réglages d’impression",
-    "saveForAllOn": "S’applique à toutes les impressions sur cet appareil et se met à jour à chaque modification.",
-    "saveForAllOff": "Chaque impression sur cet appareil s’ouvrira avec ces réglages.",
-    "savedForAll": "Réglages enregistrés pour toutes les impressions"
+    "saveForAllOn": "S’applique à toutes les impressions de l’application et se met à jour à chaque modification.",
+    "saveForAllOff": "Chaque impression de l’application s’ouvrira avec ces réglages.",
+    "savedForAll": "Réglages enregistrés pour toutes les impressions de l’application"
   }
 }

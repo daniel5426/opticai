@@ -55,7 +55,7 @@ export function sanitizePrintSettings(stored: Record<string, unknown> | null): P
   };
 }
 
-/** Settings the user chose to keep for every print on this device. While they exist, they win over each kind's. */
+/** Settings the user chose to keep for every print from the app (never other programs). While they exist, they win over each kind's. */
 const SAVED_FOR_ALL_KEY = `${LEGACY_KEY}:all`;
 
 function write(key: string, settings: PrintSettings) {
