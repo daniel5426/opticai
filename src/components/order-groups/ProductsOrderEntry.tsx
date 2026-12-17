@@ -5,7 +5,7 @@ import { BillingTab, type BillingTabProps } from "@/components/BillingTab";
 import { OrderField, OrderSection, OrderSheet } from "@/components/orders/layout/OrderSheet";
 import { OrderSheetSkeleton } from "@/components/orders/OrderSheetSkeleton";
 import { DateInput } from "@/components/ui/date";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api-client";
 import type { CatalogVariant, InventorySelection } from "@/lib/inventory";
@@ -141,14 +141,9 @@ export function ProductsOrderEntry({ workspace, clinicId, sole, billing }: Produ
             onChange={event => setFields(previous => ({ ...previous, order_date: event.target.value }))} />
         </OrderField>
         <OrderField label={t("orderGroupStatus")}>
-          <Select dir={direction} disabled={!editing} value={status} onValueChange={order_status => setDetails(previous => ({ ...previous, order_status }))}>
-            <SelectTrigger aria-label={t("orderGroupStatus")}><SelectValue placeholder="" /></SelectTrigger>
-            <SelectContent>
-              {statuses.map(value => <SelectItem key={value} value={value}>
-                {ORDER_STATUS_LABEL_KEYS[value as OrderStatusValue] ? t(ORDER_STATUS_LABEL_KEYS[value as OrderStatusValue]) : value}
-              </SelectItem>)}
-            </SelectContent>
-          </Select>
+          <SearchableSelect dir={direction} disabled={!editing} aria-label={t("orderGroupStatus")} value={status}
+            options={statuses.map(value => ({ value, label: ORDER_STATUS_LABEL_KEYS[value as OrderStatusValue] ? t(ORDER_STATUS_LABEL_KEYS[value as OrderStatusValue]) : value }))}
+            onValueChange={order_status => setDetails(previous => ({ ...previous, order_status }))} />
         </OrderField>
       </div>
       <BillingTab {...billing} compact isEditing={editing} sheet={{
