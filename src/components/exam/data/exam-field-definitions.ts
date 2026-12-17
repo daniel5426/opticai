@@ -215,7 +215,7 @@ export const EXAM_FIELDS = {
     label: "BC",
     step: "0.01",
     type: "number",
-    min: 0,
+    min: 7.5,
     max: 12,
     showPlus: false,
   } as FieldConfig,

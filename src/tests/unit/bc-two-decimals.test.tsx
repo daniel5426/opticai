@@ -19,4 +19,13 @@ describe.each([
     expect(input).toHaveValue(shown);
     expect(input).toHaveAttribute("aria-invalid", "false");
   });
+
+  it("starts an empty field at 7.50", () => {
+    render(<Input aria-label="BC" type="number" step={step} min={min} max={max} defaultValue="" />);
+    const input = screen.getByLabelText("BC");
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    expect(input).toHaveValue("7.50");
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    expect(input).toHaveValue("7.51");
+  });
 });
