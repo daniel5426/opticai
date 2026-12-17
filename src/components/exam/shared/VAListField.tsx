@@ -13,26 +13,26 @@ interface VAListFieldProps {
   options: readonly string[]
   modifier: string
   onValueChange: (value: string) => void
-  /** Step to the next letter modifier: none, +1…+3, −1…−3. */
-  onNextModifier: () => void
   disabled: boolean
   loading: boolean
   /** Changes with the display scale, so the list is rebuilt. */
   listKey: string
   className?: string
+  /** The + and − buttons. */
+  children?: React.ReactNode
 }
 
-/** VA as an ordinary list with one ± button: how it looks while the wheel is off. */
+/** VA as an ordinary list: how it looks while the wheel is off. */
 export function VAListField({
   value,
   options,
   modifier,
   onValueChange,
-  onNextModifier,
   disabled,
   loading,
   listKey,
   className,
+  children,
 }: VAListFieldProps) {
   const [open, setOpen] = useState(false)
   const importedValue = value && !options.includes(value) ? value : null
@@ -105,6 +105,11 @@ export function VAListField({
             }}
           >
             <SelectValue placeholder="" />
+            {modifier && value && (
+              <span data-slot="va-modifier-value" className="-ms-1.5 shrink-0 text-[0.85em] font-semibold text-primary">
+                {modifier}
+              </span>
+            )}
           </SelectTrigger>
           <SelectContent className="min-w-16 w-fit">
             {importedValue && (
@@ -121,23 +126,7 @@ export function VAListField({
         </Select>
       </div>
 
-      <button
-        type="button"
-        onClick={(event) => {
-          event.preventDefault()
-          onNextModifier()
-        }}
-        disabled={disabled}
-        tabIndex={-1}
-        className={cn(
-          "absolute rounded-tr-md rounded-br-md px-1 right-0 top-0 w-5 h-full text-[length:calc(0.625rem*var(--field-scale))] font-bold flex items-center justify-center transition-all border-none focus:outline-none",
-          modifier ? "text-primary bg-primary/5" : "text-muted-foreground/30",
-          !disabled && "hover:text-accent-foreground hover:bg-accent",
-          disabled && "!bg-transparent"
-        )}
-      >
-        {modifier || "±"}
-      </button>
+      {children}
     </div>
   )
 }

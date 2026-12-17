@@ -36,14 +36,17 @@ describe("quick pick off (the default)", () => {
     expect(document.querySelector("[cmdk-input]")).toBeNull()
   })
 
-  test("VA has the single ± button, which steps through the letters", () => {
+  test("VA keeps the separate + and − buttons and shows the letters by the value", () => {
     const onChange = vi.fn()
     const { rerender } = render(<VASelect value="6/9" onChange={onChange} />)
-    fireEvent.click(screen.getByRole("button", { name: "±" }))
-    expect(onChange).toHaveBeenLastCalledWith("6/9+1")
-    rerender(<VASelect value="6/9+3" onChange={onChange} />)
-    fireEvent.click(screen.getByRole("button", { name: "+3" }))
+    expect(screen.queryByRole("button", { name: "±" })).toBeNull()
+    const [plus, minus] = ["+", "−"].map(sign => screen.getByText(sign))
+    fireEvent.click(minus)
     expect(onChange).toHaveBeenLastCalledWith("6/9-1")
+    rerender(<VASelect value="6/9+2" onChange={onChange} />)
+    expect(screen.getByRole("combobox")).toHaveTextContent("6/9+2")
+    fireEvent.click(plus)
+    expect(onChange).toHaveBeenLastCalledWith("6/9+3")
   })
 
   test("a free-text cell opens nothing", () => {

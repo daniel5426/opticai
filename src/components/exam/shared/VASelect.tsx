@@ -288,22 +288,54 @@ export const VASelect = memo(function VASelect({
   // An empty field starts on normal vision, the most common result.
   const startValue = mode === "meter" ? displayMeterVAForDistance("6/6", vaTestDistance) : "1.0"
 
+  const modifierButtons = (
+    <div
+      data-slot="va-modifier"
+      className={cn(
+        "absolute right-0 top-0 flex h-full w-4 flex-col overflow-hidden rounded-r-md",
+        disabled && "hidden",
+      )}
+    >
+      {([1, -1] as const).map(delta => {
+        const value = Number(modifier || 0) || 0
+        const atLimit = delta > 0 ? value >= MAX_LETTER_MODIFIER : value <= -MAX_LETTER_MODIFIER
+        return (
+          <button
+            key={delta}
+            type="button"
+            onClick={stepModifier(delta)}
+            onMouseDown={(event) => event.preventDefault()}
+            disabled={disabled || !localBase || atLimit}
+            tabIndex={-1}
+            aria-label={t(delta > 0 ? "vaPicker.addLetter" : "vaPicker.removeLetter")}
+            title={t(delta > 0 ? "vaPicker.addLetter" : "vaPicker.removeLetter")}
+            className={cn(
+              "flex flex-1 items-center justify-center border-none text-[length:calc(0.75rem*var(--field-scale,1))] font-semibold leading-none transition-colors focus:outline-none",
+              "text-muted-foreground/50 hover:bg-accent hover:text-foreground active:bg-primary/10 active:text-primary",
+              "disabled:pointer-events-none disabled:opacity-30",
+            )}
+          >
+            {delta > 0 ? "+" : "−"}
+          </button>
+        )
+      })}
+    </div>
+  )
+
   if (!quickPick) {
-    const modifiers = ["", "+1", "+2", "+3", "-1", "-2", "-3"]
     return (
       <VAListField
         value={localBase}
         options={options}
         modifier={modifier}
         onValueChange={handleValueChange}
-        onNextModifier={() => {
-          if (!disabled) changeModifier(modifiers[(modifiers.indexOf(modifierRef.current) + 1) % modifiers.length])
-        }}
         disabled={disabled}
         loading={isLoadingLookup}
         listKey={`${mode}-${vaTestDistance}`}
         className={className}
-      />
+      >
+        {modifierButtons}
+      </VAListField>
     )
   }
 
@@ -344,37 +376,7 @@ export const VASelect = memo(function VASelect({
         </WheelSelect>
       </div>
 
-      <div
-        data-slot="va-modifier"
-        className={cn(
-          "absolute right-0 top-0 flex h-full w-4 flex-col overflow-hidden rounded-r-md",
-          disabled && "hidden",
-        )}
-      >
-        {([1, -1] as const).map(delta => {
-          const value = Number(modifier || 0) || 0
-          const atLimit = delta > 0 ? value >= MAX_LETTER_MODIFIER : value <= -MAX_LETTER_MODIFIER
-          return (
-            <button
-              key={delta}
-              type="button"
-              onClick={stepModifier(delta)}
-              onMouseDown={(event) => event.preventDefault()}
-              disabled={disabled || !localBase || atLimit}
-              tabIndex={-1}
-              aria-label={t(delta > 0 ? "vaPicker.addLetter" : "vaPicker.removeLetter")}
-              title={t(delta > 0 ? "vaPicker.addLetter" : "vaPicker.removeLetter")}
-              className={cn(
-                "flex flex-1 items-center justify-center border-none text-[length:calc(0.75rem*var(--field-scale,1))] font-semibold leading-none transition-colors focus:outline-none",
-                "text-muted-foreground/50 hover:bg-accent hover:text-foreground active:bg-primary/10 active:text-primary",
-                "disabled:pointer-events-none disabled:opacity-30",
-              )}
-            >
-              {delta > 0 ? "+" : "−"}
-            </button>
-          )
-        })}
-      </div>
+      {modifierButtons}
     </div>
   )
 })
