@@ -6,13 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { apiClient } from "@/lib/api-client";
 import {
   CatalogVariant,
@@ -203,25 +197,21 @@ export function CatalogVariantPicker({
         {facets.map((facet) => (
           <div key={facet.key} className="space-y-1">
             <Label className="text-xs">{facet.label}</Label>
-            <Select
+            <SearchableSelect
               value={filters[facet.key] || "__all"}
+              options={[{ value: "__all", label: "הכל" }, ...optionsFor(facet).map((option) => ({ value: option, label: option }))]}
               onValueChange={(value) =>
                 setFilters((current) => ({
                   ...current,
                   [facet.key]: value === "__all" ? "" : value,
                 }))
               }
+              clearable={false}
               disabled={disabled}
               dir="rtl"
-            >
-              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all">הכל</SelectItem>
-                {optionsFor(facet).map((option) => (
-                  <SelectItem key={option} value={option}>{option}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              aria-label={facet.label}
+              className="h-8 text-xs"
+            />
           </div>
         ))}
       </div>

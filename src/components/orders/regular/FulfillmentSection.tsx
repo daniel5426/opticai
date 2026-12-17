@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { useUser } from "@/contexts/UserContext";
 import { apiClient } from "@/lib/api-client";
 import type { Clinic, User } from "@/lib/db/schema-interface";
@@ -114,24 +115,14 @@ export function FulfillmentSection({
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <OrderField label={t("orderGroupStatus")}>
           <div className="flex items-center gap-1">
-            <Select
+            <SearchableSelect
               dir={direction}
               disabled={!isEditing}
+              aria-label={t("orderGroupStatus")}
               value={details.order_status || ""}
+              options={ORDER_STATUS_OPTIONS.map((status) => ({ value: status, label: t(ORDER_STATUS_LABEL_KEYS[status]) }))}
               onValueChange={(order_status) => update({ order_status })}
-            >
-              <SelectTrigger aria-label={t("orderGroupStatus")}>
-                <SelectValue placeholder="" />
-              </SelectTrigger>
-              <SelectContent>
-                {ORDER_STATUS_OPTIONS.map((status) => (
-                  <SelectItem key={status} value={status}>
-                    {t(ORDER_STATUS_LABEL_KEYS[status])}
-                  </SelectItem>
-                ))}
-                <ImportedValueItem value={details.order_status} options={ORDER_STATUS_OPTIONS} />
-              </SelectContent>
-            </Select>
+            />
             <NotifyClientButton kind="regular" orderId={orderId} status={details.order_status || ""} size="icon" />
           </div>
         </OrderField>
@@ -173,10 +164,13 @@ export function FulfillmentSection({
         </OrderField>
 
         <OrderField label={t("orderWorkspace.deliveryBranch")}>
-          <Select
+          <SearchableSelect
             dir={direction}
             disabled={!isEditing || clinicsLoading || clinics.length === 0}
+            aria-label={t("orderWorkspace.deliveryBranch")}
             value={details.delivery_clinic_id ? String(details.delivery_clinic_id) : ""}
+            options={clinics.map((clinic) => ({ value: String(clinic.id), label: clinic.name }))}
+            showUnknown={false}
             onValueChange={(value) =>
               update({
                 delivery_clinic_id: Number(value),
@@ -185,18 +179,7 @@ export function FulfillmentSection({
                   details.delivery_location,
               })
             }
-          >
-            <SelectTrigger aria-label={t("orderWorkspace.deliveryBranch")}>
-              <SelectValue placeholder="" />
-            </SelectTrigger>
-            <SelectContent>
-              {clinics.map((clinic) => (
-                <SelectItem key={clinic.id ?? clinic.name} value={String(clinic.id)}>
-                  {clinic.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          />
         </OrderField>
 
         <OrderField label={t("orderWorkspace.bagNumber")}>
@@ -234,29 +217,17 @@ export function FulfillmentSection({
         </OrderField>
 
         <OrderField label={t("orderWorkspace.deliveredBy")}>
-          <Select
+          <SearchableSelect
             dir={direction}
             disabled={!isEditing}
+            aria-label={t("orderWorkspace.deliveredBy")}
             value={details.delivered_by || ""}
+            options={users.filter((user) => user.id).map((user) => {
+              const name = user.full_name || user.username;
+              return { value: name, label: name };
+            })}
             onValueChange={(delivered_by) => update({ delivered_by })}
-          >
-            <SelectTrigger aria-label={t("orderWorkspace.deliveredBy")}>
-              <SelectValue placeholder="" />
-            </SelectTrigger>
-            <SelectContent>
-              {users
-                .filter((user) => user.id)
-                .map((user) => (
-                  <SelectItem key={user.id} value={user.full_name || user.username}>
-                    {user.full_name || user.username}
-                  </SelectItem>
-                ))}
-              <ImportedValueItem
-                value={details.delivered_by}
-                options={users.filter((user) => user.id).map((user) => user.full_name || user.username)}
-              />
-            </SelectContent>
-          </Select>
+          />
         </OrderField>
 
         <OrderField label={t("orderWorkspace.deliveredAt")}>

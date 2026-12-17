@@ -2,13 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { LookupSelect } from "@/components/ui/lookup-select";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { ORDER_STATUS_OPTIONS } from "@/lib/order-status";
 import { Clinic, User } from "@/lib/db/schema-interface";
 import { useUser } from "@/contexts/UserContext";
@@ -147,36 +141,16 @@ export function ContactLensOrderTab({
               אספקה בסניף
             </Label>
             {isEditing ? (
-              <Select
+              <SearchableSelect
                 dir="rtl"
-                disabled={
-                  isLoadingCompanyClinics || companyClinics.length === 0
-                }
-                value={
-                  contactLensOrder.supply_in_clinic_id
-                    ? String(contactLensOrder.supply_in_clinic_id)
-                    : ""
-                }
-                onValueChange={(value) =>
-                  handleFieldChange("supply_in_clinic_id", value)
-                }
-              >
-                <SelectTrigger className={`${fieldClass} bg-white text-right`}>
-                  <SelectValue
-                    placeholder=""
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {companyClinics.map((clinic) => (
-                    <SelectItem
-                      key={clinic.id ?? clinic.name}
-                      value={String(clinic.id)}
-                    >
-                      {clinic.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                aria-label="אספקה בסניף"
+                value={contactLensOrder.supply_in_clinic_id ? String(contactLensOrder.supply_in_clinic_id) : ""}
+                options={companyClinics.map((clinic) => ({ value: String(clinic.id), label: clinic.name }))}
+                onValueChange={(value) => handleFieldChange("supply_in_clinic_id", value)}
+                className={`${fieldClass} bg-white text-right`}
+                showUnknown={false}
+                disabled={isLoadingCompanyClinics || companyClinics.length === 0}
+              />
             ) : (
               renderViewField(clinicName)
             )}
@@ -187,24 +161,14 @@ export function ContactLensOrderTab({
               סטטוס הזמנה
             </Label>
             {isEditing ? (
-              <Select
+              <SearchableSelect
                 dir="rtl"
+                aria-label="סטטוס הזמנה"
                 value={contactLensOrder.order_status || ""}
-                onValueChange={(value) =>
-                  handleFieldChange("order_status", value)
-                }
-              >
-                <SelectTrigger className={`${fieldClass} bg-white text-right`}>
-                  <SelectValue placeholder="" />
-                </SelectTrigger>
-                <SelectContent>
-                  {ORDER_STATUS_OPTIONS.map((status) => (
-                    <SelectItem key={status} value={status}>
-                      {status}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                options={ORDER_STATUS_OPTIONS.map((status) => ({ value: status, label: status }))}
+                onValueChange={(value) => handleFieldChange("order_status", value)}
+                className={`${fieldClass} bg-white text-right`}
+              />
             ) : (
               renderViewField(contactLensOrder.order_status)
             )}
@@ -215,22 +179,14 @@ export function ContactLensOrderTab({
               שם המוכר
             </Label>
             {isEditing ? (
-              <Select
+              <SearchableSelect
                 dir="rtl"
+                aria-label="שם המוכר"
                 value={contactLensOrder.advisor || ""}
+                options={workerOptions.map((name) => ({ value: name, label: name }))}
                 onValueChange={(value) => handleFieldChange("advisor", value)}
-              >
-                <SelectTrigger className={`${fieldClass} bg-white text-right`}>
-                  <SelectValue placeholder="" />
-                </SelectTrigger>
-                <SelectContent>
-                  {workerOptions.map((name) => (
-                    <SelectItem key={`advisor-${name}`} value={name}>
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                className={`${fieldClass} bg-white text-right`}
+              />
             ) : (
               renderViewField(contactLensOrder.advisor)
             )}
@@ -241,22 +197,14 @@ export function ContactLensOrderTab({
               שם מוסר העבודה
             </Label>
             {isEditing ? (
-              <Select
+              <SearchableSelect
                 dir="rtl"
+                aria-label="שם מוסר העבודה"
                 value={contactLensOrder.deliverer || ""}
+                options={workerOptions.map((name) => ({ value: name, label: name }))}
                 onValueChange={(value) => handleFieldChange("deliverer", value)}
-              >
-                <SelectTrigger className={`${fieldClass} bg-white text-right`}>
-                  <SelectValue placeholder="" />
-                </SelectTrigger>
-                <SelectContent>
-                  {workerOptions.map((name) => (
-                    <SelectItem key={`deliverer-${name}`} value={name}>
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                className={`${fieldClass} bg-white text-right`}
+              />
             ) : (
               renderViewField(contactLensOrder.deliverer)
             )}

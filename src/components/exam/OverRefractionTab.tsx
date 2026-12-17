@@ -5,6 +5,7 @@ import { VASelect } from "./shared/VASelect";
 import { NVJSelect } from "./shared/NVJSelect";
 import { ChevronUp, ChevronDown } from "lucide-react";
 import { EXAM_FIELDS } from "./data/exam-field-definitions";
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { FastInput, FastSelect, inputSyncManager } from "./shared/OptimizedInputs"
 import { usePrescriptionLogic } from "./shared/usePrescriptionLogic"
 import { CylTitle } from "./shared/CylTitle"
@@ -60,14 +61,15 @@ export function OverRefractionTab({
 
   const renderFixedSelect = (eye: "R" | "L" | "C", key: string, options: readonly string[]) => (
     <div className="w-[136px] max-w-full">
-      <FastSelect
+      <SearchableSelect
         value={getFieldValue(eye, key)}
-        onChange={(val) => handleChange(eye, key, val)}
+        onValueChange={(val) => handleChange(eye, key, val)}
         disabled={!isEditing}
-        options={options}
-        size="xs"
-        triggerClassName="h-8 text-xs w-full"
-        center={true}
+        options={options.map((option) => ({ value: option, label: option }))}
+        dir="ltr"
+        aria-label={`Bio. M. ${eye}`}
+        className="h-8 text-xs"
+        center
       />
     </div>
   );

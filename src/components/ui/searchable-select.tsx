@@ -1,0 +1,171 @@
+import React, { useMemo, useState } from "react"
+import { ChevronDownIcon } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import {
+  focusClinicalNavSibling,
+  isClinicalPrintableKey,
+  isInClinicalNavScope,
+} from "@/lib/clinical-input-navigation"
+import { useAppLocale } from "@/localization/use-app-locale"
+import { cn } from "@/utils/tailwind"
+
+export interface SearchableOption {
+  value: string
+  label: string
+}
+
+interface SearchableSelectProps {
+  value: string
+  options: readonly SearchableOption[]
+  onValueChange: (value: string) => void
+  placeholder?: string
+  disabled?: boolean
+  /** Offer a row that empties a filled field. */
+  clearable?: boolean
+  /** Show a stored value that is not in the list (imported data). Off for id values. */
+  showUnknown?: boolean
+  /** Shown instead of the list when there is nothing to choose from. */
+  emptyContent?: React.ReactNode
+  dir?: "rtl" | "ltr"
+  id?: string
+  className?: string
+  center?: boolean
+  "aria-label"?: string
+  "aria-labelledby"?: string
+}
+
+const CLEAR_VALUE = "__clear__"
+
+/** Every typed word has to appear somewhere in the label. */
+function matchesLabel(_value: string, search: string, keywords?: string[]) {
+  const label = (keywords ?? []).join(" ").toLowerCase()
+  return search.toLowerCase().split(/\s+/).every(word => label.includes(word)) ? 1 : 0
+}
+
+/** A select for long lists: opening it, or typing on it, searches the options. */
+export function SearchableSelect({
+  value,
+  options,
+  onValueChange,
+  placeholder,
+  disabled = false,
+  clearable = true,
+  showUnknown = true,
+  emptyContent,
+  dir,
+  id,
+  className,
+  center = false,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledby,
+}: SearchableSelectProps) {
+  const { t } = useTranslation()
+  const { direction } = useAppLocale()
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState("")
+
+  const choices = useMemo(() => {
+    const unique = new Map(options.map(option => [option.value, option]))
+    if (showUnknown && value && !unique.has(value)) unique.set(value, { value, label: value })
+    return [...unique.values()]
+  }, [options, showUnknown, value])
+  const selected = choices.find(option => option.value === value)
+
+  const changeOpen = (next: boolean, text = "") => {
+    setQuery(text)
+    setOpen(next)
+  }
+
+  const choose = (next: string) => {
+    changeOpen(false)
+    if (next !== value) onValueChange(next)
+  }
+
+  const handleTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (open) return
+    if (isInClinicalNavScope(event.currentTarget) && ["ArrowRight", "ArrowLeft", " "].includes(event.key)) {
+      event.preventDefault()
+      focusClinicalNavSibling(event.currentTarget, event.key === "ArrowLeft" ? "previous" : "next")
+    } else if (["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) {
+      event.preventDefault()
+      changeOpen(true)
+    } else if (event.key !== " " && isClinicalPrintableKey(event.nativeEvent)) {
+      event.preventDefault()
+      changeOpen(true, event.key)
+    }
+  }
+
+  return (
+    <Popover open={open} onOpenChange={next => changeOpen(next)} modal>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          id={id}
+          role="combobox"
+          dir={dir ?? direction}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledby}
+          aria-expanded={open}
+          disabled={disabled}
+          data-slot="select-trigger"
+          data-clinical-nav-item="true"
+          data-clinical-nav-kind="select"
+          onKeyDown={handleTriggerKeyDown}
+          className={cn(
+            "relative m-0 flex h-9 w-full min-w-0 items-center gap-2 rounded-md border border-transparent py-2 text-sm whitespace-nowrap transition-[color] outline-none",
+            "focus-visible:border-ring data-[state=open]:border-ring disabled:cursor-default disabled:opacity-100",
+            center ? "justify-center pr-2 pl-5" : "justify-between px-3",
+            className,
+            disabled ? "!bg-accent/50 dark:!bg-accent/50" : "bg-field dark:bg-field",
+          )}
+        >
+          <span className={cn("truncate", !selected && "text-muted-foreground")}>
+            {selected ? selected.label : placeholder}
+          </span>
+          <ChevronDownIcon
+            aria-hidden
+            className={cn(
+              "text-muted-foreground size-3 shrink-0 opacity-50",
+              center && "absolute top-1/2 left-1 -translate-y-1/2",
+            )}
+          />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        dir={dir ?? direction}
+        align="start"
+        className="w-max max-w-80 min-w-[max(var(--radix-popover-trigger-width),12rem)] p-0"
+        // Typing a search must not reach the exam card's or the form's own keys.
+        onKeyDown={event => event.stopPropagation()}
+      >
+        <Command filter={matchesLabel} defaultValue={value}>
+          <CommandInput value={query} onValueChange={setQuery} placeholder={t("search")} aria-label={t("search")} />
+          <CommandList className="p-1">
+            {choices.length === 0 && emptyContent
+              ? emptyContent
+              : <CommandEmpty>{t("columnFilters.noOptions")}</CommandEmpty>}
+            {clearable && value && !query && (
+              <CommandItem value={CLEAR_VALUE} onSelect={() => choose("")} className="text-muted-foreground">
+                {t("clear")}
+              </CommandItem>
+            )}
+            {choices.map(option => (
+              <CommandItem
+                key={option.value}
+                value={option.value}
+                keywords={[option.label]}
+                data-chosen={option.value === value || undefined}
+                className="data-[chosen]:font-semibold"
+                onSelect={() => choose(option.value)}
+              >
+                {option.label}
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
+}

@@ -112,6 +112,7 @@ describe('staff lists', () => {
     api.getUsersByClinic.mockResolvedValueOnce({ error: 'offline', status: 503 }).mockResolvedValue({ data: [listed], status: 200 });
     HTMLElement.prototype.scrollIntoView = vi.fn();
     HTMLElement.prototype.hasPointerCapture = vi.fn();
+    globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
     render(wrap(<UserSelect value={2} onValueChange={vi.fn()} />));
     await waitFor(() => expect(screen.getByRole('combobox')).toBeEnabled());
     expect(localStorage.getItem('users_cache_3')).toBeNull();

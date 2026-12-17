@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/utils/tailwind";
 import { flushSync } from 'react-dom';
+import { useTranslation } from "react-i18next";
 import { UI_CONFIG } from '@/config/ui-config';
 import { useUser } from "@/contexts/UserContext";
 import { inputSyncManager } from "@/lib/input-sync-manager";
@@ -508,6 +509,8 @@ interface FastSelectProps extends Omit<React.ComponentProps<typeof Select>, 'val
 }
 
 
+const CLEAR_IMPORTED = "__clear_imported__";
+
 export const FastSelect = memo(function FastSelect({
     value,
     onChange,
@@ -520,13 +523,16 @@ export const FastSelect = memo(function FastSelect({
     allowImportedValue = false,
     ...props
 }: FastSelectProps) {
+    const { t } = useTranslation();
     const { localValue, handleValueChange } = useOptimizedSelect(value, onChange, debounceMs);
     const [open, setOpen] = useState(false);
     const knownValues = options.map((opt) => typeof opt === "string" ? opt : opt.value);
     const importedValue = allowImportedValue && localValue && !knownValues.includes(localValue) ? localValue : null;
-    // Radix's hidden native select reports "" when the new value's option isn't registered yet. No item can
-    // have an empty value, so for imported values this is never a user's choice and must not erase the data.
+    // Radix's hidden native select reports "" when the new value's option isn't registered yet, which must not
+    // erase imported data. So these fields have a clear row of their own, told apart from that "".
+    const ownClear = allowImportedValue && props.clearable !== false;
     const handleSelectChange = (next: string) => {
+        if (next === CLEAR_IMPORTED) return handleValueChange("");
         if (allowImportedValue && next === "") return;
         handleValueChange(next);
     };
@@ -534,6 +540,7 @@ export const FastSelect = memo(function FastSelect({
     return (
         <Select 
             {...props} 
+            clearable={allowImportedValue ? false : props.clearable}
             value={localValue} 
             onValueChange={handleSelectChange}
             open={open}
@@ -583,6 +590,11 @@ export const FastSelect = memo(function FastSelect({
                 <SelectValue placeholder={placeholder} className="center-value self-center justify-center" />
             </SelectTrigger>
             <SelectContent className="min-w-16 w-fit justify-center items-center">
+                {ownClear && localValue && !props.disabled && (
+                    <SelectItem value={CLEAR_IMPORTED} className="text-muted-foreground justify-center">
+                        {t("clear")}
+                    </SelectItem>
+                )}
                 {importedValue && (
                     <SelectItem value={importedValue} className="justify-center">
                         {importedValue} (I)
