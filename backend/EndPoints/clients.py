@@ -237,13 +237,25 @@ def get_recent_clients(
     if clinic_id is None:
         return []
     assert_clinic_scope(db, current_user, clinic_id, allow_maintenance=True)
+    # Visits are stored per user; every station of a branch shares one list, so keep each client's latest visit.
+    latest = (
+        db.query(
+            RecentClientVisit.id.label("id"),
+            func.row_number().over(
+                partition_by=RecentClientVisit.client_id,
+                order_by=(RecentClientVisit.visited_at.desc(), RecentClientVisit.id.desc()),
+            ).label("position"),
+        )
+        .filter(RecentClientVisit.clinic_id == clinic_id)
+        .subquery()
+    )
     rows = (
         db.query(RecentClientVisit, Client)
+        .join(latest, and_(latest.c.id == RecentClientVisit.id, latest.c.position == 1))
         .join(Client, Client.id == RecentClientVisit.client_id)
-        .filter(RecentClientVisit.user_id == current_user.id, Client.company_id == resolve_company_id(db, current_user))
-        .filter(RecentClientVisit.clinic_id == clinic_id)
+        .filter(Client.company_id == resolve_company_id(db, current_user))
         .filter(Client.merged_into_client_id.is_(None))
-        .order_by(RecentClientVisit.visited_at.desc())
+        .order_by(RecentClientVisit.visited_at.desc(), RecentClientVisit.id.desc())
         .limit(limit)
         .all()
     )
