@@ -649,6 +649,8 @@ class Settings(Base):
     break_end_time = Column(String)
     max_appointments_per_day = Column(Integer)
     va_test_distance = Column(Integer, nullable=False, default=6)
+    # VA, J and Base open as a wheel and long lists have a search box; off means ordinary lists.
+    quick_pick_enabled = Column(Boolean, nullable=False, default=False, server_default=false())
     email_provider = Column(String)
     email_smtp_host = Column(String)
     email_smtp_port = Column(Integer)
