@@ -263,3 +263,27 @@ describe("opening a wheel without choosing stores nothing", () => {
     expect(input.value).toBe("4G")
   })
 })
+
+test("a drag held still before release stays on the value it shows; a flick is limited", () => {
+  const now = vi.spyOn(performance, "now").mockReturnValue(1000)
+  const pointer = (type: string, clientY: number) => {
+    const event = new MouseEvent(type, { bubbles: true, button: 0, clientY })
+    Object.assign(event, { pointerId: 1, pointerType: "mouse" })
+    fireEvent(screen.getByRole("listbox"), event)
+  }
+  render(<NVJSelect value="J2" onChange={vi.fn()} />)
+  fireEvent.click(screen.getByRole("combobox"))
+  pointer("pointerdown", 100)
+  now.mockReturnValue(1010)
+  pointer("pointermove", 156)
+  now.mockReturnValue(1500)
+  pointer("pointerup", 156)
+  expect(highlighted()).toBe("J4")
+
+  pointer("pointerdown", 100)
+  now.mockReturnValue(1501)
+  pointer("pointermove", 156)
+  pointer("pointerup", 156)
+  expect(highlighted()).toBe("J8")
+  now.mockRestore()
+})

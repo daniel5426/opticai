@@ -298,7 +298,7 @@ export const VASelect = memo(function VASelect({
         className
       )}
     >
-      <div className="flex-1 flex items-center justify-center pr-5 relative min-w-0 h-full">
+      <div className="flex-1 flex items-center justify-center pr-4 relative min-w-0 h-full">
         <WheelSelect
           value={localBase}
           options={options}
@@ -307,12 +307,13 @@ export const VASelect = memo(function VASelect({
           typingPrefix={mode === "meter" && !literalVA ? `${vaTestDistance}/` : ""}
           label={t("vaPicker.label")}
           disabled={disabled || isLoadingLookup}
-          className="border-none !bg-transparent"
+          className={cn("border-none !bg-transparent", modifier && "text-xs")}
+          compact
           anchorRef={containerRef}
           onOpenChange={setOpen}
         >
           {modifier && localBase && (
-            <span data-slot="va-modifier-value" className="ms-0.5 text-[0.85em] font-semibold text-primary">
+            <span data-slot="va-modifier-value" className="ms-px shrink-0 text-[0.85em] font-semibold text-primary">
               {modifier}
             </span>
           )}
@@ -322,7 +323,7 @@ export const VASelect = memo(function VASelect({
       <div
         data-slot="va-modifier"
         className={cn(
-          "absolute right-0 top-0 flex h-full w-5 flex-col overflow-hidden rounded-r-md",
+          "absolute right-0 top-0 flex h-full w-4 flex-col overflow-hidden rounded-r-md",
           disabled && "hidden",
         )}
       >

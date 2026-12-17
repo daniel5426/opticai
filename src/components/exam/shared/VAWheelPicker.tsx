@@ -27,6 +27,8 @@ const MIN_ROW_HEIGHT = 28
 const MIN_WIDTH = 84
 const WHEEL_TICK = 50
 const WHEEL_IDLE_MS = 160
+const MAX_FLICK_ROWS = 2
+const FLICK_HOLD_MS = 80
 
 export function vaOptionId(pickerId: string, index: number) {
   return `${pickerId}-opt-${index}`
@@ -285,8 +287,10 @@ export function VAWheelPicker({
     suppressClickRef.current = true
     delete scroller.dataset.dragging
     scroller.releasePointerCapture?.(event.pointerId)
-    // A quick flick carries on a little before settling on a value.
-    const projected = scroller.scrollTop - drag.velocity * 160
+    // A quick flick carries on a little; a drag held still settles where it is.
+    const flicked = performance.now() - drag.lastT < FLICK_HOLD_MS
+    const carry = flicked ? Math.max(-MAX_FLICK_ROWS * row, Math.min(MAX_FLICK_ROWS * row, -drag.velocity * 160)) : 0
+    const projected = scroller.scrollTop + carry
     const next = Math.max(0, Math.min(lastIndex, Math.round(projected / row)))
     reportedRef.current = next
     onIndexChange(next)

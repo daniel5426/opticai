@@ -22,6 +22,8 @@ interface WheelSelectProps {
   /** The box the wheel covers, when it is larger than the trigger itself. */
   anchorRef?: React.RefObject<HTMLElement | null>
   onOpenChange?: (open: boolean) => void
+  /** Give a filled field's whole width to the value; the arrow shows only while empty. */
+  compact?: boolean
   /** Shown next to the value. */
   children?: React.ReactNode
 }
@@ -41,6 +43,7 @@ export function WheelSelect({
   className,
   anchorRef,
   onOpenChange,
+  compact = false,
   children,
 }: WheelSelectProps) {
   const pickerId = `va-wheel-${useId().replace(/:/g, "")}`
@@ -172,6 +175,7 @@ export function WheelSelect({
     }
   }
 
+  const showArrow = !compact || !value
   const anchor = anchorRef?.current ?? triggerRef.current
   return (
     <>
@@ -191,21 +195,22 @@ export function WheelSelect({
         data-clinical-nav-item="true"
         data-clinical-nav-kind="select"
         className={cn(
-          "relative flex h-full w-full min-w-0 items-center justify-center rounded-md pl-5 pr-2 text-sm whitespace-nowrap tabular-nums",
+          "relative flex h-full w-full min-w-0 items-center justify-center rounded-md text-sm whitespace-nowrap tabular-nums",
           "outline-none focus:outline-none disabled:cursor-default",
+          showArrow ? "pl-5 pr-2" : "px-0.5",
           !disabled && "cursor-pointer",
           className,
         )}
         onClick={() => (open ? leave() : openPicker())}
         onKeyDown={handleKeyDown}
       >
-        <ChevronDownIcon
+        {showArrow && <ChevronDownIcon
           aria-hidden
           className={cn(
             "pointer-events-none absolute top-1/2 left-1 size-3 -translate-y-1/2 text-muted-foreground opacity-50 transition-transform duration-150",
             open && "rotate-180",
           )}
-        />
+        />}
         <span className="truncate">{importedValue ? `${importedValue} (I)` : value}</span>
         {children}
       </button>
