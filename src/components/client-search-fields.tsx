@@ -9,8 +9,8 @@ import { cn } from "@/utils/tailwind"
 import type { ClientSearchFields as Fields, ClientSearchKey } from "@/lib/client-search-fields"
 
 const FIELDS: { key: ClientSearchKey; label: string; icon: typeof User; numeric?: boolean; width: string }[] = [
-  { key: "firstName", label: "clientSearch.firstName", icon: User, width: "sm:w-[124px]" },
   { key: "lastName", label: "clientSearch.lastName", icon: User, width: "sm:w-[140px]" },
+  { key: "firstName", label: "clientSearch.firstName", icon: User, width: "sm:w-[124px]" },
   { key: "idNumber", label: "clientSearch.nationalId", icon: IdCard, numeric: true, width: "sm:w-[124px]" },
   { key: "phone", label: "clientSearch.phone", icon: Phone, numeric: true, width: "sm:w-[132px]" },
 ]
@@ -24,7 +24,7 @@ interface ClientSearchFieldsProps {
   autoFocus?: boolean
 }
 
-/** First name, last name, ID number and phone as one compact toolbar group (2×2 on phones). */
+/** Last name, first name, ID number and phone as one compact toolbar group (2×2 on phones). */
 export function ClientSearchFields({ values, onChange, className, layout = "row", autoFocus = false }: ClientSearchFieldsProps) {
   const { t } = useTranslation()
   const { direction } = useAppLocale()
@@ -57,7 +57,7 @@ export function ClientSearchFields({ values, onChange, className, layout = "row"
               value={value}
               inputMode={numeric ? "tel" : undefined}
               autoComplete="off"
-              autoFocus={autoFocus && key === "firstName"}
+              autoFocus={autoFocus && key === FIELDS[0].key}
               spellCheck={false}
               onChange={(event) => onChange(key, event.target.value)}
               onKeyDown={(event) => {

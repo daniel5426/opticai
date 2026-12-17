@@ -16,8 +16,8 @@ import { phoneFieldClassName } from "../PhoneSheet";
 
 /** Finds a client by name, phone or ID number, starting from the ones seen lately. */
 const FIELDS: { key: ClientSearchKey; label: string; numeric?: boolean }[] = [
-  { key: "firstName", label: "clientSearch.firstName" },
   { key: "lastName", label: "clientSearch.lastName" },
+  { key: "firstName", label: "clientSearch.firstName" },
   { key: "idNumber", label: "clientSearch.nationalId", numeric: true },
   { key: "phone", label: "clientSearch.phone", numeric: true },
 ];
