@@ -22,7 +22,7 @@ import {
 import { cn } from "@/utils/tailwind";
 
 type ColumnKey = keyof typeof OPTITECH_GLASSES_FIELDS;
-type Column = { key: ColumnKey; label: string; kind?: "acuity" | "base"; decimals?: number };
+type Column = { key: ColumnKey; label: string; kind?: "acuity" | "near" | "base"; decimals?: number };
 
 const RX_COLUMNS: Column[] = [
   { key: "fv", label: "FV", kind: "acuity" },
@@ -41,7 +41,7 @@ const NEAR_COLUMNS: Column[] = [
   { key: "bif", label: "Bif.", decimals: 2 },
   { key: "mul", label: "Mul.", decimals: 2 },
   { key: "high", label: "High", decimals: 2 },
-  { key: "j", label: "J" },
+  { key: "j", label: "J", kind: "near" },
   { key: "addPris", label: "Pris", decimals: 2 },
   { key: "addBase", label: "Base", kind: "base" },
   { key: "pdDist", label: "Pd-D", decimals: 1 },
@@ -123,8 +123,8 @@ export function OptitechGlassesCheckCard({ isEditing, readField, writeField, rea
         className={CELL_INPUT}
       />
     );
-    return column.kind === "acuity" ? (
-      <VAWheelField key={key} disabled={!isEditing}>{textInput}</VAWheelField>
+    return column.kind === "acuity" || column.kind === "near" ? (
+      <VAWheelField key={key} kind={column.kind === "near" ? "j" : "va"} disabled={!isEditing}>{textInput}</VAWheelField>
     ) : (
       <React.Fragment key={key}>{textInput}</React.Fragment>
     );

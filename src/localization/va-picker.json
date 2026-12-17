@@ -2,16 +2,19 @@
   "en": {
     "label": "Visual acuity",
     "addLetter": "One more letter read (+)",
-    "removeLetter": "One letter missed (−)"
+    "removeLetter": "One letter missed (−)",
+    "nearLabel": "Near vision (J)"
   },
   "he": {
     "label": "חדות ראייה",
     "addLetter": "אות נוספת (+)",
-    "removeLetter": "אות חסרה (−)"
+    "removeLetter": "אות חסרה (−)",
+    "nearLabel": "ראייה לקרוב (J)"
   },
   "fr": {
     "label": "Acuité visuelle",
     "addLetter": "Une lettre de plus (+)",
-    "removeLetter": "Une lettre manquée (−)"
+    "removeLetter": "Une lettre manquée (−)",
+    "nearLabel": "Vision de près (J)"
   }
 }

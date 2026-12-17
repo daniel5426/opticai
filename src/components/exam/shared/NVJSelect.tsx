@@ -1,7 +1,8 @@
-import React, { memo } from "react"
+import React, { memo, useEffect, useState } from "react"
+import { useTranslation } from "react-i18next"
+import { cn } from "@/utils/tailwind"
 import { NV_J_VALUES } from "../data/exam-constants"
-import { EXAM_FIELDS } from "../data/exam-field-definitions"
-import { FastSelect } from "./OptimizedInputs"
+import { WheelSelect } from "./WheelSelect"
 
 interface NVJSelectProps {
   value: string
@@ -16,16 +17,28 @@ export const NVJSelect = memo(function NVJSelect({
   disabled = false,
   className = ""
 }: NVJSelectProps) {
+  const { t } = useTranslation()
+  // Local state for immediate UI feedback
+  const [localValue, setLocalValue] = useState(value)
+  useEffect(() => setLocalValue(value), [value])
+
   return (
-    <FastSelect
-      value={value}
-      onChange={onChange}
-      disabled={disabled}
+    <WheelSelect
+      value={localValue}
       options={NV_J_VALUES}
-      allowImportedValue
-      size="xs"
-      triggerClassName={`h-8 text-xs w-full ${className}`}
-      center={EXAM_FIELDS.J.center}
+      startValue="J1"
+      typingPrefix="J"
+      label={t("vaPicker.nearLabel")}
+      disabled={disabled}
+      onSelect={(next) => {
+        setLocalValue(next)
+        onChange?.(next)
+      }}
+      className={cn(
+        "h-8 border border-transparent text-xs focus-visible:border-ring data-[state=open]:border-ring",
+        disabled ? "!bg-accent/50 dark:!bg-accent/50" : "bg-field dark:bg-field",
+        className,
+      )}
     />
   )
 })

@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState, memo, useCallback, useContext, useId } from "react"
+import React, { useRef, useEffect, useState, memo, useCallback, useContext } from "react"
 import { UI_CONFIG } from "@/config/ui-config"
 import { cn } from "@/utils/tailwind"
 import { VA_METER_VALUES, VA_DECIMAL_VALUES, sortVAOptions } from "../data/exam-constants"
@@ -9,13 +9,7 @@ import { useLookupData } from "@/hooks/useLookupData"
 import { inputSyncManager } from "./OptimizedInputs"
 import { flushSync } from 'react-dom'
 import { useTranslation } from "react-i18next"
-import { ChevronDownIcon } from "lucide-react"
-import { VAWheelPicker, vaOptionId, type VAWheelOption } from "./VAWheelPicker"
-import {
-  focusClinicalNavSibling,
-  isClinicalPrintableKey,
-  isInClinicalNavScope,
-} from "@/lib/clinical-input-navigation"
+import { WheelSelect } from "./WheelSelect"
 
 interface VASelectProps {
   value: string
@@ -245,7 +239,6 @@ export const VASelect = memo(function VASelect({
   const options: readonly string[] = meterOptions?.options || sortedCanonicalOptions
   const displayToCanonicalOption = meterOptions?.displayToCanonicalOption
     
-  const importedValue = localBase && !options.includes(localBase) ? localBase : null
 
   useEffect(() => {
     setModifier(currentMod)
@@ -286,144 +279,9 @@ export const VASelect = memo(function VASelect({
   }
 
   const { t } = useTranslation()
-  const pickerId = `va-wheel-${useId().replace(/:/g, "")}`
   const containerRef = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const [highlight, setHighlight] = useState(0)
-  const highlightRef = useRef(0)
-  const typeaheadRef = useRef({ text: "", at: 0 })
-
-  const pickerOptions: VAWheelOption[] = [
-    ...(importedValue ? [{ value: importedValue, label: `${importedValue} (I)` }] : []),
-    ...options.map(opt => ({ value: opt, label: opt })),
-  ]
-  const pickerOptionsRef = useRef(pickerOptions)
-  pickerOptionsRef.current = pickerOptions
-  const triggerLabel = importedValue ? `${importedValue} (I)` : localBase
-  const isDisabled = disabled || isLoadingLookup
-
-  const moveHighlight = useCallback((next: number) => {
-    const clamped = Math.max(0, Math.min(pickerOptionsRef.current.length - 1, next))
-    highlightRef.current = clamped
-    setHighlight(clamped)
-  }, [])
-
-  const defaultIndex = () => {
-    const list = pickerOptionsRef.current
-    const current = list.findIndex(option => option.value === localBase)
-    if (current >= 0) return current
-    // Nothing chosen yet: start on normal vision, the most common result.
-    const normal = mode === "meter"
-      ? list.findIndex(option => (displayToCanonicalOption?.get(option.value) || option.value) === "6/6")
-      : list.findIndex(option => option.value === "1.0")
-    return normal >= 0 ? normal : Math.floor(list.length / 2)
-  }
-
-  const openPicker = () => {
-    if (isDisabled || open || pickerOptionsRef.current.length === 0) return
-    moveHighlight(defaultIndex())
-    typeaheadRef.current = { text: "", at: 0 }
-    setOpen(true)
-  }
-
-  const closePicker = useCallback(() => {
-    setOpen(false)
-  }, [])
-
-  const commitIndex = useCallback((index: number) => {
-    const option = pickerOptionsRef.current[index]
-    setOpen(false)
-    if (option && option.value !== localBase) handleValueChange(option.value)
-  // handleValueChange reads the latest props on each render
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [localBase, mode, literalVA, disabled, onChange])
-
-  const dismissPicker = useCallback(() => {
-    commitIndex(highlightRef.current)
-  }, [commitIndex])
-
-  const applyTypeahead = (key: string) => {
-    const now = Date.now()
-    const text = (now - typeaheadRef.current.at < 800 ? typeaheadRef.current.text : "") + key
-    typeaheadRef.current = { text, at: now }
-    const list = pickerOptionsRef.current
-    const prefix = mode === "meter" && !literalVA ? `${vaTestDistance}/` : ""
-    // Exact values win ("12" → 6/12, not 6/120), then the first prefix match.
-    const candidates = [
-      (value: string) => value === text || value === prefix + text,
-      (value: string) => value.startsWith(text),
-      (value: string) => value.startsWith(prefix + text),
-    ]
-    let match = -1
-    for (const matches of candidates) {
-      match = list.findIndex(option => matches(option.value))
-      if (match >= 0) break
-    }
-    if (match >= 0) moveHighlight(match)
-  }
-
-  const handleTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
-    const inNav = isInClinicalNavScope(event.currentTarget)
-    if (open) {
-      const step = (delta: number) => {
-        event.preventDefault()
-        moveHighlight(highlightRef.current + delta)
-      }
-      switch (event.key) {
-        case "ArrowDown": return step(1)
-        case "ArrowUp": return step(-1)
-        case "PageDown": return step(3)
-        case "PageUp": return step(-3)
-        case "Home": event.preventDefault(); return moveHighlight(0)
-        case "End": event.preventDefault(); return moveHighlight(pickerOptionsRef.current.length - 1)
-        case "Enter":
-        case " ":
-          event.preventDefault()
-          return commitIndex(highlightRef.current)
-        case "Escape":
-          event.preventDefault()
-          event.stopPropagation()
-          return closePicker()
-        case "Tab":
-          return commitIndex(highlightRef.current)
-        case "ArrowRight":
-        case "ArrowLeft":
-          if (!inNav) return
-          event.preventDefault()
-          commitIndex(highlightRef.current)
-          focusClinicalNavSibling(event.currentTarget, event.key === "ArrowRight" ? "next" : "previous")
-          return
-      }
-      if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        event.preventDefault()
-        applyTypeahead(event.key)
-      }
-      return
-    }
-
-    if (inNav) {
-      if (event.key === "ArrowRight" || event.key === " ") {
-        event.preventDefault()
-        focusClinicalNavSibling(event.currentTarget, "next")
-        return
-      }
-      if (event.key === "ArrowLeft") {
-        event.preventDefault()
-        focusClinicalNavSibling(event.currentTarget, "previous")
-        return
-      }
-    }
-    if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter" || (!inNav && event.key === " ")) {
-      event.preventDefault()
-      openPicker()
-      return
-    }
-    if (isClinicalPrintableKey(event.nativeEvent) || (event.key.length === 1 && /[\d./]/.test(event.key))) {
-      event.preventDefault()
-      openPicker()
-      applyTypeahead(event.key)
-    }
-  }
+  // An empty field starts on normal vision, the most common result.
+  const startValue = mode === "meter" ? displayMeterVAForDistance("6/6", vaTestDistance) : "1.0"
 
   return (
     <div
@@ -441,57 +299,24 @@ export const VASelect = memo(function VASelect({
       )}
     >
       <div className="flex-1 flex items-center justify-center pr-5 relative min-w-0 h-full">
-        <button
-          ref={triggerRef}
-          type="button"
-          dir="ltr"
-          role="combobox"
-          aria-label={t("vaPicker.label")}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          aria-controls={open ? pickerId : undefined}
-          aria-activedescendant={open ? vaOptionId(pickerId, highlight) : undefined}
-          disabled={isDisabled}
-          data-slot="select-trigger"
-          data-clinical-nav-item="true"
-          data-clinical-nav-kind="select"
-          className={cn(
-            "relative flex h-full w-full min-w-0 items-center justify-center rounded-md border-none pl-5 pr-2 text-sm whitespace-nowrap tabular-nums",
-            "!bg-transparent outline-none focus:outline-none disabled:cursor-default",
-            !isDisabled && "cursor-pointer",
-          )}
-          onClick={() => (open ? commitIndex(highlightRef.current) : openPicker())}
-          onKeyDown={handleTriggerKeyDown}
+        <WheelSelect
+          value={localBase}
+          options={options}
+          onSelect={handleValueChange}
+          startValue={startValue}
+          typingPrefix={mode === "meter" && !literalVA ? `${vaTestDistance}/` : ""}
+          label={t("vaPicker.label")}
+          disabled={disabled || isLoadingLookup}
+          className="border-none !bg-transparent"
+          anchorRef={containerRef}
+          onOpenChange={setOpen}
         >
-          <ChevronDownIcon
-            aria-hidden
-            className={cn(
-              "pointer-events-none absolute top-1/2 left-1 size-3 -translate-y-1/2 text-muted-foreground opacity-50 transition-transform duration-150",
-              open && "rotate-180",
-            )}
-          />
-          <span className="truncate">{triggerLabel}</span>
-          {modifier && triggerLabel && (
+          {modifier && localBase && (
             <span data-slot="va-modifier-value" className="ms-0.5 text-[0.85em] font-semibold text-primary">
               {modifier}
             </span>
           )}
-        </button>
-        {open && containerRef.current && (
-          <VAWheelPicker
-            anchor={containerRef.current}
-            id={pickerId}
-            label={t("vaPicker.label")}
-            options={pickerOptions}
-            index={highlight}
-            onIndexChange={moveHighlight}
-            onCommit={(index) => {
-              commitIndex(index)
-              triggerRef.current?.focus()
-            }}
-            onDismiss={dismissPicker}
-          />
-        )}
+        </WheelSelect>
       </div>
 
       <div

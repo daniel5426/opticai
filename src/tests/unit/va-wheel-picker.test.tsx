@@ -2,6 +2,7 @@ import React from "react"
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { VASelect } from "@/components/exam/shared/VASelect"
+import { NVJSelect } from "@/components/exam/shared/NVJSelect"
 import { VAWheelField } from "@/components/exam/shared/VAWheelField"
 import i18n from "@/localization/i18n"
 
@@ -191,5 +192,74 @@ describe("VA letter modifier buttons", () => {
   test("buttons wait for a value", () => {
     render(<VASelect value="" onChange={vi.fn()} />)
     expect((screen.getByRole("button", { name: "One more letter read (+)" }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+describe("J wheel", () => {
+  test("click, wheel, keyboard and typing choose a J value", () => {
+    const onChange = vi.fn()
+    render(<NVJSelect value="J3" onChange={onChange} />)
+    const trigger = screen.getByRole("combobox", { name: "Near vision (J)" })
+    fireEvent.click(trigger)
+    expect(highlighted()).toBe("J3")
+    fireEvent.click(screen.getByRole("option", { name: "J5" }))
+    expect(onChange).toHaveBeenLastCalledWith("J5")
+
+    fireEvent.click(trigger)
+    act(() => { fireEvent.wheel(screen.getByRole("listbox"), { deltaY: 100 }) })
+    fireEvent.keyDown(trigger, { key: "ArrowDown" })
+    fireEvent.keyDown(trigger, { key: "Enter" })
+    expect(onChange).toHaveBeenLastCalledWith("J3")
+
+    fireEvent.keyDown(trigger, { key: "1" })
+    fireEvent.keyDown(trigger, { key: "0" })
+    fireEvent.keyDown(trigger, { key: "Enter" })
+    expect(onChange).toHaveBeenLastCalledWith("J10")
+  })
+
+  test("an imported value stays visible and untouched", () => {
+    const onChange = vi.fn()
+    render(<NVJSelect value="J2-1" onChange={onChange} />)
+    const trigger = screen.getByRole("combobox")
+    expect(trigger.textContent).toBe("J2-1 (I)")
+    fireEvent.click(trigger)
+    fireEvent.pointerDown(document.body)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  test.each([["3", "4"], ["J3", "J4"], ["", "J2"]])("free-text cell %j keeps its shape", (initial, expected) => {
+    render(<VAWheelField kind="j"><input aria-label="J R" defaultValue={initial} /></VAWheelField>)
+    const input = screen.getByRole("textbox") as HTMLInputElement
+    fireEvent.click(input)
+    fireEvent.keyDown(input, { key: "ArrowUp" })
+    fireEvent.keyDown(input, { key: "Enter" })
+    expect(input.value).toBe(expected)
+  })
+})
+
+describe("opening a wheel without choosing stores nothing", () => {
+  test.each([["VA", VASelect], ["J", NVJSelect]])("%s", (_name, Field) => {
+    const onChange = vi.fn()
+    render(<Field value="" onChange={onChange} />)
+    const trigger = screen.getByRole("combobox")
+    fireEvent.click(trigger)
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole("listbox")).toBeNull()
+    fireEvent.click(trigger)
+    fireEvent.keyDown(trigger, { key: "Tab" })
+    fireEvent.click(trigger)
+    fireEvent.click(trigger)
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(trigger)
+    fireEvent.keyDown(trigger, { key: "Enter" })
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
+  test("free-text cell keeps an unknown value", () => {
+    render(<VAWheelField><input aria-label="VA R" defaultValue="4G" /></VAWheelField>)
+    const input = screen.getByRole("textbox") as HTMLInputElement
+    fireEvent.click(input)
+    fireEvent.pointerDown(document.body)
+    expect(input.value).toBe("4G")
   })
 })
