@@ -168,11 +168,27 @@ describe("VA wheel on free-text OptiTech cells", () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  test("an empty cell opens on 6/120 and stores nothing on its own", () => {
+    const { onChange, input } = renderField("")
+    fireEvent.click(input)
+    expect(screen.getByRole("option", { selected: true }).textContent).toBe("6/120")
+    fireEvent.keyDown(input, { key: "Tab" })
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   test("read-only cells never open", () => {
     const { input } = renderField("6/6", true)
     fireEvent.click(input)
     expect(screen.queryByRole("listbox")).toBeNull()
   })
+})
+
+test("an empty VA field opens on 6/120 and stores nothing on its own", () => {
+  const { onChange, trigger } = setup("")
+  fireEvent.click(trigger)
+  expect(highlighted()).toBe("6/120")
+  fireEvent.keyDown(trigger, { key: "Tab" })
+  expect(onChange).not.toHaveBeenCalled()
 })
 
 describe("VA letter modifier buttons", () => {

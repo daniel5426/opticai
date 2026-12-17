@@ -285,8 +285,8 @@ export const VASelect = memo(function VASelect({
   const quickPick = useQuickPick()
   const { t } = useTranslation()
   const containerRef = useRef<HTMLDivElement>(null)
-  // An empty field starts on normal vision, the most common result.
-  const startValue = mode === "meter" ? displayMeterVAForDistance("6/6", vaTestDistance) : "1.0"
+  // An empty field opens near the top of the chart, where the examiner starts reading.
+  const startValue = convertVA("6/120", mode, vaTestDistance)
 
   const modifierButtons = (
     <div

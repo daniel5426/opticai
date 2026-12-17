@@ -21,7 +21,7 @@ const WHEELS = {
   va: {
     label: "vaPicker.label",
     options: toOptions(sortVAOptions(VA_METER_VALUES)),
-    start: "6/6",
+    start: "6/120",
     find: (text: string) => {
       const { base } = splitModifier(text)
       return [base, `6/${base}`]
