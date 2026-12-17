@@ -228,6 +228,20 @@ class ClinicHolidayOverride(Base):
     clinic = relationship("Clinic", back_populates="holiday_overrides")
 
 
+class RequestKey(Base):
+    """A create request already carried out, so its retry returns the same record. Holds no record contents."""
+    __tablename__ = "request_keys"
+    __table_args__ = (UniqueConstraint("company_id", "scope", "key", name="uq_request_keys_company_scope_key"),)
+
+    id = Column(Integer, primary_key=True)
+    company_id = Column(Integer, ForeignKey("companies.id", ondelete="CASCADE"), nullable=False)
+    scope = Column(String(40), nullable=False)
+    key = Column(String(64), nullable=False)
+    fingerprint = Column(String(64), nullable=False)
+    record_id = Column(Integer)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class AuthSession(Base):
     __tablename__ = "auth_sessions"
 

@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { authService } from "@/lib/auth/AuthService";
 import { LegacyCopyLocalizer } from "@/localization/legacy-copy-localizer";
 import { PrintPreviewHost } from "@/components/print-preview/PrintPreviewHost";
+import { SaveConflictHost } from "@/components/SaveConflictHost";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -147,6 +148,7 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <LegacyCopyLocalizer />
         <PrintPreviewHost />
+        <SaveConflictHost />
         <Suspense fallback={<Loading label={t("loading")} />}>
           <RouterProvider router={router} />
         </Suspense>

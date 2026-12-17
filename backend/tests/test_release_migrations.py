@@ -26,6 +26,7 @@ def test_release_migrations_preserve_existing_clients_and_fit_version_table(pg_e
         for table in ('lookup_frame_supplier', 'lookup_contact_lens_supplier', 'lookup_frame_color', 'lookup_contact_lens_color'):
             connection.execute(text(f'DROP TABLE {table}'))
         connection.execute(text('DROP TABLE calendar_events'))
+        connection.execute(text('DROP TABLE request_keys'))
         connection.execute(text('DROP TABLE exam_layout_clinic_activation'))
         connection.execute(text('ALTER TABLE exam_layouts DROP COLUMN company_id, DROP COLUMN canonical_layout_id'))
         connection.execute(text('ALTER TABLE users DROP COLUMN google_token_key_id'))

@@ -1,4 +1,6 @@
 import { notifyRecordWrite } from "./record-changes";
+import type { ApiResult } from "./api-error";
+import { hasUnsavedWork } from "./unsaved-work";
 import { appendClientSearchParams, type ClientSearchFields } from "./client-search-fields";
 import type { InventoryImportPreview, InventoryImportRow, ImportDiagnostic } from './inventory-import';
 import { normalizeApiBaseUrl } from '@/services/api-base-url';
@@ -75,12 +77,20 @@ function getFallbackApiBaseUrl(baseUrl: string): string | null {
   }
 }
 
-interface ApiResponse<T> {
-  data?: T;
-  error?: string;
-  errorDetail?: unknown;
-  status?: number;
-  aborted?: boolean;
+type ApiResponse<T> = ApiResult<T>;
+
+type RefreshResult = 'refreshed' | 'rejected' | 'unavailable';
+
+// Long jobs and uploads report their own progress; everything else must answer.
+const UNTIMED_ENDPOINTS = /^\/(ai|agent|supply|scanner|campaigns|table-exports|migration|migration-source-data|clinics\/\d+\/data-prune)(\/|$)/;
+const REQUEST_TIMEOUT_MS = 90_000;
+
+/** A successful answer may have no body (204), and that is not an error. */
+async function readAnswer(response: Response): Promise<any> {
+  if (response.status === 204) return undefined;
+  if (typeof response.text !== 'function') return response.json();
+  const body = await response.text();
+  return body ? JSON.parse(body) : undefined;
 }
 
 export interface SubscriptionSummary {
@@ -134,7 +144,7 @@ class ApiClient {
   private refreshToken: string | null = null;
   private clinicTrustToken: string | null = null;
   private clinicTrustClinicId: number | null = null;
-  private refreshTokenPromise: Promise<boolean> | null = null;
+  private refreshTokenPromise: Promise<RefreshResult> | null = null;
   private sessionVersion = 0;
 
   private emitTrashCreated(endpoint: string, options: RequestInit, data: any) {
@@ -182,47 +192,71 @@ class ApiClient {
     return payload.exp <= now + bufferSeconds;
   }
 
+  /** The browser tabs of one app share their sign-in; only the token of the same staff member may be reused. */
+  private adoptStoredSession(): boolean {
+    if (typeof localStorage === 'undefined') return false;
+    const access = localStorage.getItem('auth_token');
+    const refresh = localStorage.getItem('auth_refresh_token');
+    if (!access || !refresh || refresh === this.refreshToken) return false;
+    const stored = this.decodeJwt(access);
+    const own = this.token ? this.decodeJwt(this.token) : null;
+    if (own && (stored?.user_id !== own.user_id || stored?.clinic_id !== own.clinic_id)) return false;
+    this.token = access;
+    this.refreshToken = refresh;
+    return true;
+  }
+
   private async refreshTokenIfPossible(): Promise<boolean> {
+    return await this.refreshSession() === 'refreshed';
+  }
+
+  private async refreshSession(): Promise<RefreshResult> {
     if (this.refreshTokenPromise) {
       return this.refreshTokenPromise;
     }
 
     const sessionVersion = this.sessionVersion;
-    const refreshPromise = (async (): Promise<boolean> => {
+    const exchange = async (): Promise<RefreshResult> => {
       try {
+        // Another tab may have renewed the session already; its token replaced ours.
+        if (this.adoptStoredSession() && this.token && !this.isTokenExpiringSoon(this.token, 5)) return 'refreshed';
         if (!this.refreshToken && typeof localStorage !== 'undefined') {
           this.refreshToken = localStorage.getItem('auth_refresh_token');
         }
-        if (!this.refreshToken) return false;
+        if (!this.refreshToken) return 'rejected';
 
-        const url = `${this.baseUrl}/auth/refresh`;
-        const res = await fetch(url, {
+        const res = await fetch(`${this.baseUrl}/auth/refresh`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ refresh_token: this.refreshToken })
         });
-        if (!res.ok) return false;
+        // Only the server's refusal ends a session. An outage does not.
+        if (!res.ok) return res.status === 401 || res.status === 403 ? 'rejected' : 'unavailable';
 
         const data = await res.json();
         if (data?.access_token && data?.refresh_token) {
           if (sessionVersion !== this.sessionVersion) {
             this.revokeSession(data.access_token);
-            return false;
+            return 'rejected';
           }
           this.storeSessionTokens(data.access_token, data.refresh_token);
-          return true;
+          return 'refreshed';
         }
-        return false;
+        return 'unavailable';
       } catch {
-        return false;
+        return 'unavailable';
       }
-    })();
+    };
+    // A refresh token works once, so only one tab may exchange it at a time.
+    const refreshPromise: Promise<RefreshResult> = typeof navigator !== 'undefined' && navigator.locks
+      ? navigator.locks.request('prysm-session-refresh', exchange)
+      : exchange();
 
     this.refreshTokenPromise = refreshPromise;
     try {
       return await refreshPromise;
     } catch {
-      return false;
+      return 'unavailable';
     } finally {
       if (this.refreshTokenPromise === refreshPromise) {
         this.refreshTokenPromise = null;
@@ -338,14 +372,24 @@ class ApiClient {
       }
     }
 
+    const isWrite = !['GET', 'HEAD'].includes((options.method || 'GET').toUpperCase());
+    let timedOut = false;
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (options.signal?.aborted) abort();
+    options.signal?.addEventListener('abort', abort, { once: true });
+    const timer = isFormData || UNTIMED_ENDPOINTS.test(endpoint) ? undefined
+      : setTimeout(() => { timedOut = true; abort(); }, REQUEST_TIMEOUT_MS);
+
     try {
       const fetchOptions: RequestInit = {
         ...options,
+        signal: controller.signal,
         headers,
         cache: (options as any)?.cache ?? 'no-store',
       };
       let response = await fetch(url, fetchOptions);
-      if (!isPublicEndpoint && sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
+      if (!isPublicEndpoint && sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true, outcomeUnknown: isWrite };
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
@@ -359,15 +403,16 @@ class ApiClient {
           if (hadAuthHeader && !isPublicEndpoint && !suppressUnauthorized) {
             if (sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
             const tokenChangedDuringRequest = Boolean(this.token && this.token !== effectiveToken);
-            const hasUsableToken = tokenChangedDuringRequest || (await this.refreshTokenIfPossible());
+            const renewal = tokenChangedDuringRequest ? 'refreshed' : await this.refreshSession();
+            const hasUsableToken = renewal === 'refreshed';
             if (sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
             if (hasUsableToken && this.token) {
               headers['Authorization'] = `Bearer ${this.token}`;
               response = await fetch(url, fetchOptions);
-              if (sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
+              if (sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true, outcomeUnknown: isWrite };
               if (response.ok) {
-                const data = await response.json();
-                if (sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
+                const data = await readAnswer(response);
+                if (sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true, outcomeUnknown: isWrite };
                 this.emitTrashCreated(endpoint, options, data);
                 return { data };
               }
@@ -378,8 +423,11 @@ class ApiClient {
                 return { error: typeof detail === 'string' ? (detail.startsWith('companyClients.') ? i18n.t(detail) : detail) : (detail?.code || `HTTP ${response.status}`), errorDetail: detail, status: response.status };
               }
             }
-            this.clearToken();
-            try {
+            // The server could not be asked; keep the session and let the caller retry.
+            if (renewal === 'unavailable') return { error: 'HTTP 503', status: 503 };
+            this.dropTokens();
+            // An open form with unsaved work stays in place while its owner signs in again.
+            if (!hasUnsavedWork()) try {
               if (typeof localStorage !== 'undefined') {
                 localStorage.removeItem('currentUser');
                 localStorage.removeItem('currentUserId');
@@ -398,16 +446,17 @@ class ApiClient {
         return { error: typeof detail === 'string' ? (detail.startsWith('companyClients.') ? i18n.t(detail) : detail) : (detail?.code || `HTTP ${response.status}`), errorDetail: detail, status: response.status };
       }
 
-      const data = await response.json();
-      if (!isPublicEndpoint && sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
+      const data = await readAnswer(response);
+      if (!isPublicEndpoint && sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true, outcomeUnknown: isWrite };
       this.emitTrashCreated(endpoint, options, data);
       return { data };
     } catch (error) {
       // A caller cancelled the request; this is not a network failure.
       if ((!isPublicEndpoint && sessionVersion !== this.sessionVersion) ||
-          (error instanceof DOMException && error.name === 'AbortError')) {
-        return { error: 'aborted', aborted: true };
+          (!timedOut && error instanceof DOMException && error.name === 'AbortError')) {
+        return { error: 'aborted', aborted: true, outcomeUnknown: isWrite };
       }
+      if (timedOut) return { error: 'timeout', outcomeUnknown: isWrite };
       const fallbackBaseUrl = getFallbackApiBaseUrl(this.baseUrl);
       if (fallbackBaseUrl) {
         try {
@@ -434,7 +483,10 @@ class ApiClient {
           detail: { isNetworkError: true, error } 
         }));
       }
-      return { error: error instanceof Error ? error.message : 'Network error' };
+      return { error: error instanceof Error ? error.message : 'Network error', outcomeUnknown: isWrite };
+    } finally {
+      clearTimeout(timer);
+      options.signal?.removeEventListener('abort', abort);
     }
   }
 
@@ -478,6 +530,17 @@ class ApiClient {
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem('auth_token');
       localStorage.removeItem('auth_refresh_token');
+    }
+  }
+
+  /** Forget a session the server refused, without signing out another tab that has a newer one. */
+  private dropTokens() {
+    const stored = typeof localStorage === 'undefined' ? null : localStorage.getItem('auth_refresh_token');
+    const replaced = stored && stored !== this.refreshToken ? localStorage.getItem('auth_token') : null;
+    this.clearToken();
+    if (stored && replaced) {
+      localStorage.setItem('auth_token', replaced);
+      localStorage.setItem('auth_refresh_token', stored);
     }
   }
 

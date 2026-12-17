@@ -3,7 +3,11 @@
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import ORJSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from services.write_rejections import report_rejected_write
 from services.agent_transport import ClinicGZipMiddleware
 from services.agent_privacy import AgentPrivacyMiddleware
 import logging
@@ -64,6 +68,19 @@ app = FastAPI(
     default_response_class=ORJSONResponse,
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def report_refused_request(request, exc):
+    report_rejected_write(request, exc.status_code, exc.detail)
+    return await http_exception_handler(request, exc)
+
+
+@app.exception_handler(RequestValidationError)
+async def report_invalid_request(request, exc):
+    report_rejected_write(request, 422, exc.errors())
+    return await request_validation_exception_handler(request, exc)
+
 
 app.add_middleware(AgentPrivacyMiddleware)
 
