@@ -178,6 +178,26 @@ describe('B8 and D1: payments of an invoice', () => {
     expect(vi.mocked(apiClient.createBillingPayment).mock.calls[2][2]).not.toBe(keys[0]);
   });
 
+  test('a payment that is found in the history after its reply was lost is done, and the next one is new', async () => {
+    vi.mocked(apiClient.getBillingPayments).mockResolvedValue({ data: [] });
+    vi.mocked(apiClient.createBillingPayment).mockImplementation(async (_billing, sent) => {
+      vi.mocked(apiClient.getBillingPayments).mockResolvedValue({ data: [{ ...sent, id: 1, billing_id: 50, currency: 'ILS' }] } as any);
+      return { error: 'timeout', outcomeUnknown: true } as any;
+    });
+    wrap(<Invoice />);
+    await userEvent.click(screen.getByRole('button', { name: i18n.t('orderGroupAddPayment') }));
+    await enter('20');
+    await userEvent.click(add());
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(i18n.t('orderGroupPaymentSaved')));
+    expect(toast.error).not.toHaveBeenCalled();
+    if (!screen.queryByRole('menu')) await userEvent.click(screen.getByRole('button', { name: i18n.t('orderGroupAddPayment') }));
+    await enter('20');
+    await userEvent.click(add());
+    await waitFor(() => expect(apiClient.createBillingPayment).toHaveBeenCalledTimes(2));
+    const keys = vi.mocked(apiClient.createBillingPayment).mock.calls.map(call => call[2]);
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+
   test.each(['he', 'en', 'fr'] as const)('a history that cannot be read is an error with Retry, not an unpaid invoice (%s)', async locale => {
     await i18n.changeLanguage(locale);
     vi.mocked(apiClient.getBillingPayments).mockResolvedValue({ error: 'Unavailable', status: 503 });

@@ -183,9 +183,9 @@ def group_dicts(db, groups):
     return results
 
 
-def validate_client(db, user, client_id, clinic_id):
+def validate_client(db, user, client_id, clinic_id, hold=False):
     """The client an order belongs to: when the file was merged meanwhile, the one that stayed."""
-    client = get_scoped_client(db, user, client_id)
+    client = get_scoped_client(db, user, client_id, hold=hold)
     assert_record_clinic(db, user, clinic_id)
     return client
 
@@ -368,7 +368,10 @@ def save_group(db, user, payload, group_id=None, creation_key=None, *, commit=Tr
         clinic_id = payload.get("clinic_id")
         assert_record_clinic(db, user, clinic_id, write=True)
         payer_id = payload.get("payer_client_id")
-        payer_id = validate_client(db, user, payer_id, clinic_id).id
+        # Only a new group: an existing one is locked, and a merge takes its locks in the other order.
+        clients = {payer_id, *(entry.get("order", {}).get("client_id") for entry in payload.get("entries", []))}
+        held = {client_id: validate_client(db, user, client_id, clinic_id, hold=True).id for client_id in sorted(clients - {None})}
+        payer_id = held.get(payer_id) or validate_client(db, user, payer_id, clinic_id).id
         group = OrderGroup(clinic_id=clinic_id, payer_client_id=payer_id, creation_key=creation_key, opened_date=date.today())
         db.add(group)
         db.flush()

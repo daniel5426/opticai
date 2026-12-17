@@ -72,7 +72,7 @@ def test_create_appointment_uses_one_commit_and_preserves_client_invalidation(mo
     monkeypatch.setattr(
         appointments_endpoint,
         "apply_clinic_user_scope",
-        lambda _db, _user, _data: payload.copy(),
+        lambda _db, _user, _data, **_scope: payload.copy(),
     )
     monkeypatch.setattr(
         appointments_endpoint,

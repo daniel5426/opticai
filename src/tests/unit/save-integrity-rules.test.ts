@@ -45,6 +45,17 @@ describe('leaving', () => {
   });
 });
 
+describe('links', () => {
+  it('lead to a page that exists: an unknown /clients/… address opens as a broken client file', () => {
+    const routes = new Set([...read('src/routes/routes.tsx').matchAll(/^  +path: "([^"]+)"/gm)].map(match => match[1]));
+    // "new" is a value the record pages understand. FamiliesPage is not reachable: families are shown inside the clients page.
+    const used = src.filter(({ file }) => file !== 'src/pages/FamiliesPage.tsx')
+      .flatMap(({ file, text }) => [...text.matchAll(/\bto(?:=\{?|: ?)["'](\/[^"'?]*)["']/g)].map(match => ({ file, to: match[1] })));
+    expect(used.length).toBeGreaterThan(50);
+    expect(used.filter(({ to }) => !routes.has(to) && !to.endsWith('/new'))).toEqual([]);
+  });
+});
+
 describe('reading', () => {
   it('reports a failed read instead of returning an empty list or a missing record', () => {
     const swallowed = src.filter(({ file }) => file.startsWith('src/lib/db/')).flatMap(({ file, text }) => readers(text)

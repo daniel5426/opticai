@@ -120,7 +120,7 @@ export function ClientMergeDialog({ clients, onClose, onMerged }: {
               <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-sm">
                 <input type="radio" name="merge-survivor" checked={survivorId === client.id} onChange={() => setSurvivorId(client.id!)} />
                 <span className="min-w-0">
-                  <bdi className="block truncate font-medium">{clientFullName(client) || fileName(client.id!)}</bdi>
+                  <span className="block truncate font-medium"><bdi>{clientFullName(client) || fileName(client.id!)}</bdi></span>
                   <span className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
                     <span>{fileName(client.id!)}</span>
                     {client.national_id && <span>{recordFieldLabel("national_id")}: <bdi dir="ltr">{client.national_id}</bdi></span>}
@@ -158,7 +158,7 @@ export function ClientMergeDialog({ clients, onClose, onMerged }: {
                       onChange={() => setChoices(current => ({ ...current, [field]: value }))} />
                     <span className="min-w-0">
                       {caption && <span className="text-muted-foreground block text-xs">{caption}</span>}
-                      <bdi className="block break-words whitespace-pre-wrap">{text}</bdi>
+                      <span className="block break-words whitespace-pre-wrap"><bdi>{text}</bdi></span>
                     </span>
                   </label>
                 )

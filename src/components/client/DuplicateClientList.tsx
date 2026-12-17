@@ -29,7 +29,6 @@ export function DuplicateClientList({ companyId }: { companyId: number }) {
 
   return (
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto" style={{ scrollbarWidth: "none" }}>
-      <p className="text-muted-foreground text-sm">{t("clientRecords.merge.listHint")}</p>
       {groups.isPending ? (
         Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-24 w-full rounded-lg" />)
       ) : !groups.data ? (

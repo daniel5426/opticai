@@ -221,6 +221,30 @@ Normal entry to the main agent page starts a new conversation. Expanding a visib
 
 Migration note: Not needed; existing server conversations and local storage are preserved. This changes frontend selection defaults without a schema or API change.
 
+## Release v1.0.118
+
+Saves can no longer disappear or land on the wrong record. Every form keeps its own record
+and sends only what changed, creates carry a request key, failed loads show an error, the
+app asks before leaving unsaved work, and the desktop keeps recovery copies of unsaved exams.
+See [save integrity](docs/exec-plans/completed/save-integrity.md).
+
+Migration note — Apply additive `0085_request_keys` through the API pre-deploy gate. It
+creates one empty table and rewrites no data. Deploy the API before web and desktop: the new
+client creation flows need `POST /clients/duplicates`. Older desktops keep their
+request formats and stay accepted, but they keep the old save problems until they update.
+Ask clinics to save open work before pressing "Restart now", because the old version closes
+without asking. Clients merged before this release are unaffected.
+
+The API logs refused writes as `write_rejected` with route, status, code and field names,
+never values. Ten within 10 minutes log `write_rejections_high` and email the accounts in
+`OWNER_USER_IDS` through Resend, at most once every 6 hours.
+
+Qualification: the save-integrity backend tests now in Backend CI, the full web suite, and
+two-computer and merge races against a disposable PostgreSQL.
+
+Backend CI runs its tests in four processes. They were the longest check after the web tests
+were split (124 of 151 seconds in v1.0.117); locally the same tests went from 99 to 31 seconds.
+
 ## Release v1.0.117
 
 Includes PRs #158–#166, automatic arrival marking, the campaign upgrade, order updates

@@ -1,8 +1,41 @@
 # Save integrity plan
 
-Status: proposed, 2026-12-17. No code changed yet.
+Status: implemented for release v1.0.118, 2026-12-17. What was built is in "As built"; the rest is the original audit and plan.
 
 Goal: what staff see as saved is stored, on the right record, once. When a save fails, they know why and lose nothing.
+
+## As built
+
+Every finding below is fixed, except the limits listed at the end of this section.
+
+**Where the rules live**
+
+- Exam forms keep their own original, token and draft (`src/hooks/exam/useExamSave.ts`, `src/lib/exam-draft.ts`). Other forms use `src/hooks/shared/useSaveController.ts` and send changed fields with the values they started from.
+- `src/lib/api-error.ts` separates rejected from unknown. Reads throw, and lists show `LoadError` with Retry.
+- `src/hooks/shared/useUnsavedChanges.ts` with `src/lib/desktop-leave-guard.ts` asks before navigation, closing, updating, reloading and signing out.
+- `SaveConflictHost.tsx` shows both values when two people changed the same field.
+- `src/tests/unit/save-integrity-rules.test.ts` blocks the old patterns: save state read from the query cache, reads that return an empty list on error, a desktop history that does not ask before leaving, and links to pages that do not exist.
+
+**Recovery of unsaved exams (desktop only)**
+
+- While an exam is being edited, a copy is written to the computer every few seconds and kept for 7 days, even after a successful save. It is encrypted on disk (on Windows with the Windows account, on Mac with a key file in the app folder), limited to 300 copies, and closed copies are removed first.
+- Anyone in the same clinic who can edit exams can open a copy on that computer. Nothing is restored automatically: staff see what is in the copy and decide.
+
+**Decisions made while building**
+
+- Migration: only `0085_request_keys`. One settings row per clinic and one open shift per worker are enforced by locking the parent row, not by new constraints.
+- Merged clients: a new exam or order typed on the page of a client that was merged meanwhile is saved to the surviving file. Other edits to a merged client are refused with `client_merged`. Records still attached to a closed file can be edited.
+- A merge and a new record for the same client wait for each other (`get_scoped_client(..., hold=True)`), so nothing is left on the closed file.
+- Orders edited on two computers are combined when the edits touch different values (`src/lib/order-save.ts`). The same value, the payer, removed items, and an invoice both people changed are left for the user.
+- Rejected writes are logged without values (`backend/services/write_rejections.py`). Ten within 10 minutes send an email to the owners, at most once every 6 hours.
+
+**Known limits**
+
+- Older desktop versions keep the old behavior until they update. They also close without asking, so staff must save before pressing "Restart now".
+- Recovery copies exist only for exams and only in the desktop app.
+- Creating a clinic, user, campaign or manual shift has no request key.
+- A campaign changed elsewhere is refused with "preview expired". Its schedule fields are not covered by the leave question.
+- An invoice changed by two people still needs a reload.
 
 ## Incident
 
@@ -169,4 +202,4 @@ Order, invoice and stock saves commit together under a lock with a revision chec
 
 ## Not covered
 
-Migration tools, WhatsApp, the payment provider side, Google Calendar sync internals, trash restore after a merge, and live desktop runs.
+Migration tools, WhatsApp, the payment provider side, Google Calendar sync internals, and trash restore after a merge.

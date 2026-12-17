@@ -6,7 +6,7 @@ import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } fr
 
 // A server with the real save rules: one token per stored version, a repeated request key returns the first exam.
 const api = vi.hoisted(() => ({ exams: {} as Record<number, any>, keys: {} as Record<string, number>, saves: [] as any[], version: 0,
-  loads: [] as number[], failLoads: false, reply: 'ok' as 'ok' | 'lost' | 'offline' | 'refused', hold: null as null | Promise<void>, props: null as any, layouts: [] as any[] }));
+  loads: [] as number[], failLoads: false, reply: 'ok' as 'ok' | 'lost' | 'offline' | 'refused', hold: null as null | Promise<void>, holdLoad: null as null | Promise<void>, props: null as any, layoutMenu: null as any, layouts: [] as any[] }));
 
 vi.mock('@/lib/api-client', () => {
   const answer = (exam: any, extra: object) => ({ data: structuredClone({ exam: exam.exam, instances: exam.instances, save_token: exam.save_token, ...extra }) });
@@ -14,7 +14,9 @@ vi.mock('@/lib/api-client', () => {
     getExamPageData: async (id: number) => {
       api.loads.push(id);
       if (api.failLoads) return { error: 'HTTP 500', status: 500 };
-      return api.exams[id] ? { data: structuredClone({ ...api.exams[id], available_layouts: api.layouts }) } : { error: 'not found', status: 404 };
+      const exam = api.exams[id] && structuredClone({ ...api.exams[id], available_layouts: api.layouts });
+      await api.holdLoad;
+      return exam ? { data: exam } : { error: 'not found', status: 404 };
     },
     saveExamWorkspace: async (id: number | undefined, request: any, key: string) => {
       const payload = structuredClone(request);
@@ -59,7 +61,7 @@ vi.mock('@/contexts/ClientSidebarContext', () => ({ useClientSidebar: () => ({ c
 vi.mock('@/components/site-header', () => ({ SiteHeader: () => null }));
 vi.mock('@/layouts/ClientSpaceLayout', () => ({ ClientSpaceLayout: ({ children }: any) => <div>{children}</div> }));
 vi.mock('@/components/exam/ExamOrderMenu', () => ({ ExamOrderMenu: () => null }));
-vi.mock('@/components/exam/LayoutSelectorDropdown', () => ({ LayoutSelectorDropdown: () => null }));
+vi.mock('@/components/exam/LayoutSelectorDropdown', () => ({ LayoutSelectorDropdown: (props: any) => { api.layoutMenu = props; return null; } }));
 vi.mock('@/components/exam/ExamLayoutRenderer', () => ({ ExamLayoutRenderer: (props: any) => {
   api.props = props;
   return <output data-testid="cards">{['objective-o1', 'notes-n1'].map(key => JSON.stringify(measured(props.examFormData[key]))).join('')}</output>;
@@ -122,7 +124,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-17T09:00:00'));
   Object.assign(api, { exams: { 7: stored(7, 2, { r_sph: '-1.00', l_sph: '-1.50' }), 8: stored(8, 2, { r_sph: '-8.00' }), 9: stored(9, 4, { r_sph: '-9.00' }) },
-    keys: {}, saves: [], loads: [], version: 0, failLoads: false, reply: 'ok', hold: null, props: null, layouts: [{ id: 5, name: 'Layout', layout_data: layoutData, is_group: false, children: [] }] });
+    keys: {}, saves: [], loads: [], version: 0, failLoads: false, reply: 'ok', hold: null, holdLoad: null, props: null, layouts: [{ id: 5, name: 'Layout', layout_data: layoutData, is_group: false, children: [] }] });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); kept.clear(); delete (window as any).electronAPI; });
 
@@ -170,6 +172,18 @@ describe('two computers', () => {
     expect(shown()).toContain('-5.00');
     await edit(); await change('objective-o1', 'l_sph', '-5.50'); await save();
     expect(serverCard(7)).toEqual({ r_sph: '-5.00', l_sph: '-5.50' });
+  });
+
+  it('does not go back to the older exam when the check for a newer one answers after a save', async () => {
+    await open('/clients/2/exams/7'); await go('/clients/2'); await wait(2 * MINUTE);
+    let finish!: () => void;
+    api.holdLoad = new Promise(resolve => { finish = resolve; });
+    await go('/clients/2/exams/7');
+    await edit(); await change('objective-o1', 'r_sph', '-4.00');
+    api.holdLoad = null; await save();
+    await act(async () => finish()); await wait(500);
+    expect(serverCard(7)).toMatchObject({ r_sph: '-4.00' });
+    expect(shown()).toContain('-4.00');
   });
 
   it('stores both changes when they touch different cards', async () => {
@@ -282,6 +296,28 @@ describe('leaving with unsaved work', () => {
     await change('objective-o1', 'r_sph', '-1.25'); await save();
     act(() => router.history.back()); await wait(300);
     expect(path()).toBe('/clients/2');
+  });
+});
+
+describe('the "all data" view', () => {
+  it('keeps storing edits after the save that created the exam', async () => {
+    await open('/clients/2/exams/new?layoutId=5');
+    await change('objective-o1', 'r_sph', '+1.00');
+    await press(/כל הנתונים/); await save();
+    await change('objective-o1', 'r_sph', '+7.00'); await save();
+    expect(serverCard(100)).toMatchObject({ r_sph: '+7.00' });
+  });
+
+  it('keeps storing edits to a layout that was just added, and to the others', async () => {
+    api.layouts.push({ id: 6, name: 'Second', is_group: false, children: [],
+      layout_data: JSON.stringify({ version: 2, grid: { columns: 24 }, items: [{ id: 's1', type: 'subjective', x: 0, y: 0, w: 12 }] }) });
+    await open('/clients/2/exams/7'); await edit();
+    await act(async () => { await api.layoutMenu.onSelectLayout(6); }); await wait(300);
+    await change('subjective-s1', 'r_sph', '+2.00');
+    await press(/כל הנתונים/); await save();
+    await change('subjective-s1', 'r_sph', '+9.00'); await change('objective-o1', 'l_sph', '-7.00'); await save();
+    expect(api.exams[7].instances.map((row: any) => [measured(row.exam_data['objective-o1']).l_sph, measured(row.exam_data['subjective-s1']).r_sph]))
+      .toEqual([['-7.00', undefined], [undefined, '+9.00']]);
   });
 });
 

@@ -1244,9 +1244,11 @@ function ExamForm({
     setImportedLayoutWidth({});
     // The stored exam, when it turned out to be newer than the copy shown first.
     let refreshed: any;
-    const checkStoredExam = async () => {
+    const checkStoredExam = async (shown: string | undefined) => {
       try {
         const stored = await getExamPageData(Number(examId));
+        // Saved here while this answer was on its way: what is on screen is newer.
+        if (session.current.page?.save_token !== shown) return;
         if (cancelled || (!stored && dirtyRef.current())) return;
         if (stored && stored.save_token === session.current.page?.save_token) {
           queryClient.setQueryData(examPageDataQueryKey(Number(examId)), session.current.page);
@@ -1509,7 +1511,7 @@ function ExamForm({
             if (cancelled) return;
             if (refreshed) queryClient.setQueryData(pageDataKey, refreshed);
           } else if (!merged && (copy!.isInvalidated || Date.now() - copy!.dataUpdatedAt > FRESH_COPY_MS)) {
-            void checkStoredExam();
+            void checkStoredExam(prefetched.save_token);
           }
           // Every view of the exam (layout tabs, imported data, OptiTech cards) reads the notes without the import's label.
           const pageData = examPageView(refreshed ?? prefetched);

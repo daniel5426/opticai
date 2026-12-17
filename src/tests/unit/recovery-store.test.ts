@@ -48,6 +48,15 @@ it('deletes copies after seven days and keeps a limited number', () => {
   expect(store.list(3)).toHaveLength(300);
 });
 
+it('lets go of copies of saved work before work that was never saved', () => {
+  const store = createRecoveryStore(directory, seal('me'));
+  const unsaved = copy(3, Date.now() - 60_000);
+  store.save(unsaved, '{}');
+  for (let index = 0; index < 305; index += 1) store.save({ ...copy(3, Date.now()), closed: 'saved' }, '{}');
+  expect(store.list(3)).toHaveLength(300);
+  expect(store.read(3, unsaved.id)).not.toBeNull();
+});
+
 it('survives damaged files, another account and bad input', () => {
   const info = copy(3);
   createRecoveryStore(directory, seal('me'), () => 2_000).save(info, '{}');

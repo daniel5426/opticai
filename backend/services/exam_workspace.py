@@ -68,7 +68,7 @@ def save_workspace(db, user, payload, request, exam_id=None, creation_key=None):
             if not fields.get("client_id"):
                 raise HTTPException(422, "client_id is required")
             # An exam typed while the file was merged into another belongs to the file that stayed.
-            fields = {**fields, "client_id": get_scoped_client(db, user, fields["client_id"]).id}
+            fields = {**fields, "client_id": get_scoped_client(db, user, fields["client_id"], hold=True).id}
             exam = OpticalExam(**apply_clinic_user_scope(db, user, fields),
                                creation_key=creation_key, creation_request_hash=fingerprint)
             db.add(exam)
@@ -83,7 +83,7 @@ def save_workspace(db, user, payload, request, exam_id=None, creation_key=None):
             for identity in ("client_id", "clinic_id"):
                 if identity in fields and fields[identity] != getattr(exam, identity):
                     raise HTTPException(422, "Exam identity cannot change")
-            scoped = apply_clinic_user_scope(db, user, {**exam_dict(exam), **fields})
+            scoped = apply_clinic_user_scope(db, user, {**exam_dict(exam), **fields}, current_client_id=exam.client_id)
             for key in fields:
                 if key not in ("id", "company_id", "client_id", "clinic_id"):
                     setattr(exam, key, scoped[key])

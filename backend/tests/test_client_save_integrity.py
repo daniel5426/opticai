@@ -189,6 +189,20 @@ def test_an_exam_or_order_typed_during_the_merge_goes_to_the_file_that_stayed(s)
     assert (edited.status_code, edited.json()["client_id"], edited.json()["test_name"]) == (200, kept["id"], "y")
 
 
+def test_records_left_on_a_merged_file_can_still_be_edited(s):
+    """Older merges, and a record stored in the same moment as a merge, left records on the closed file."""
+    kept, old = make(s, first_name="Kept"), make(s)
+    visit = booked(s, client_id=old["id"])
+    exam = s.http.post("/exams/workspace", headers=key("left"), json={"exam": {"client_id": old["id"], "clinic_id": s.b.id, "exam_date": "2026-12-01", "test_name": "x"},
+                       "instances": [], "removed_instance_ids": []}).json()
+    s.db.get(Client, old["id"]).merged_into_client_id = kept["id"]
+    s.db.commit()
+    changed = s.http.put(f"/appointments/{visit['id']}", json={"note": "late"})
+    assert (changed.status_code, changed.json()["note"]) == (200, "late"), changed.text
+    saved = s.http.patch(f"/exams/{exam['exam']['id']}/workspace", json={"exam": {"test_name": "typed"}, "instances": [], "removed_instance_ids": [], "save_token": exam["save_token"]})
+    assert (saved.status_code, saved.json()["exam"]["test_name"]) == (200, "typed"), saved.text
+
+
 # C3, C8: one request creates one record.
 
 def new_client_request(s, time="10:00", **client):

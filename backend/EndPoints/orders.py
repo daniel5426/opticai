@@ -515,7 +515,7 @@ def create_order(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    payload = _prepare_model_payload(db, current_user, Order, order.dict())
+    payload = _prepare_model_payload(db, current_user, Order, order.dict(), new_record=True)
     db_order = Order(**payload)
     db.add(db_order)
     ensure_standalone_group(db, db_order, isinstance(db_order, ContactLensOrder))
@@ -722,7 +722,7 @@ def filter_model_data(model, data: Dict[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in data.items() if k in columns}
 
 
-def _prepare_model_payload(db: Session, current_user: User, model, data: Dict[str, Any]) -> Dict[str, Any]:
+def _prepare_model_payload(db: Session, current_user: User, model, data: Dict[str, Any], **scope) -> Dict[str, Any]:
     payload = filter_model_data(model, data)
     if "user_id" in {c.name for c in model.__table__.columns} and "user_id" not in payload:
         payload["user_id"] = None
@@ -734,7 +734,7 @@ def _prepare_model_payload(db: Session, current_user: User, model, data: Dict[st
                 payload[column.name] = date.fromisoformat(payload[column.name])
             except (TypeError, ValueError):
                 raise HTTPException(status_code=422, detail=f"Invalid date for {column.name}")
-    payload = apply_clinic_user_scope(db, current_user, payload)
+    payload = apply_clinic_user_scope(db, current_user, payload, **scope)
     if "supply_in_clinic_id" in payload:
         if payload["supply_in_clinic_id"] == "":
             payload["supply_in_clinic_id"] = None
@@ -757,7 +757,7 @@ def _prepare_update_payload(db: Session, current_user: User, db_obj, model, data
         return update
     candidate = {c.name: getattr(db_obj, c.name) for c in model.__table__.columns}
     candidate.update(update)
-    scoped_candidate = _prepare_model_payload(db, current_user, model, candidate)
+    scoped_candidate = _prepare_model_payload(db, current_user, model, candidate, current_client_id=db_obj.client_id)
     return {k: scoped_candidate[k] for k in update if k in scoped_candidate}
 
 
@@ -865,7 +865,7 @@ def upsert_order_full(
             if key != "id":
                 setattr(db_order, key, value)
     else:
-        db_order = Order(**_prepare_model_payload(db, current_user, Order, order_data))
+        db_order = Order(**_prepare_model_payload(db, current_user, Order, order_data, new_record=True))
         db.add(db_order)
     db.flush()
 
@@ -915,7 +915,7 @@ def create_contact_lens_order(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    payload = _prepare_model_payload(db, current_user, ContactLensOrder, order.dict())
+    payload = _prepare_model_payload(db, current_user, ContactLensOrder, order.dict(), new_record=True)
     db_order = ContactLensOrder(**payload)
     db.add(db_order)
     ensure_standalone_group(db, db_order, isinstance(db_order, ContactLensOrder))
@@ -1036,7 +1036,7 @@ def upsert_contact_lens_order_full(
                 setattr(db_order, key, value)
     else:
         db_order = ContactLensOrder(
-            **_prepare_model_payload(db, current_user, ContactLensOrder, order_data)
+            **_prepare_model_payload(db, current_user, ContactLensOrder, order_data, new_record=True)
         )
         db.add(db_order)
     db.flush()

@@ -389,6 +389,9 @@ export function useExamSave({
         if (!saved) return;
         const remap = (id: number | string) => keys[String(id)] ?? Number(id);
         const nextActive = currentActiveInstanceId != null ? remap(currentActiveInstanceId) : null;
+        // The "all data" view keeps where each card is stored; a layout saved for the first time has a new id now.
+        const sources = fullDataSourcesRef.current[VIRTUAL_FULL_DATA_TAB_ID] || {};
+        for (const key of Object.keys(sources)) if (sources[key] != null) sources[key] = remap(sources[key]!);
         const page: ExamPage = { ...asPage(saved, base, mine.tabs), chosen_active_instance_id: nextActive };
         queryClient.setQueryData(examPageDataQueryKey(saved.exam.id!), page);
         syncSavedClientExam(queryClient, saved.exam, config.dbType);

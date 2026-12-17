@@ -31,7 +31,7 @@ import { useUser } from '@/contexts/UserContext';
 import { getClientById } from '@/lib/db/clients-db';
 import { inputSyncManager } from '@/components/exam/shared/OptimizedInputs';
 import { billingOnlyLines, groupRequest, applySuggestion, applySourcePrice, hasCode, loadOrderGroupCapabilities, maybeStored, onlyPaymentsChanged, refusedLine, setLensBillingLayout, settleLineAmounts, type BillingSourceSlot, type OrderGroup, type GroupEntry, type GroupLineItem, type EntryHandle, type OrderKind } from '@/lib/order-groups';
-import { continueSave, linesFor, mayFollowLostSave, recoverSave, resendLost, sendSave, type GroupSave, type UnconfirmedSave } from '@/lib/order-save';
+import { continueSave, linesFor, mayFollowLostSave, mergeOrderSave, recoverSave, resendLost, sendSave, type GroupSave, type UnconfirmedSave } from '@/lib/order-save';
 import type { Billing, BillingPayment, Client } from '@/lib/db/schema-interface';
 import { printOrderGroup } from '@/lib/order-docx/print-order-group';
 import { exportOrderToDocx } from '@/lib/order-docx/export-order-to-docx';
@@ -51,7 +51,7 @@ interface Problem { key: string; values?: Record<string, unknown> }
 const saveProblem=(reason:unknown,sent:GroupLineItem[],shown=sent):Problem=>{
  const refused=refusedLine(reason,sent,shown);
  if(refused)return{key:refused.description?'orderGroupLineRefused':'orderGroupLineRefusedUnnamed',values:refused};
- return{key:hasCode(reason,'order_group_conflict')?'orderGroupConflict':maybeStored(reason)?'saveStatus.unknown':'orderGroupSaveError'};
+ return{key:hasCode(reason,'order_group_conflict')?'orderGroupConflictKept':maybeStored(reason)?'saveStatus.unknown':'orderGroupSaveError'};
 };
 const billingOf=(value?:string):{billing:Billing;lines:GroupLineItem[]}=>value?JSON.parse(value):{billing:{},lines:[]};
 const roundMoney=(value:number)=>Math.round(value*100)/100;
@@ -106,6 +106,8 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  const orderSavePending=()=>Boolean(recovered.current||unconfirmed.current?.lost.some(item=>item.method!=='PATCH'));
  const savedBilling=useRef('');
  const workspaceBaseline=useRef<Record<string,any>|null>(null);
+ // The orders as their forms opened, to tell what was changed here from what was changed elsewhere.
+ const openedEntries=useRef<GroupEntry[]>([]);
  const billingSaveInFlight=useRef(false);
  const [billingSaving,setBillingSaving]=useState(false);
  const paymentOffset=useRef(0);
@@ -161,7 +163,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  useEffect(()=>{void load();return()=>{loadGeneration.current++}},[load]);
  const register=useCallback((key:string,handle:EntryHandle|null)=>{if(handle)handles.current.set(key,handle);else handles.current.delete(key)},[]);
  const onChange=useCallback((key:string,snapshot:string)=>{setSnapshots(previous=>previous[key]===snapshot?previous:{...previous,[key]:snapshot})},[]);
- useEffect(()=>{if(!loading&&entries.every(entry=>handles.current.get(entry.key)?.ready)&&entries.every(entry=>snapshots[entry.key])&&(!guard.baselineInitializedRef.current||pendingBaseline.current)){workspaceBaseline.current=JSON.parse(serialized());guard.setBaseline();pendingBaseline.current=false}},[loading,snapshots,entries,billing,lines,payerId,guard.setBaseline]);
+ useEffect(()=>{if(!loading&&entries.every(entry=>handles.current.get(entry.key)?.ready)&&entries.every(entry=>snapshots[entry.key])&&(!guard.baselineInitializedRef.current||pendingBaseline.current)){workspaceBaseline.current=JSON.parse(serialized());guard.setBaseline();openedEntries.current=entries.map(entry=>({...handles.current.get(entry.key)!.serialize(),id:entry.id}));pendingBaseline.current=false}},[loading,snapshots,entries,billing,lines,payerId,guard.setBaseline]);
  useEffect(()=>()=>resetPanelMode(),[resetPanelMode]);
  const markOrderLines=(key:string,previous:GroupLineItem[],next:GroupLineItem[])=>{
   for(const item of next)if(item.source_client_key===key&&item.source_slot&&JSON.stringify(item)!==JSON.stringify(previous.find(line=>line.id===item.id)))unsavedSources.current.add(`${key}:${item.source_slot}`);
@@ -194,6 +196,8 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  const metadata=(entry:DraftEntry)=>{const snapshot=snapshots[entry.key];if(!snapshot)return entry.order;const data=JSON.parse(snapshot);return entry.kind==='regular'?data.formData:data.contactFormData};
  const save=async()=>{
   flushSync(()=>inputSyncManager.flush());if(guard.isSaveInFlight||saveController.busy.current||billingSaveInFlight.current||loading||loadFailed)return;
+  const refusedPrice=document.querySelector<HTMLInputElement>('[data-order-surface] input[name$="_price"][aria-invalid="true"]');
+  if(refusedPrice){refusedPrice.focus();toast.error(t('orderGroupPriceNegative'));return}
   if(group&&!guard.checkDirty())return;
   if(entries.some(entry=>!handles.current.get(entry.key)?.ready)){toast.error(t("orderGroupWait"));return;}
   const drafts=entries.map((entry,index)=>{const handle=handles.current.get(entry.key);if(!handle?.ready)throw new Error('orderGroupWait');return{...handle.serialize(),id:entry.id,position:index}});
@@ -210,6 +214,15 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
     const stored=await recoverSave<OrderGroup>(unconfirmed);
     if(requestGeneration!==loadGeneration.current)throw reason;
     recovered.current=stored;return send();
+   }).catch(async reason=>{
+    if(!group||!hasCode(reason,'order_group_conflict'))throw reason;
+    const latest=await groupRequest<OrderGroup>(`/${group.id}`);
+    const merged=mergeOrderSave(payload,{group,entries:openedEntries.current},latest,entry=>handles.current.get(entries.find(item=>item.id===entry.id)!.key)?.stockChanged?.()??true);
+    if(!merged||requestGeneration!==loadGeneration.current)throw reason;
+    unconfirmed.current=null;
+    const value=await sendSave<OrderGroup>(unconfirmed,`/${group.id}`,'PUT',merged);
+    toast.info(t('saveStatus.merged'));
+    return value;
    });
    if(requestGeneration!==loadGeneration.current)return;
    recovered.current=null;
@@ -323,7 +336,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
    if(maybeStored(reason)||hasCode(reason,'request_key_reused'))await refreshPayments().catch(()=>undefined);
    throw reason;
   }
- },remove:async(paymentId:number)=>{try{applyPaymentResult(await groupRequest<OrderGroup>(`/${group!.id}/payments/${paymentId}?revision=${group!.revision}`,{method:'DELETE'}));return true}catch{toast.error(t('orderGroupConflict'));return false}}};
+ },remove:async(paymentId:number)=>{try{applyPaymentResult(await groupRequest<OrderGroup>(`/${group!.id}/payments/${paymentId}?revision=${group!.revision}`,{method:'DELETE'}));return true}catch(reason){toast.error(t(saveProblem(reason,[]).key));return false}}};
  const print=async(all:boolean)=>{if(!group)return;setPrinting(true);try{const chosen=all?group.entries:group.entries.filter(entry=>entries.find(draft=>draft.key===active)?.id===entry.id);await printOrderGroup(chosen)}catch{toast.error(t('orderGroupPrintError'))}finally{setPrinting(false)}};
  const exportWord=async()=>{const entry=group?.entries.find(item=>entries.find(draft=>draft.key===active)?.id===item.id);if(!entry?.order.id)return;setPrinting(true);try{await exportOrderToDocx({orderId:entry.order.id,kind:entry.kind});toast.success(t('orderGroupExportWordDone'))}catch{toast.error(t('orderGroupExportWordError'))}finally{setPrinting(false)}};
  const reorder=(from:string,to:string)=>{setEntries(previous=>{const next=[...previous];const index=next.findIndex(entry=>entry.key===from);const target=next.findIndex(entry=>entry.key===to);if(index<0||target<0)return previous;const [entry]=next.splice(index,1);next.splice(target,0,entry);return next})};
@@ -339,7 +352,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  <div className={workspaceColumnClassName}>
  <div className="flex shrink-0 items-end gap-3">
  <OrderGroupTabs entries={tabEntries} activeKey={active} editing={editing&&!guard.isSaveInFlight} addDisabled={loading||!editable||guard.isSaveInFlight} direction={direction} onSelect={setActive} onReorder={reorder} onRemove={key=>setRemoving(entries.find(entry=>entry.key===key)||null)} onMetadataChange={(key,patch)=>handles.current.get(key)?.setMetadata(patch as Record<string, unknown>)} onAdd={setPendingKind}/>
- <SaveStatus hideSaved state={saveController.state} onRetry={()=>void save()} onReload={()=>guard.handleNavigationAttempt(()=>void load(true))}/><OrderGroupToolbar notify={activeEntry?.order.id?<NotifyClientButton key={activeEntry.key} kind={activeEntry.kind} orderId={activeEntry.order.id} latest={latestMessage(activeEntry.kind,activeEntry.order.id)} variant="outline" size="icon"/>:undefined} direction={direction} printDisabled={!group||!entries.length} printBlockedReason={guard.hasUnsavedChanges?t('orderGroupSaveBeforePrint'):undefined} printing={printing} onPrint={all=>void print(all)} onExportWord={()=>void exportWord()} billingOpen={billingOpen} billingDisabled={loading} onToggleBilling={()=>{if(billingOpen)closeSidebar();else openBillingPanel()}} editing={editing} saving={guard.isSaveInFlight} editDisabled={loading||!editable||(editing&&billingSaving)||loadFailed} onEditOrSave={()=>{if(editing)void save();else setEditing(true)}}/>
+ <SaveStatus hideSaved state={saveController.state==='conflict'?'clean':saveController.state} onRetry={()=>void save()}/><OrderGroupToolbar notify={activeEntry?.order.id?<NotifyClientButton key={activeEntry.key} kind={activeEntry.kind} orderId={activeEntry.order.id} latest={latestMessage(activeEntry.kind,activeEntry.order.id)} variant="outline" size="icon"/>:undefined} direction={direction} printDisabled={!group||!entries.length} printBlockedReason={guard.hasUnsavedChanges?t('orderGroupSaveBeforePrint'):undefined} printing={printing} onPrint={all=>void print(all)} onExportWord={()=>void exportWord()} billingOpen={billingOpen} billingDisabled={loading} onToggleBilling={()=>{if(billingOpen)closeSidebar();else openBillingPanel()}} editing={editing} saving={guard.isSaveInFlight} editDisabled={loading||!editable||(editing&&billingSaving)||loadFailed} onEditOrSave={()=>{if(editing)void save();else setEditing(true)}}/>
  </div>
  <div data-order-surface className={cn(workspaceSurfaceClassName,entries[0]?.key===active&&'rounded-ss-none')} style={{scrollbarWidth:'none'}}>
  {problem&&<div role="alert" className="flex shrink-0 items-center justify-between gap-3 border-b border-destructive/20 bg-destructive/5 px-4 py-2 text-sm text-destructive"><span>{t(problem.key,problem.values)}</span><Button variant="ghost" size="sm" onClick={()=>guard.handleNavigationAttempt(()=>void load(true))}>{t('orderGroupReload')}</Button></div>}

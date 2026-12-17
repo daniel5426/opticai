@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import i18n from '@/localization/i18n';
 import { OrderGroupGate, OrderGroupWorkspace } from '@/components/order-groups/OrderGroupWorkspace';
 import { groupRequest } from '@/lib/order-groups';
+import { mergeOrderSave } from '@/lib/order-save';
 import { apiClient } from '@/lib/api-client';
 import { ApiError } from '@/lib/api-error';
 import { toast } from 'sonner';
@@ -35,10 +36,10 @@ vi.mock('@/pages/OrderDetailPage', () => ({ LegacyOrderDetailPage: ({ workspace 
   const [notes, setNotes] = React.useState('');
   React.useEffect(() => {
     if (!workspace) return;
-    workspace.register(workspace.key, { ready: true, serialize: () => ({ client_key: workspace.key, kind: workspace.kind, order: { ...workspace.record, notes } }) });
+    workspace.register(workspace.key, { ready: true, stockChanged: () => false, serialize: () => ({ client_key: workspace.key, kind: workspace.kind, order: { ...workspace.record, notes } }) });
     workspace.onChange(workspace.key, JSON.stringify({ formData: { ...workspace.record, notes } }));
     return () => workspace.register(workspace.key, null);
-  }, [workspace?.key, workspace?.register, workspace?.onChange, notes]);
+  }, [workspace?.key, workspace?.record, workspace?.register, workspace?.onChange, notes]);
   if (!workspace) return <p>Older editor</p>;
   return <>
     <input aria-label="Order notes" value={notes} onChange={event => setNotes(event.target.value)} />
@@ -203,7 +204,7 @@ describe('B3: a new order whose reply was lost', () => {
     await newOrder(server);
     server.group = { ...server.group, revision: 4 };
     note('typed later'); saveOrder();
-    expect((await screen.findAllByText(i18n.t('orderGroupConflict'))).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(i18n.t('orderGroupConflictKept'))).length).toBeGreaterThan(0);
     expect(server.group.entries[0].order.notes).toBe('first');
   });
 
@@ -219,6 +220,105 @@ describe('B3: a new order whose reply was lost', () => {
     note('corrected'); saveOrder();
     await waitFor(() => expect(server.group?.entries[0].order.notes).toBe('corrected'));
   });
+});
+
+const changedElsewhere = (server: any, order: object, group: object = {}) => {
+  const [entry, ...others] = server.group.entries;
+  server.group = { ...server.group, ...group, revision: server.group.revision + 1, entries: [{ ...entry, order: { ...entry.order, ...order } }, ...others] };
+};
+
+describe('an order that somebody else saved while it was open', () => {
+  test('keeps both changes when they are not the same value', async () => {
+    const server = fakeServer(stored([exam]));
+    await open(); await edit();
+    changedElsewhere(server, { order_status: 'ready' }, { billing: { ...server.group.billing, prepayment_amount: 80 } });
+    note('mine'); saveOrder();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(i18n.t('orderGroupSaved')));
+    expect(server.group).toMatchObject({ revision: 3, billing: { prepayment_amount: 80 }, entries: [{ order: { notes: 'mine', order_status: 'ready' } }] });
+    expect(toast.info).toHaveBeenCalledWith(i18n.t('saveStatus.merged'));
+    expect(toast.error).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId('dirty')).toHaveTextContent('false'));
+    note('mine again'); saveOrder();
+    await waitFor(() => expect(server.group).toMatchObject({ revision: 4, entries: [{ order: { notes: 'mine again', order_status: 'ready' } }] }));
+  });
+
+  test('adds an invoice change to a payment taken meanwhile', async () => {
+    const server = fakeServer(stored([exam]));
+    await open(); await edit();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose frame' }));
+    changedElsewhere(server, {}, { billing: { ...server.group.billing, prepayment_amount: 80 } });
+    saveOrder();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(i18n.t('orderGroupSaved')));
+    expect(server.group.billing.prepayment_amount).toBe(80);
+    expect(server.group.line_items).toHaveLength(2);
+  });
+
+  test('is left to the user when both changed the invoice', async () => {
+    const server = fakeServer(stored([exam]));
+    await open(); await edit();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose frame' }));
+    changedElsewhere(server, {}, { line_items: [{ ...exam, price: 150, line_total: 150 }] });
+    saveOrder();
+    expect((await screen.findAllByText(i18n.t('orderGroupConflictKept'))).length).toBeGreaterThan(0);
+    expect(server.group.line_items).toEqual([{ ...exam, price: 150, line_total: 150 }]);
+  });
+});
+
+describe('mergeOrderSave', () => {
+  const order = { id: 1, order_status: 'new', order_data: { details: { priority: 'low', notes: null }, lens_frame_tabs: [{ id: 'a', frame: { model: 'X', color: 'red' } }, { id: 'b', frame: { model: 'Y' } }] } };
+  const group = (change: object = {}, revision = 2): any => ({ ...stored(), revision, entries: [{ id: 1, position: 0, kind: 'regular', order }, { id: 2, position: 1, kind: 'contact', order: { id: 9, r_model: 'A' } }], ...change });
+  const form = (value: any) => ({ ...value, order_data: { ...value.order_data, details: { order_status: '', ...value.order_data.details, notes: value.order_data.details.notes ?? '' } } });
+  const entries = [{ id: 1, position: 0, kind: 'regular' as const, order: form(order), inventory_selections: [] }, { id: 2, position: 1, kind: 'contact' as const, order: { id: 9, r_model: 'A' } }];
+  const frames = (color: string, model = 'Y') => ({ ...order, order_data: { ...order.order_data, lens_frame_tabs: [{ id: 'a', frame: { model: 'X', color } }, { id: 'b', frame: { model } }] } });
+  const mine = (first: any = entries[0], change: object = {}): any => ({ payer_client_id: 1, revision: 1, entries: [first, entries[1]], removed_entry_ids: [], ...change });
+  const theirs = (first: any, second: any = group().entries[1].order) => group({ entries: [{ ...group().entries[0], order: first }, { ...group().entries[1], order: second }] });
+  const merge = (payload: any, latest: any, stock = false) => mergeOrderSave(payload, { group: group({}, 1), entries }, latest, () => stock);
+
+  test('compares each side with how it was opened, deep inside the order', () => {
+    const typed = { ...entries[0], order: form(frames('blue')) };
+    const merged = merge(mine(typed), theirs(frames('red', 'Z'), { id: 9, r_model: 'B' }))!;
+    expect(merged.revision).toBe(2);
+    expect(merged.entries[0].order.order_data.lens_frame_tabs).toEqual([{ id: 'a', frame: { model: 'X', color: 'blue' } }, { id: 'b', frame: { model: 'Z' } }]);
+    expect(merged.entries[0].order.order_data.details).toEqual(typed.order.order_data.details);
+    expect(merged.entries[1].order.r_model).toBe('B');
+    expect(merged.entries[0].inventory_selections).toBeUndefined();
+  });
+
+  test('keeps both when the stored order did not have the section yet', () => {
+    const bare = { id: 1 };
+    const openedForm = [{ ...entries[0], order: { id: 1, order_data: { lens_frame_tabs: [{ id: 'mine', lens: { diameter: '' }, frame: { bridge: null } }] } } }, entries[1]];
+    const typed = { ...openedForm[0], order: { id: 1, order_data: { lens_frame_tabs: [{ id: 'mine', lens: { diameter: '' }, frame: { bridge: 18 } }] } } };
+    const stored = { id: 1, order_data: { lens_frame_tabs: [{ id: 'theirs', lens: { diameter: '70' }, frame: { bridge: '' } }] } };
+    const merged = mergeOrderSave(mine(typed), { group: { ...theirs(bare), revision: 1 }, entries: openedForm }, theirs(stored), () => false)!;
+    expect(merged.entries[0].order.order_data.lens_frame_tabs).toEqual([{ id: 'theirs', lens: { diameter: '70' }, frame: { bridge: 18 } }]);
+  });
+
+  test.each([
+    ['the same value', () => merge(mine({ ...entries[0], order: form(frames('blue')) }), theirs(frames('green')))],
+    ['the stock', () => merge(mine(), theirs(frames('green')), true)],
+    ['an order removed here', () => merge(mine(undefined, { entries: [entries[0]], removed_entry_ids: [2] }), theirs(order, { id: 9, r_model: 'B' }))],
+    ['the list of orders', () => merge(mine(), group({ entries: [group().entries[0]] }))],
+    ['the payer', () => merge(mine(), group({ payer_client_id: 3 }))],
+    ['the invoice', () => merge(mine(undefined, { billing: {}, line_items: [] }), group({ line_items: [exam] }))],
+  ])('leaves %s to the user', (_name, run) => expect(run()).toBeNull());
+
+  test('a payment taken elsewhere does not touch a new choice of stock', () => {
+    const merged = merge(mine(), group({ billing: { ...stored().billing, prepayment_amount: 50 } }), true)!;
+    expect(merged.entries[0].inventory_selections).toEqual([]);
+    expect(merged.billing).toBeUndefined();
+  });
+});
+
+test('a negative price is named instead of being dropped', async () => {
+  const server = fakeServer(stored());
+  await open(); await edit();
+  note('changed');
+  const price = Object.assign(document.createElement('input'), { name: 'frame_price' });
+  price.setAttribute('aria-invalid', 'true');
+  document.querySelector('[data-order-surface]')!.append(price);
+  saveOrder();
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith(i18n.t('orderGroupPriceNegative')));
+  expect(writes(server, 'PUT')).toHaveLength(0);
 });
 
 describe('E8: a lost reply when saving an order', () => {
@@ -240,7 +340,7 @@ describe('E8: a lost reply when saving an order', () => {
     note('changed again'); saveOrder();
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(i18n.t('orderGroupSaved')));
     expect(server.group).toMatchObject({ revision: 3, entries: [{ id: 1, order: { notes: 'changed again' } }] });
-    expect(screen.queryByText(i18n.t('orderGroupConflict'))).toBeNull();
+    expect(screen.queryByText(i18n.t('orderGroupConflictKept'))).toBeNull();
   });
 
   test('a lost billing save does not turn the next order save into a conflict', async () => {
@@ -257,9 +357,9 @@ describe('E8: a lost reply when saving an order', () => {
   test('a real change elsewhere is still a conflict', async () => {
     const server = fakeServer(stored());
     await open(); await edit();
-    server.group = { ...server.group, revision: 2 };
+    changedElsewhere(server, { notes: 'theirs' });
     note('changed'); saveOrder();
-    expect((await screen.findAllByText(i18n.t('orderGroupConflict'))).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(i18n.t('orderGroupConflictKept'))).length).toBeGreaterThan(0);
   });
 });
 
@@ -339,7 +439,7 @@ describe('B10: a payment saved while the order is open', () => {
       return { ...reply, group: structuredClone(server.group) };
     });
     await pay(); saveOrder();
-    expect((await screen.findAllByText(i18n.t('orderGroupConflict'))).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(i18n.t('orderGroupConflictKept'))).length).toBeGreaterThan(0);
     expect(server.group.entries[0].order.notes).toBe('theirs');
   });
 });

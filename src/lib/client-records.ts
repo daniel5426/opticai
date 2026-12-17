@@ -1,6 +1,8 @@
 import i18n from '@/localization/i18n';
 import { apiClient } from './api-client';
 import { fieldConflicts, saveChangedFields } from './field-changes';
+import { getClientGenderLabel } from './client-details-editor';
+import type { AppLocale } from '@/localization/locale';
 
 type Fields = Record<string, any>;
 
@@ -13,6 +15,7 @@ export function recordFieldText(field: string, value: unknown): string {
   if (typeof value === 'boolean') return i18n.t(value ? 'clientRecords.yes' : 'clientRecords.no');
   if (field === 'profile_picture') return i18n.t('clientRecords.picture');
   if (field === 'urgency_level' && i18n.exists(`clientRecords.urgency.${value}`)) return i18n.t(`clientRecords.urgency.${value}`);
+  if (field === 'gender') return getClientGenderLabel(String(value), i18n.language as AppLocale);
   const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
   return date ? `${date[3]}/${date[2]}/${date[1]}` : String(value);
 }

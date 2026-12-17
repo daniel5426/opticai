@@ -2,6 +2,7 @@ import { InventoryCountDialog as CountDialog } from "@/components/inventory/Inve
 import { useScanTarget, dispatchBarcode } from "@/lib/scanner";
 import { useKeyboardSave } from "@/hooks/shared/useKeyboardSave";
 import { SaveStatus } from "@/components/SaveStatus";
+import { LoadError } from "@/components/LoadError";
 import { useSaveController } from "@/hooks/shared/useSaveController";
 import { stableSaveJson } from "@/lib/exam-workspace";
 import { BarcodeScanButton, ProductBarcodeScan } from "@/components/inventory/BarcodeScanButton";
@@ -1540,6 +1541,9 @@ export default function InventoryPage() {
   );
   const [insightsError, setInsightsError] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const loadRequest = useRef(0);
+  const loadedClinicId = useRef<number | null>(null);
   const [search, setSearch] = useState("");
   const [scannedVariantId, setScannedVariantId] = useState<number | null>(null);
   const [category, setCategory] = useState<"all" | InventoryCategory>("all");
@@ -1650,14 +1654,22 @@ export default function InventoryPage() {
 
   const load = useCallback(async () => {
     if (!clinicId) return;
+    const request = ++loadRequest.current;
+    // Another branch's stock must never stay on screen under this branch's name.
+    if (loadedClinicId.current !== clinicId) setVariants([]);
     setLoading(true);
+    setLoadFailed(false);
     const [variantsResponse, settingsResponse] = await Promise.all([
       apiClient.getInventoryVariants(clinicId, {
         includeArchived: visibility !== "active",
       }),
       apiClient.getInventorySettings(),
     ]);
-    if (variantsResponse.data) setVariants(variantsResponse.data.items);
+    if (request !== loadRequest.current) return;
+    if (variantsResponse.data) {
+      setVariants(variantsResponse.data.items);
+      loadedClinicId.current = clinicId;
+    } else setLoadFailed(true);
     if (settingsResponse.data?.should_offer_discovery && canWrite)
       setDiscoveryOpen(true);
     if (activeTab === "insights") {
@@ -1666,6 +1678,7 @@ export default function InventoryPage() {
         clinicId,
         insightsRange,
       );
+      if (request !== loadRequest.current) return;
       if (response.error || !response.data) {
         setInsights(null);
         setInsightsError(true);
@@ -2166,7 +2179,9 @@ export default function InventoryPage() {
                 </div>
               }
             />
-            {displayedViewMode === "table" && groupByProduct ? (
+            {loadFailed ? (
+              <LoadError className="flex-1" onRetry={() => void load()} />
+            ) : displayedViewMode === "table" && groupByProduct ? (
               <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-2">
                 <InventoryTable
                   variants={paginatedSelectedProductVariants}

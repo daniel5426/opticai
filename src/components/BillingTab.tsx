@@ -275,18 +275,14 @@ export function BillingTab({
       return;
     }
 
-    setSavingNewPayment(true);
-    try {
-      const payment = {
-        amount: roundToTwoDecimals(amount),
-        paid_at: newPaymentDate || getLocalDateInputValue(),
-        kind: "payment" as const,
-      };
-      if (paymentAdapter) await paymentAdapter.create(payment, paymentKey.current());
-      else await createBillingPayment(billingId, payment, paymentKey.current());
+    const payment = {
+      amount: roundToTwoDecimals(amount),
+      paid_at: newPaymentDate || getLocalDateInputValue(),
+      kind: "payment" as const,
+    };
+    const known = paymentHistoryLoading || paymentHistoryFailed ? null : new Set(paymentHistory.map(item => item.id));
+    const recorded = (refreshed: Awaited<ReturnType<typeof refreshPaymentState>>) => {
       paymentKey.renew();
-
-      const refreshed = await refreshPaymentState();
       if (refreshed) {
         notifyPaymentChange({
           billingId,
@@ -299,12 +295,21 @@ export function BillingTab({
       setNewPaymentAmount("");
       setNewPaymentDate(getLocalDateInputValue());
       toast.success(t("orderGroupPaymentSaved"));
+    };
+    setSavingNewPayment(true);
+    try {
+      if (paymentAdapter) await paymentAdapter.create(payment, paymentKey.current());
+      else await createBillingPayment(billingId, payment, paymentKey.current());
+      paymentKey.renew();
+      recorded(await refreshPaymentState());
     } catch (error) {
+      // Show what is stored before another attempt. A payment whose reply was lost may be there already.
+      const refreshed = await refreshPaymentState();
+      if (known && maybeStored(error) && refreshed?.payments.some(item => !known.has(item.id) && item.kind === payment.kind
+        && Number(item.amount) === payment.amount && item.paid_at.slice(0, 10) === payment.paid_at)) return recorded(refreshed);
       const alreadyRecorded = hasCode(error, "request_key_reused");
       if (alreadyRecorded || hasCode(error, "payment_removed")) paymentKey.renew();
       toast.error(t(alreadyRecorded ? "orderGroupPaymentAlreadyRecorded" : maybeStored(error) ? "orderGroupPaymentUnknown" : "orderGroupPaymentError"));
-      // Show what is stored before another attempt.
-      await refreshPaymentState();
     } finally {
       setSavingNewPayment(false);
     }

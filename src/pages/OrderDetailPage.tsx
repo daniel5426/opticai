@@ -2289,6 +2289,7 @@ export function LegacyOrderDetailPage({
     workspace.register(workspace.key, {
       ready: !loading && !loadFailed,
       serialize: () => serializeEntry(workspaceRef.current!, snapshot()),
+      stockChanged: () => inventorySelectionsRef.current !== storedSelectionsRef.current,
       applySaved: entry => {
         const saved = entry.order;
         const data = saved.order_data || {};

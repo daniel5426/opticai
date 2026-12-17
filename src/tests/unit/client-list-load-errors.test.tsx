@@ -7,12 +7,14 @@ import AllAppointmentsPage from '@/pages/AllAppointmentsPage';
 import AllReferralsPage from '@/pages/AllReferralsPage';
 import ClientsPage from '@/pages/ClientsPage';
 import ClientsMergePage from '@/pages/ClientsMergePage';
+import InventoryPage from '@/pages/InventoryPage';
 import { ClientFilesTab } from '@/components/client/ClientFilesTab';
 import { ClientReferralTab } from '@/components/client/ClientReferralTab';
 
 const api = vi.hoisted(() => ({
   getAppointmentsPaginated: vi.fn(), getReferralsPaginated: vi.fn(), getFamiliesPaginated: vi.fn(),
   getClientsPaginated: vi.fn(), getReferralsByClient: vi.fn(), getFilesByClient: vi.fn(), getRecordClinics: vi.fn(), getClientDuplicateGroups: vi.fn(),
+  getInventoryVariants: vi.fn(), getInventorySettings: vi.fn(async () => ({ data: {} })),
 }));
 const search = vi.hoisted(() => ({ q: '', page: 1, sort: '', filters: '', dateScope: 'all', examName: 'all', urgency: 'all', referralType: 'all', gender: 'all', mode: 'clients' }));
 const clinic = vi.hoisted(() => ({ id: 65, company_id: 7 }));
@@ -40,7 +42,7 @@ const open = (node: React.ReactNode) => render(
 );
 const retry = () => screen.findByRole('button', { name: i18n.t('saveStatus.retry') });
 
-beforeEach(async () => { await i18n.changeLanguage('he'); Element.prototype.scrollIntoView = vi.fn(); api.getRecordClinics.mockResolvedValue({ data: [] }); });
+beforeEach(async () => { await i18n.changeLanguage('he'); Element.prototype.scrollIntoView = vi.fn(); api.getRecordClinics.mockResolvedValue({ data: [] }); api.getInventorySettings.mockResolvedValue({ data: {} }); });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 describe('a list that could not be read is an error, never "no records"', () => {
@@ -48,6 +50,7 @@ describe('a list that could not be read is an error, never "no records"', () => 
     ['appointments', api.getAppointmentsPaginated, <AllAppointmentsPage />, 'לא נמצאו תורים'],
     ['referrals', api.getReferralsPaginated, <AllReferralsPage />, 'לא נמצאו הפניות'],
     ['clients', api.getClientsPaginated, <ClientsPage />, 'לא נמצאו לקוחות'],
+    ['stock', api.getInventoryVariants, <InventoryPage />, 'אין ספקים התואמים'],
   ])('%s', async (_name, request, page, emptyText) => {
     request.mockResolvedValue(failure);
     open(page);
@@ -81,15 +84,13 @@ describe('a list that could not be read is an error, never "no records"', () => 
   });
 });
 
-it('the merge page opens on the likely duplicates, with all clients one step away', async () => {
-  api.getClientDuplicateGroups.mockResolvedValue({ data: { items: [], total: 0, has_more: false } });
-  api.getClientsPaginated.mockResolvedValue(failure);
+it('the page of likely duplicates does not call a failed search "no duplicates"', async () => {
+  api.getClientDuplicateGroups.mockResolvedValueOnce(failure).mockResolvedValue(empty);
   open(<ClientsMergePage />);
+  const button = await retry();
+  expect(screen.queryByText(i18n.t('clientRecords.merge.noneFound'))).toBeNull();
+  fireEvent.click(button);
   expect(await screen.findByText(i18n.t('clientRecords.merge.noneFound'))).toBeInTheDocument();
-  expect(api.getClientsPaginated).not.toHaveBeenCalled();
-  fireEvent.mouseDown(screen.getByRole('tab', { name: i18n.t('clientRecords.merge.allClients') }));
-  await retry();
-  expect(screen.queryByText('לא נמצאו לקוחות')).toBeNull();
 });
 
 it('a failed refresh in the background keeps the rows that are shown', async () => {

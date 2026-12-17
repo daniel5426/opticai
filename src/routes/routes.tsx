@@ -13,6 +13,7 @@ import ControlCenterSettingsPage from "../pages/ControlCenterSettingsPage";
 import ControlCenterReportsPage from "../pages/ControlCenterReportsPage";
 import SecondPage from "@/pages/SecondPage";
 import ClientsPage from "@/pages/ClientsPage";
+import ClientsMergePage from "@/pages/ClientsMergePage";
 import ClientDetailPage from "@/pages/ClientDetailPage";
 import NewClientPage from "@/pages/NewClientPage";
 import ExamDetailPage from "@/pages/ExamDetailPage";
@@ -167,6 +168,12 @@ export const NewClientRoute = createRoute({
   getParentRoute: () => RootRoute,
   path: "/clients/new",
   component: NewClientPage,
+});
+
+export const ClientsMergeRoute = createRoute({
+  getParentRoute: () => RootRoute,
+  path: "/clients/merge",
+  component: ClientsMergePage,
 });
 
 export const ClientDetailRoute = createRoute({
@@ -377,6 +384,7 @@ export const rootTree = RootRoute.addChildren([
   SecondPageRoute,
   ClientsRoute,
   NewClientRoute,
+  ClientsMergeRoute,
   ClientDetailRoute,
   ExamDetailRoute,
   OrderDetailRoute,

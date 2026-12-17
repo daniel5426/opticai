@@ -318,6 +318,8 @@ function addUserLogoutOnWindowClose(window: BrowserWindow) {
 /** False when the user stays to save. After a yes, the window closes without asking again. */
 async function confirmRestartForUpdate(): Promise<boolean> {
   leaveConfirmed = await askToLeave(mainWindow, ipcMain);
+  // The window closes at once. If the installer could not start, the app stays open and must ask again later.
+  if (leaveConfirmed) setTimeout(() => { leaveConfirmed = false; }, 10_000);
   return leaveConfirmed;
 }
 

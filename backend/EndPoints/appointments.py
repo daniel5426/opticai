@@ -38,7 +38,7 @@ def new_appointment(db: Session, current_user: User, data: dict) -> Appointment:
     """Add an appointment inside the caller's transaction, or raise when the time is taken."""
     # apply_clinic_user_scope already validates and normalizes the clinic, client,
     # and assigned user. Re-running those checks here adds remote DB round trips.
-    payload = apply_clinic_user_scope(db, current_user, data)
+    payload = apply_clinic_user_scope(db, current_user, data, new_record=True)
     payload.pop("google_calendar_event_id", None)  # Mapping is server-owned.
     if payload.get("exam_layout_id"):
         payload["exam_layout_id"] = usable_layout(

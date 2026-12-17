@@ -68,7 +68,8 @@ export function createRecoveryStore(directory: string, protection: KeyProtection
   };
 
   const prune = (known: Map<string, RecoveryInfo>) => {
-    const newest = [...known.values()].sort((a, b) => b.savedAt - a.savedAt);
+    // Over the limit, copies of work that was saved or given up go first.
+    const newest = [...known.values()].sort((a, b) => Number(Boolean(a.closed)) - Number(Boolean(b.closed)) || b.savedAt - a.savedAt);
     newest.forEach((info, index) => {
       if (index >= MAX_COPIES || now() - info.savedAt > RECOVERY_MAX_AGE_MS) forget(info.id);
     });

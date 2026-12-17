@@ -35,7 +35,7 @@ export function SaveConflictHost() {
           onChange={() => setChoices(previous => ({ ...previous, [item.key]: choice }))} />
         <span className="min-w-0">
           <span className="text-muted-foreground block text-xs">{t(`${texts}.${choice}`)}</span>
-          <bdi className="block break-words whitespace-pre-wrap">{value ? <ChangedValue value={value} other={other} /> : t('saveStatus.conflictDialog.blank')}</bdi>
+          <span className="block break-words whitespace-pre-wrap"><bdi>{value ? <ChangedValue value={value} other={other} /> : t('saveStatus.conflictDialog.blank')}</bdi></span>
         </span>
       </label>
     );

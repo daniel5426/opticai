@@ -7,7 +7,7 @@ export type OrderKind = 'regular' | 'contact';
 export interface GroupEntry { id?: number; client_key?: string; /** The user left the suggested bag number as it was; the server gives the order its own. */ bag_number_suggested?: boolean; position: number; kind: OrderKind; order: Record<string, any>; inventory_selections?: InventorySelection[] }
 export interface OrderGroup { legacy_order?: {kind: OrderKind; id: number}; id: number; clinic_id: number; payer_client_id: number; revision: number; opened_date?: string; entries: GroupEntry[]; clients: Client[]; billing: Billing | null; line_items: GroupLineItem[]; client_keys?: Record<string, number> }
 export type GroupLineItem = OrderLineItem & { source_entry_id?: number | null; source_client_key?: string; source_slot?: string | null; manually_edited?: boolean };
-export interface EntryHandle { serialize: () => GroupEntry; setMetadata: (patch: Record<string, unknown>) => void; ready: boolean; applySaved?: (entry: GroupEntry) => void }
+export interface EntryHandle { serialize: () => GroupEntry; setMetadata: (patch: Record<string, unknown>) => void; ready: boolean; applySaved?: (entry: GroupEntry) => void; /** The user picked other stock than the order holds. */ stockChanged?: () => boolean }
 export type BillingSourceSlot = InventoryComponent | 'lens_both';
 export interface EntryWorkspace { key: string; kind: OrderKind; client: Client; record: Record<string, any>; active?: boolean; editing: boolean; register: (key: string, handle: EntryHandle | null) => void; onChange: (key: string, snapshot: string) => void; lines?: GroupLineItem[]; currency?: Billing['currency']; setPrice?: (key: string, slot: BillingSourceSlot, value: number, description: string) => void; suggest: (key: string, slot: BillingSourceSlot, variant: CatalogVariant | null, quantity: number) => void; setLensBillingLayout?: (key: string, split: boolean) => void }
 
@@ -91,11 +91,16 @@ export function billingOnlyLines(items: GroupLineItem[], current: GroupLineItem[
   return [...lines, ...joined];
 }
 
+/** The content of a value: empty fields and the order of the keys do not count. */
+export const plain = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.length ? value.map(plain) : null;
+  if (!value || typeof value !== 'object') return value === '' ? null : value ?? null;
+  const filled = Object.entries(value).map(([key, item]) => [key, plain(item)] as const).filter(([, item]) => item !== null);
+  return filled.length ? Object.fromEntries(filled.sort(([a], [b]) => a.localeCompare(b))) : null;
+};
+
 /** True when the refreshed order differs from the one on screen only by its payments. */
 export function onlyPaymentsChanged(shown: OrderGroup, latest: OrderGroup): boolean {
-  const plain = (value: unknown): unknown => Array.isArray(value) ? value.map(plain)
-    : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([, item]) => item != null).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, plain(item)]))
-    : value ?? null;
   const content = (group: OrderGroup) => JSON.stringify(plain({
     payer: group.payer_client_id, lines: group.line_items, billing: { ...group.billing, prepayment_amount: undefined },
     entries: group.entries.map(({ id, kind, position, order }) => ({ id, kind, position, order })),

@@ -30,7 +30,7 @@ def create_medical_log(
     claim = claim_request(db, resolve_company_id(db, current_user), "medical_log", idempotency_key, medical_log)
     if claim.record_id:
         return get_scoped_medical_log(db, current_user, claim.record_id)
-    payload = apply_clinic_user_scope(db, current_user, medical_log.dict())
+    payload = apply_clinic_user_scope(db, current_user, medical_log.dict(), new_record=True)
     db_medical_log = MedicalLog(**payload)
     db.add(db_medical_log)
     db.flush()

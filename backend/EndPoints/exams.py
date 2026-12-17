@@ -188,7 +188,7 @@ def create_exam(
 ):
     """Create a new exam"""
     try:
-        payload = apply_clinic_user_scope(db, current_user, exam.dict())
+        payload = apply_clinic_user_scope(db, current_user, exam.dict(), new_record=True)
         db_exam = OpticalExam(**payload)
         db.add(db_exam)
         db.commit()

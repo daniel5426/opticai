@@ -152,7 +152,7 @@ def create_referral(
     claim = claim_request(db, resolve_company_id(db, current_user), "referral", idempotency_key, referral)
     if claim.record_id:
         return get_scoped_referral(db, current_user, claim.record_id)
-    payload = apply_clinic_user_scope(db, current_user, referral.dict())
+    payload = apply_clinic_user_scope(db, current_user, referral.dict(), new_record=True)
     db_referral = Referral(**payload)
     db.add(db_referral)
     db.flush()

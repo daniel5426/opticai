@@ -280,6 +280,7 @@ async def create_file(
         "content": sha256(file_bytes).hexdigest()})
     if claim.record_id:
         return get_scoped_file(db, current_user, claim.record_id)
+    get_writable_client(db, current_user, client_id, hold=True)
     bucket = config.settings.SUPABASE_BUCKET or "opticai"
     storage_key = f"clinics/{clinic_id}/clients/{scoped_client.id}/files/{uuid4().hex}.{object_extension}"
     storage.upload(bucket, storage_key, file_bytes, content_type)
