@@ -1,8 +1,8 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { VAWheelField } from "./shared/VAWheelField";
-import { FastInput, FastSelect } from "./shared/OptimizedInputs";
-import { BASE_VALUES_SIMPLE } from "./data/exam-constants";
+import { BaseSelect } from "./shared/BaseSelect";
+import { FastInput } from "./shared/OptimizedInputs";
 import { formatOptitechNumber, isBareAcuityToken } from "@/lib/optitech-glasses-check";
 import { cn } from "@/utils/tailwind";
 
@@ -70,16 +70,13 @@ export function OptitechGlassesTestBox({ data, onChange, isEditing }: Props) {
     const value = read(field);
     if (column.kind === "base") {
       return (
-        <FastSelect
+        <BaseSelect
           value={value}
           onChange={(next) => onChange(field, next)}
           disabled={!isEditing}
-          options={[...BASE_VALUES_SIMPLE]}
-          allowImportedValue
           placeholder={t("optitech.glassesTest.noBase")}
-          size="xs"
-          aria-label={label}
-          triggerClassName="h-8 w-full rounded-none border-0 bg-transparent text-xs shadow-none"
+          label={label}
+          className="rounded-none border-0 bg-transparent! shadow-none focus-visible:ring-1 focus-visible:ring-inset"
         />
       );
     }

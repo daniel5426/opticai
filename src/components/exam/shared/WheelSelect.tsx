@@ -24,6 +24,10 @@ interface WheelSelectProps {
   onOpenChange?: (open: boolean) => void
   /** Give a filled field's whole width to the value; the arrow shows only while empty. */
   compact?: boolean
+  /** Adds a row that empties a filled field. */
+  clearLabel?: string
+  /** Shown in place of the value while the field is empty. */
+  placeholder?: string
   /** Shown next to the value. */
   children?: React.ReactNode
 }
@@ -44,6 +48,8 @@ export function WheelSelect({
   anchorRef,
   onOpenChange,
   compact = false,
+  clearLabel,
+  placeholder,
   children,
 }: WheelSelectProps) {
   const pickerId = `va-wheel-${useId().replace(/:/g, "")}`
@@ -57,6 +63,7 @@ export function WheelSelect({
 
   const importedValue = value && !options.includes(value) ? value : null
   const pickerOptions: VAWheelOption[] = [
+    ...(clearLabel && value ? [{ value: "", label: clearLabel }] : []),
     ...(importedValue ? [{ value: importedValue, label: `${importedValue} (I)` }] : []),
     ...options.map(option => ({ value: option, label: option })),
   ]
@@ -175,7 +182,7 @@ export function WheelSelect({
     }
   }
 
-  const showArrow = !compact || !value
+  const showArrow = !compact || (!value && !placeholder)
   const anchor = anchorRef?.current ?? triggerRef.current
   return (
     <>
@@ -212,6 +219,7 @@ export function WheelSelect({
           )}
         />}
         <span className="truncate">{importedValue ? `${importedValue} (I)` : value}</span>
+        {!value && placeholder && <span className="truncate text-muted-foreground">{placeholder}</span>}
         {children}
       </button>
       {open && anchor && (

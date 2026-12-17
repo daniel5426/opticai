@@ -2,6 +2,7 @@ import React from "react"
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { VASelect } from "@/components/exam/shared/VASelect"
+import { BaseSelect } from "@/components/exam/shared/BaseSelect"
 import { NVJSelect } from "@/components/exam/shared/NVJSelect"
 import { VAWheelField } from "@/components/exam/shared/VAWheelField"
 import i18n from "@/localization/i18n"
@@ -286,4 +287,46 @@ test("a drag held still before release stays on the value it shows; a flick is l
   pointer("pointerup", 156)
   expect(highlighted()).toBe("J8")
   now.mockRestore()
+})
+
+describe("prism Base wheel", () => {
+  const options = () => screen.getAllByRole("option").map(option => option.textContent)
+
+  test("an empty field opens on IN and stores only a chosen direction", () => {
+    const onChange = vi.fn()
+    render(<BaseSelect value="" onChange={onChange} placeholder="[None]" />)
+    const field = screen.getByRole("combobox")
+    expect(field).toHaveTextContent("[None]")
+    fireEvent.click(field)
+    expect(options()).toEqual(["IN", "OUT", "UP", "DOWN"])
+    fireEvent.keyDown(field, { key: "Tab" })
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(field)
+    fireEvent.click(screen.getByRole("option", { name: "DOWN" }))
+    expect(onChange).toHaveBeenCalledWith("DOWN")
+    expect(field).toHaveTextContent("DOWN")
+  })
+
+  test("typing the first letter finds a direction and a filled field can be cleared", () => {
+    const onChange = vi.fn()
+    render(<BaseSelect value="UP" onChange={onChange} />)
+    const field = screen.getByRole("combobox")
+    fireEvent.keyDown(field, { key: "o" })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(onChange).toHaveBeenLastCalledWith("OUT")
+    fireEvent.click(field)
+    fireEvent.click(screen.getAllByRole("option")[0])
+    expect(onChange).toHaveBeenLastCalledWith("")
+    expect(field).toHaveTextContent("")
+  })
+
+  test("an imported value stays until another is chosen", () => {
+    const onChange = vi.fn()
+    render(<BaseSelect value="SIDEWAYS" onChange={onChange} />)
+    const field = screen.getByRole("combobox")
+    expect(field).toHaveTextContent("SIDEWAYS (I)")
+    fireEvent.click(field)
+    fireEvent.keyDown(field, { key: "Tab" })
+    expect(onChange).not.toHaveBeenCalled()
+  })
 })

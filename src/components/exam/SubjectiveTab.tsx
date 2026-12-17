@@ -6,10 +6,11 @@ import { VASelect } from "./shared/VASelect"
 import { NVJSelect } from "./shared/NVJSelect"
 import { ChevronUp, ChevronDown } from "lucide-react"
 
-import { FastInput, FastSelect } from "./shared/OptimizedInputs"
+import { BaseSelect } from "./shared/BaseSelect"
+import { FastInput } from "./shared/OptimizedInputs"
 import { getExamInputGridTemplate } from "@/components/exam/shared/examInputGrid";
 import { EXAM_FIELDS, PDFieldConfigProvider } from "./data/exam-field-definitions"
-import { BASE_VALUES, PDCalculationUtils } from "./data/exam-constants"
+import { PDCalculationUtils } from "./data/exam-constants"
 import { usePrescriptionLogic } from "./shared/usePrescriptionLogic"
 import { CylTitle } from "./shared/CylTitle"
 import { useAxisWarning } from "./shared/useAxisWarning"
@@ -65,7 +66,7 @@ export const SubjectiveTab = React.memo(function SubjectiveTab({
       buildPrismAxisColumns({
         showVertical,
         showAddVertical: isEditing,
-        compactBase: { key: "base", ...EXAM_FIELDS.BASE, type: "select", options: BASE_VALUES },
+        compactBase: { key: "base", ...EXAM_FIELDS.BASE, type: "select" },
         expandedLabels: {
           prismHorizontal: t("examPrismHorizontal"),
           baseHorizontal: t("examBaseHorizontal"),
@@ -209,15 +210,10 @@ export const SubjectiveTab = React.memo(function SubjectiveTab({
                     }}
                   />
                 ) : key === "base" || key === "base_v" ? (
-                  <FastSelect
+                  <BaseSelect
                     value={getFieldValue("R", key)}
                     onChange={(value) => handleChange("R", key, value)}
                     disabled={!isEditing}
-                    options={(colProps as any).options || []}
-                    allowImportedValue
-                    size="xs"
-                    triggerClassName="h-8 text-xs w-full"
-                    center={(colProps as any).center}
                   />
                 ) : key === "va" || key === "ph" ? (
                   <VASelect
@@ -327,15 +323,10 @@ export const SubjectiveTab = React.memo(function SubjectiveTab({
                     }}
                   />
                 ) : key === "base" || key === "base_v" ? (
-                  <FastSelect
+                  <BaseSelect
                     value={getFieldValue("L", key)}
                     onChange={(value) => handleChange("L", key, value)}
                     disabled={!isEditing}
-                    options={(colProps as any).options || []}
-                    allowImportedValue
-                    size="xs"
-                    triggerClassName="h-8 text-xs w-full"
-                    center={(colProps as any).center}
                   />
                 ) : key === "va" || key === "ph" ? (
                   <VASelect

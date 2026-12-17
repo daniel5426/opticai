@@ -3,18 +3,24 @@
     "label": "Visual acuity",
     "addLetter": "One more letter read (+)",
     "removeLetter": "One letter missed (−)",
-    "nearLabel": "Near vision (J)"
+    "nearLabel": "Near vision (J)",
+    "baseLabel": "Prism base",
+    "clear": "Clear"
   },
   "he": {
     "label": "חדות ראייה",
     "addLetter": "אות נוספת (+)",
     "removeLetter": "אות חסרה (−)",
-    "nearLabel": "ראייה לקרוב (J)"
+    "nearLabel": "ראייה לקרוב (J)",
+    "baseLabel": "בסיס הפריזמה",
+    "clear": "ניקוי"
   },
   "fr": {
     "label": "Acuité visuelle",
     "addLetter": "Une lettre de plus (+)",
     "removeLetter": "Une lettre manquée (−)",
-    "nearLabel": "Vision de près (J)"
+    "nearLabel": "Vision de près (J)",
+    "baseLabel": "Base du prisme",
+    "clear": "Effacer"
   }
 }

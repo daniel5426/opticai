@@ -6,8 +6,8 @@ import { DateInput } from "@/components/ui/date";
 import { UserSelect } from "@/components/ui/user-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { VAWheelField } from "./shared/VAWheelField";
-import { FastInput, FastSelect, FastTextarea } from "./shared/OptimizedInputs";
-import { BASE_VALUES_SIMPLE } from "./data/exam-constants";
+import { BaseSelect } from "./shared/BaseSelect";
+import { FastInput, FastTextarea } from "./shared/OptimizedInputs";
 import { OptitechPreviousPrescriptions } from "./OptitechPreviousPrescriptions";
 import {
   OPTITECH_GLASSES_FIELDS,
@@ -100,15 +100,12 @@ export function OptitechGlassesCheckCard({ isEditing, readField, writeField, rea
     const value = read(target);
     if (column.kind === "base") {
       return (
-        <FastSelect
+        <BaseSelect
           key={key}
           value={value}
           onChange={(next) => write(target, next)}
           disabled={!isEditing}
-          options={[...BASE_VALUES_SIMPLE]}
-          allowImportedValue
-          size="xs"
-          triggerClassName="h-8 w-full rounded-none border-0 bg-transparent text-xs shadow-none"
+          className="rounded-none border-0 bg-transparent! shadow-none focus-visible:ring-1 focus-visible:ring-inset"
         />
       );
     }

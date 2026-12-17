@@ -4,7 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SoftOpticRgExam } from "@/lib/db/schema-interface";
 import { EXAM_FIELDS } from "./data/exam-field-definitions";
-import { BASE_VALUES } from "./data/exam-constants";
+import { BaseSelect } from "./shared/BaseSelect";
 import { FastInput, FastSelect } from "./shared/OptimizedInputs";
 
 interface SoftOpticRgTabProps {
@@ -113,15 +113,10 @@ export function SoftOpticRgTab({
                   dir="ltr"
                   className="h-8 w-full min-w-0 text-xs disabled:cursor-default disabled:opacity-100"
                 />
-                <FastSelect
+                <BaseSelect
                   value={String(data.base_h ?? "")}
                   onChange={(value) => onChange("base_h", value)}
                   disabled={!isEditing}
-                  options={[...BASE_VALUES]}
-                  allowImportedValue
-                  size="xs"
-                  center
-                  triggerClassName={`h-8 w-full min-w-0 text-xs bg-field ${isEditing ? "border-input" : "border-transparent"} disabled:cursor-default disabled:opacity-100`}
                 />
                 <FastInput
                   type="number"
@@ -134,15 +129,10 @@ export function SoftOpticRgTab({
                   dir="ltr"
                   className="h-8 w-full min-w-0 text-xs disabled:cursor-default disabled:opacity-100"
                 />
-                <FastSelect
+                <BaseSelect
                   value={String(data.base_v ?? "")}
                   onChange={(value) => onChange("base_v", value)}
                   disabled={!isEditing}
-                  options={[...BASE_VALUES]}
-                  allowImportedValue
-                  size="xs"
-                  center
-                  triggerClassName={`h-8 w-full min-w-0 text-xs bg-field ${isEditing ? "border-input" : "border-transparent"} disabled:cursor-default disabled:opacity-100`}
                 />
               </div>
             </div>
