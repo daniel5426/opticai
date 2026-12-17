@@ -52,6 +52,7 @@ export function ClientAppointmentsTab({ enabled = true }: ClientAppointmentsTabP
         onAppointmentDeleted={handleAppointmentDeleted}
         onAppointmentDeleteFailed={handleAppointmentDeleteFailed}
         loading={appointmentsQuery.isLoading}
+        onRetryLoad={appointmentsQuery.isError && !appointmentsQuery.data ? () => void appointmentsQuery.refetch() : undefined}
         fillHeight
       />
     </div>

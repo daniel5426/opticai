@@ -66,7 +66,7 @@ describe('ClientMedicalRecordTab dirty reporting', () => {
     fireEvent.click(view.container.querySelector('svg.lucide-pencil')!.closest('button')!);
     fireEvent.change(screen.getByPlaceholderText(PLACEHOLDER), { target: { value: 'via shortcut' } });
     await act(async () => { fireEvent.keyDown(window, { key: 'ד', code: 'KeyS', ctrlKey: true }); });
-    expect(updateMedicalLog).toHaveBeenCalledWith(expect.objectContaining({ id: 1, log: 'via shortcut' }));
+    expect(updateMedicalLog).toHaveBeenCalledWith(1, { log: 'via shortcut', base_values: { log: 'Saved note' } });
   });
 });
 

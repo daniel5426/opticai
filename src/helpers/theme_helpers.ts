@@ -102,8 +102,7 @@ export async function saveUserThemePreference(userId: number, theme: ThemeMode):
   try { localStorage.setItem(getUserThemeKey(userId), theme); } catch { /* best-effort cache */ }
   const write = (preferenceWrites.get(userId) ?? Promise.resolve()).then(async () => {
     try {
-      const user = await getUserById(userId);
-      if (user) await updateUser({ ...user, theme_preference: theme });
+      await updateUser({ id: userId, theme_preference: theme });
     } catch (error) {
       console.error("Error saving user theme preference:", error);
     }

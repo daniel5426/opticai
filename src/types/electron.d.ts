@@ -84,7 +84,7 @@ export interface ElectronAPI {
   // Update operations
   checkForUpdates: () => Promise<{ available: boolean; version?: string; currentVersion?: string; error?: string; message?: string }>;
   downloadUpdate: () => Promise<{ success: boolean; error?: string }>;
-  installUpdate: () => Promise<{ success: boolean; error?: string }>;
+  installUpdate: () => Promise<{ success: boolean; canceled?: boolean; error?: string }>;
   openUpdateDownloadPage: () => Promise<{ success: boolean; error?: string; url?: string }>;
   getAppVersion: () => Promise<string>;
   openExternalAuthUrl: (url: string) => Promise<boolean>;
@@ -170,6 +170,14 @@ export interface ElectronAPI {
     html: string;
     defaultFileName: string;
   }) => Promise<{ success: boolean; canceled?: boolean; filePath?: string; error?: string }>;
+  recovery?: {
+    available: () => Promise<boolean>;
+    save: (info: import('../lib/recovery-types').RecoveryInfo, data: string) => Promise<boolean>;
+    list: (clinicId: number) => Promise<import('../lib/recovery-types').RecoveryInfo[]>;
+    read: (clinicId: number, id: string) => Promise<import('../lib/recovery-types').RecoveryCopy | null>;
+    remove: (clinicId: number, id: string) => Promise<boolean>;
+  };
+  onConfirmLeave?: (callback: (asking: () => void) => Promise<boolean>) => () => void;
   onUserLogoutBeforeClose: (callback: () => Promise<void> | void) => () => void;
   onMessagingTopupReturn: (callback: (topup: { id: string; company: boolean }) => void) => () => void;
   onAuthCallbackUrl: (callback: (url: string) => void) => () => void;

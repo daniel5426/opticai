@@ -1,5 +1,5 @@
 import { TerminalPaymentPanel } from "@/components/billing/TerminalPaymentPanel";
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, Loader2 } from 'lucide-react';
@@ -10,7 +10,8 @@ import { Button } from '@/components/ui/button';
 import { useUser } from '@/contexts/UserContext';
 import { useAppLocale } from '@/localization/use-app-locale';
 import { apiClient } from '@/lib/api-client';
-import { groupRequest, type OrderGroup } from '@/lib/order-groups';
+import { groupRequest, hasCode, maybeStored, type OrderGroup } from '@/lib/order-groups';
+import { expectData } from '@/lib/api-error';
 import type { BillingPayment } from '@/lib/db/schema-interface';
 import { formatBillingAmount, getBillingBalance } from '@/lib/billing-payment-status';
 import { emitBillingPaymentsChanged } from '@/lib/billing-events';
@@ -22,6 +23,7 @@ function localDate() {
 }
 
 type PaymentDetails = { group: OrderGroup; payments: BillingPayment[] };
+type NewPayment = { amount: number; paid_at: string; kind: 'payment' };
 
 export function OrderGroupPaymentCell({ group, backend = 'groups' }: { group: OrderGroup; backend?: OrderListBackend }) {
   const { t } = useTranslation();
@@ -34,6 +36,8 @@ export function OrderGroupPaymentCell({ group, backend = 'groups' }: { group: Or
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const savingRef = useRef(false);
+  // The payment being recorded. It keeps its request key until the server confirms it, so pressing again never records a second one.
+  const attempt = useRef<{ key: string; known: Set<number | undefined>; payment: NewPayment; unanswered: boolean } | null>(null);
   const canPay = (currentUser?.role_level || 1) >= 2 && Boolean(group.billing?.id) && Number(group.billing?.total_after_discount) > 0;
   const queryKey = ['order-group-quick-payment', group.legacy_order?.kind || 'group', group.id, backend];
   const details = useQuery<PaymentDetails>({
@@ -65,6 +69,32 @@ export function OrderGroupPaymentCell({ group, backend = 'groups' }: { group: Or
   const formatCurrency = (value?: number | null, unit = currency) => formatBillingAmount(value, unit, locale);
   const status = t(paid <= 0 ? 'orderGroupUnpaid' : paid >= total ? 'orderGroupPaid' : 'orderGroupPartiallyPaid');
 
+  const recorded = ({ group: latest, payments }: PaymentDetails) => {
+    attempt.current = null;
+    cache.setQueriesData<{ items: OrderGroup[]; total: number }>({ queryKey: ['order-groups'] }, previous => previous ? {
+      ...previous,
+      items: previous.items.map(row => row.id === group.id && row.legacy_order?.kind === group.legacy_order?.kind ? latest : row),
+    } : previous);
+    const updated = latest.billing!;
+    emitBillingPaymentsChanged({ billingId: updated.id!, prepaymentAmount: updated.prepayment_amount || 0, payments, orderId: updated.order_id, contactLensId: updated.contact_lens_id });
+    void cache.invalidateQueries({ queryKey: ['order-groups'] });
+    void cache.invalidateQueries({ queryKey: ['order-group-count'] });
+    void cache.invalidateQueries({ queryKey: ['client'] });
+    void cache.invalidateQueries({ queryKey: ['orders'] });
+    setAmount('');
+    setError('');
+    toast.success(t('orderGroupPaymentSaved'));
+  };
+  // After a lost reply, the refreshed order tells whether the payment was recorded.
+  const settle = (latest?: PaymentDetails) => {
+    const sent = attempt.current;
+    if (!sent?.unanswered || !latest?.payments.some(item => !sent.known.has(item.id) && item.kind === sent.payment.kind
+      && Number(item.amount) === sent.payment.amount && item.paid_at.slice(0, 10) === sent.payment.paid_at)) return false;
+    recorded(latest);
+    return true;
+  };
+  useEffect(() => { if (!savingRef.current) settle(details.data); }, [details.data]);
+
   const submit = async () => {
     if (savingRef.current || !canPay || details.isFetching || details.isError || !details.data) return;
     const value = Math.round(Number(amount) * 100) / 100;
@@ -76,40 +106,36 @@ export function OrderGroupPaymentCell({ group, backend = 'groups' }: { group: Or
     setSaving(true);
     setError('');
     try {
-      const payload = { amount: value, paid_at: date || localDate(), kind: 'payment' };
+      const payload: NewPayment = { amount: value, paid_at: date || localDate(), kind: 'payment' };
+      attempt.current ??= { key: crypto.randomUUID(), known: new Set(details.data.payments.map(item => item.id)), payment: payload, unanswered: false };
+      attempt.current.payment = payload;
+      const { key } = attempt.current;
       let result: { payment: BillingPayment; group: OrderGroup };
       if (backend === 'legacy') {
-        const response = await apiClient.createBillingPayment(current.billing!.id!, payload);
-        if (response.error || !response.data) throw new Error(response.error || 'orderGroupPaymentError');
-        result = { payment: response.data, group: { ...current, billing: {
-          ...current.billing!, prepayment_amount: Math.round((paid + Number(response.data.amount)) * 100) / 100,
+        const payment = expectData(await apiClient.createBillingPayment(current.billing!.id!, payload, key));
+        result = { payment, group: { ...current, billing: {
+          ...current.billing!, prepayment_amount: Math.round((paid + Number(payment.amount)) * 100) / 100,
         } } };
       } else {
         const target = current.legacy_order
           ? await groupRequest<OrderGroup>(`/resolve/${current.legacy_order.kind}/${current.legacy_order.id}`, { method: 'POST' })
           : current;
         result = await groupRequest<{ payment: BillingPayment; group: OrderGroup }>(`/${target.id}/payments?revision=${target.revision}`, {
-          method: 'POST', body: JSON.stringify(payload),
+          method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(payload),
         });
       }
-      const payments = [result.payment, ...(details.data?.payments || [])].sort((a, b) => b.paid_at.localeCompare(a.paid_at) || Number(b.id) - Number(a.id));
+      const payments = [result.payment, ...details.data.payments.filter(item => item.id !== result.payment.id)].sort((a, b) => b.paid_at.localeCompare(a.paid_at) || Number(b.id) - Number(a.id));
       cache.setQueryData<PaymentDetails>(queryKey, { group: result.group, payments });
-      cache.setQueriesData<{ items: OrderGroup[]; total: number }>({ queryKey: ['order-groups'] }, previous => previous ? {
-        ...previous,
-        items: previous.items.map(row => row.id === group.id && row.legacy_order?.kind === group.legacy_order?.kind ? result.group : row),
-      } : previous);
-      const updated = result.group.billing!;
-      emitBillingPaymentsChanged({ billingId: updated.id!, prepaymentAmount: updated.prepayment_amount || 0, payments, orderId: updated.order_id, contactLensId: updated.contact_lens_id });
-      void cache.invalidateQueries({ queryKey: ['order-groups'] });
-      void cache.invalidateQueries({ queryKey: ['order-group-count'] });
-      void cache.invalidateQueries({ queryKey: ['client'] });
-      void cache.invalidateQueries({ queryKey: ['orders'] });
-      setAmount('');
-      toast.success(t('orderGroupPaymentSaved'));
+      recorded({ group: result.group, payments });
     } catch (reason) {
-      const conflict = reason instanceof Error && reason.message.includes('order_group_conflict');
-      setError(t(conflict ? 'orderGroupConflict' : 'orderGroupPaymentError'));
-      if (conflict) void details.refetch();
+      const unanswered = maybeStored(reason);
+      if (attempt.current) attempt.current.unanswered ||= unanswered;
+      // Show what is stored before another attempt is possible; a failed read keeps the button disabled.
+      if (settle((await details.refetch()).data)) return;
+      const alreadyRecorded = hasCode(reason, 'request_key_reused');
+      if (alreadyRecorded || hasCode(reason, 'payment_removed')) attempt.current = null;
+      setError(t(hasCode(reason, 'order_group_conflict') ? 'orderGroupConflict' : alreadyRecorded ? 'orderGroupPaymentAlreadyRecorded'
+        : unanswered ? 'orderGroupPaymentUnknown' : 'orderGroupPaymentError'));
     } finally {
       savingRef.current = false;
       setSaving(false);

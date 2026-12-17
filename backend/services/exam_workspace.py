@@ -6,7 +6,7 @@ import json
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from models import Client, ExamLayoutInstance, OpticalExam
-from security.scope import apply_clinic_user_scope, assert_record_scope, resolve_company_id
+from security.scope import apply_clinic_user_scope, assert_record_scope, get_scoped_client, resolve_company_id
 from services.exam_layout_catalog import usable_layout
 from services.legacy_exam_compatibility import preserve_unrepresented_components, preserve_unrepresented_layout
 from services.prism_axis_compatibility import normalize_prism_axis_exam_data
@@ -67,6 +67,8 @@ def save_workspace(db, user, payload, request, exam_id=None, creation_key=None):
             fields = data["exam"]
             if not fields.get("client_id"):
                 raise HTTPException(422, "client_id is required")
+            # An exam typed while the file was merged into another belongs to the file that stayed.
+            fields = {**fields, "client_id": get_scoped_client(db, user, fields["client_id"]).id}
             exam = OpticalExam(**apply_clinic_user_scope(db, user, fields),
                                creation_key=creation_key, creation_request_hash=fingerprint)
             db.add(exam)

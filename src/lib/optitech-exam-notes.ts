@@ -23,3 +23,10 @@ export function withOptitechNotesUnlabeled(
   }
   return changed ? next : examData;
 }
+
+/** An exam page as every view of the exam reads it: with the import's notes label removed. */
+export function examPageView<T extends { exam?: any; instances?: any[] } | undefined>(page: T): T {
+  return page && optitechExamKind(page.exam)
+    ? { ...page, instances: (page.instances || []).map(entry => ({ ...entry, exam_data: withOptitechNotesUnlabeled(page.exam, entry?.exam_data) })) }
+    : page;
+}

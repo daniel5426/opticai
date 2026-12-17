@@ -13,6 +13,7 @@ from utils.storage import upload_base64_image
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions
 from utils.table_search import build_all_terms_search_condition, search_blob
 from services.subscription_service import enforce_limit
+from services.workspace_fields import assert_email_free, store_image, workspace_changes
 from security.scope import (
     assert_clinic_belongs_to_company,
     get_allowed_clinic_ids,
@@ -603,17 +604,15 @@ def update_user(
         raise HTTPException(status_code=404, detail="User not found")
     _assert_user_manageable(db, current_user, db_user)
     
-    update_data = user.dict(exclude_unset=True)
-    _validate_user_update_scope(db, current_user, update_data)
-    if "national_id" in update_data:
-        update_data["national_id"] = _clean_national_id(update_data["national_id"])
+    _validate_user_update_scope(db, current_user, user.dict(exclude_unset=True))
+    if "national_id" in user.model_fields_set:
+        user.national_id = _clean_national_id(user.national_id)
+    if user.email != db_user.email:
+        assert_email_free(db, user_id, user.email)
+    store_image(user, "profile_picture", f"users/{user_id}/profile")
+    update_data = workspace_changes(db, db_user, user)
     if update_data.get("is_active") is True and not db_user.is_active:
         enforce_limit(db, resolve_company_id(db, current_user), "staff")
-    if update_data.get('profile_picture'):
-        try:
-            update_data['profile_picture'] = upload_base64_image(update_data['profile_picture'], f"users/{user_id}/profile")
-        except Exception:
-            pass
 
     # Validate unique fields if they are being changed
     if "username" in update_data and update_data["username"] and update_data["username"] != db_user.username:

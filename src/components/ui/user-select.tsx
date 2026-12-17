@@ -10,6 +10,7 @@ import { User } from '@/lib/db/schema-interface'
 import { getRoleLabel } from '@/lib/role-levels'
 import { getAllUsers, getUsersByClinic } from '@/lib/db/users-db'
 import { useUser } from '@/contexts/UserContext'
+import { LoadError } from '@/components/LoadError'
 
 interface UserSelectProps {
   value?: number
@@ -28,6 +29,8 @@ export function UserSelect({ value, onValueChange, placeholder = "בחר משת�
   const [loading, setLoading] = useState(!usersProp)
   const { currentUser, currentClinic } = useUser()
   const initializedRef = useRef(false)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (usersProp) {
@@ -56,6 +59,7 @@ export function UserSelect({ value, onValueChange, placeholder = "בחר משת�
 
     const loadUsers = async () => {
       try {
+        setLoadFailed(false)
         const fetched = currentClinic?.id ? await getUsersByClinic(currentClinic.id) : await getAllUsers()
         setUsers(fetched)
         if (onUsersLoaded) onUsersLoaded(fetched)
@@ -70,12 +74,13 @@ export function UserSelect({ value, onValueChange, placeholder = "בחר משת�
         }
       } catch (error) {
         console.error('Error loading users:', error)
+        setLoadFailed(true)
       } finally {
         setLoading(false)
       }
     }
     loadUsers()
-  }, [usersProp, currentClinic?.id, currentUser?.id, autoDefaultToCurrentUser])
+  }, [usersProp, currentClinic?.id, currentUser?.id, autoDefaultToCurrentUser, attempt])
 
   if (loading) {
     return (
@@ -104,6 +109,7 @@ export function UserSelect({ value, onValueChange, placeholder = "בחר משת�
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
+        {loadFailed && users.length === 0 && <LoadError onRetry={() => setAttempt(current => current + 1)} />}
         {users.map((user) => (
           <SelectItem key={user.id} value={user.id!.toString()}>
             {user.full_name || user.username}

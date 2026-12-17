@@ -44,6 +44,8 @@ def validate_fields(db, user, clinic_id, kind, action, fields):
     if kind == 'clients':
         forced['company_id'] = user.company_id
     else:
+        # A merged file is gone; its records belong to the one that stayed.
+        forced['client_id'] = target.id
         forced['user_id'] = user.id
         if kind == 'appointments' and fields.get('assigned_user_id'):
             from agent.authority import positive

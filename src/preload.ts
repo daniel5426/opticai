@@ -102,6 +102,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
   listPrinters: () => ipcRenderer.invoke('print-list-printers'),
   printDocument: (payload: import('./lib/print/print-types').PrintDocumentPayload) => ipcRenderer.invoke('print-document', payload),
   exportHtmlToPdf: (payload: { html: string; defaultFileName: string }) => ipcRenderer.invoke('export-html-to-pdf', payload),
+  recovery: {
+    available: () => ipcRenderer.invoke('recovery:available'),
+    save: (info: import('./lib/recovery-types').RecoveryInfo, data: string) => ipcRenderer.invoke('recovery:save', info, data),
+    list: (clinicId: number) => ipcRenderer.invoke('recovery:list', clinicId),
+    read: (clinicId: number, id: string) => ipcRenderer.invoke('recovery:read', clinicId, id),
+    remove: (clinicId: number, id: string) => ipcRenderer.invoke('recovery:remove', clinicId, id),
+  },
+  onConfirmLeave: (callback: (asking: () => void) => Promise<boolean>) => {
+    const handler = async (_event: unknown, id: string) => {
+      const answer = (state: 'asking' | 'leave' | 'stay') => ipcRenderer.send('app:confirm-leave:answer', { id, state });
+      // A page that cannot answer must not trap the user in the app.
+      const leave = await callback(() => answer('asking')).catch(() => true);
+      answer(leave ? 'leave' : 'stay');
+    };
+    ipcRenderer.on('app:confirm-leave', handler);
+    return () => ipcRenderer.removeListener('app:confirm-leave', handler);
+  },
   onUserLogoutBeforeClose: (callback: () => Promise<void> | void) => {
     const handler = async () => {
       try {

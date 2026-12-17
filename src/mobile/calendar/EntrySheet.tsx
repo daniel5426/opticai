@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { useUser } from "@/contexts/UserContext";
 import { MAX_APPOINTMENT_DURATION, MIN_APPOINTMENT_DURATION, durationAfterLayoutChange, findAppointmentConflict } from "@/lib/appointment-duration";
 import { clientFullName } from "@/lib/client-name";
-import { appointmentSaveErrorMessage, changedAppointmentStatus, createAppointment, updateAppointment } from "@/lib/db/appointments-db";
+import { DuplicateClientSummary } from "@/components/ClientWarningModal";
+import { useNewClientAppointment } from "@/hooks/client/useNewClientAppointment";
+import { useRequestKey } from "@/hooks/shared/useRequestKey";
+import { appointmentFormChanges, appointmentSaveErrorMessage, createAppointment, updateAppointment } from "@/lib/db/appointments-db";
 import { saveCalendarEvent } from "@/lib/db/calendar-events-db";
-import { createClient } from "@/lib/db/clients-db";
 import type { Client } from "@/lib/db/schema-interface";
 import { cn } from "@/utils/tailwind";
 import { PhoneField, PhoneSegments, PhoneSheet, phoneFieldClassName } from "../PhoneSheet";
@@ -55,6 +57,14 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
     ...initialStatus,
     text: event?.text ?? "",
   }));
+  // As it opened, so an edit saves only what the user changed.
+  const [opened] = React.useState(form);
+  const requestKey = useRequestKey();
+  const newClientAppointment = useNewClientAppointment({
+    open: true,
+    clinicId: calendar.clinicId,
+    onSaved: (created) => calendar.keep(created),
+  });
   const set = (changes: Partial<typeof form>) => setForm((previous) => ({ ...previous, ...changes }));
 
   const isAppointment = kind === "appointment";
@@ -70,33 +80,18 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
       toast.error(t("mobile.examinerOnVacation"));
       return false;
     }
-    let chosen = client;
-    if (newClient) {
-      const created = await createClient({
-        first_name: newClient.first_name.trim(),
-        last_name: newClient.last_name.trim(),
-        phone_mobile: newClient.phone_mobile.trim(),
-        clinic_id: calendar.clinicId,
-      });
-      if (!created?.id) {
-        toast.error(t("mobile.clientSaveFailed"));
-        return false;
-      }
-      // Kept, so that trying again after a refused time does not add the client twice.
-      setClient(created);
-      setNewClient(null);
-      chosen = created;
-    }
     const { text: _text, ...fields } = form;
-    const values = { ...fields, client_id: chosen!.id!, clinic_id: appointment?.clinic_id || calendar.clinicId };
+    if (newClient) return newClientAppointment.save(newClient, fields);
+    const values = { ...fields, client_id: client!.id!, clinic_id: appointment?.clinic_id || calendar.clinicId };
     const saved = appointment
-      ? await updateAppointment({ ...appointment, ...values }, changedAppointmentStatus(initialStatus, form))
-      : await createAppointment(values);
+      ? await updateAppointment({ ...appointment, ...initialStatus }, appointmentFormChanges(
+        { ...opened, client_id: appointment.client_id }, { ...fields, client_id: values.client_id }))
+      : await createAppointment(values, requestKey.current());
     if (!saved) {
       toast.error(appointmentSaveErrorMessage(t("mobile.appointmentSaveFailed")));
       return false;
     }
-    calendar.keep({ appointment: { ...values, ...saved }, client: chosen! });
+    calendar.keep({ appointment: { ...appointment, ...values, ...saved }, client: client! });
     return true;
   };
   const saveEvent = async (): Promise<boolean> => {
@@ -121,7 +116,8 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
     setSaving(true);
     try {
       if (!(await calendar.whileSaving(isAppointment ? saveAppointment : saveEvent))) return;
-      toast.success(t(isAppointment ? "mobile.appointmentSaved" : "calendarEventSaved"), { id: "phone-calendar" });
+      // A new client's appointment announces itself.
+      if (!isAppointment || !newClient) toast.success(t(isAppointment ? "mobile.appointmentSaved" : "calendarEventSaved"), { id: "phone-calendar" });
       onSaved(form.date);
     } catch (error) {
       console.error("Error saving calendar entry:", error);
@@ -145,6 +141,32 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
             setChoosing(false);
           }}
         />
+      </PhoneSheet>
+    );
+  }
+
+  const { question } = newClientAppointment;
+  if (question) {
+    return (
+      <PhoneSheet
+        open
+        onClose={() => question.answer(null)}
+        title={t("clientRecords.duplicates.title")}
+        description={t("clientRecords.duplicates.description")}
+        footer={
+          <Button type="button" variant="outline" className="h-12 flex-1 rounded-lg text-base" onClick={() => question.answer("new")}>
+            {t("clientRecords.duplicates.createAnyway")}
+          </Button>
+        }
+      >
+        <div className="space-y-2">
+          {question.clients.map((match) => (
+            <button key={match.id} type="button" onClick={() => question.answer(match)} className="bg-foreground/5 flex min-h-14 w-full items-center justify-between gap-3 rounded-lg px-3.5 py-2">
+              <DuplicateClientSummary client={match} />
+              <span className="text-primary shrink-0 text-sm font-medium">{t("clientRecords.duplicates.use")}</span>
+            </button>
+          ))}
+        </div>
       </PhoneSheet>
     );
   }

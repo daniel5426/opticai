@@ -2,6 +2,7 @@ import { ScannerProvider } from "@/components/scanner/ScannerProvider";
 import React from "react";
 import BaseLayout from "@/layouts/BaseLayout";
 import { Outlet, createRootRoute, useRouterState } from "@tanstack/react-router";
+import { SignInAgainHost } from "@/components/SignInAgainHost";
 import { UserProvider, useUser } from "@/contexts/UserContext";
 import { ServerStatusProvider } from "@/contexts/ServerStatusContext";
 
@@ -16,6 +17,7 @@ function Root() {
   const content = (
     <UserProvider>
       <StaffWorkspace />
+      <SignInAgainHost />
     </UserProvider>
   );
   // The synthetic gallery must remain inspectable when the clinic API is offline.

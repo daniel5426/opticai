@@ -1,6 +1,7 @@
 import React from "react"
 import { createRouter } from "@tanstack/react-router";
-import { createBrowserHistory, createMemoryHistory, parseHref } from "@tanstack/history";
+import { createBrowserHistory, parseHref } from "@tanstack/history";
+import { createDesktopHistory } from "@/lib/desktop-history";
 import { useTranslation } from "react-i18next";
 import { rootTree } from "./routes";
 import {
@@ -144,9 +145,7 @@ const history = isWebBrowser
         createHref: (href) => localizeHref(href),
       });
     })()
-  : createMemoryHistory({
-      initialEntries: [resolveInitialEntry()],
-    });
+  : createDesktopHistory([resolveInitialEntry()]);
 
 // Browser history length includes entries outside the app. Track the end of
 // the router's own stack, resetting it when a push discards the forward branch.

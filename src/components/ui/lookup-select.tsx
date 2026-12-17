@@ -6,6 +6,7 @@ import { Card } from './card'
 import { IconChevronDown, IconPlus, IconCheck } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { useLookupData } from '@/hooks/useLookupData'
+import { LoadError } from '@/components/LoadError'
 import { inputSyncManager } from '@/components/exam/shared/OptimizedInputs'
 import { createPortal, flushSync } from 'react-dom'
 
@@ -70,6 +71,8 @@ export const LookupSelect = React.memo(function LookupSelect({
   const {
     data: options,
     loading,
+    error,
+    refresh,
     createItem,
     isCreating: creating
   } = useLookupData(lookupType)
@@ -217,7 +220,7 @@ export const LookupSelect = React.memo(function LookupSelect({
     option.name.toLowerCase() === inputValue.toLowerCase()
   )
 
-  const showCreateOption = inputValue.trim() && !exactMatch && !loading
+  const showCreateOption = inputValue.trim() && !exactMatch && !loading && !error
 
   return (
     <div
@@ -266,6 +269,8 @@ export const LookupSelect = React.memo(function LookupSelect({
         >
           {loading ? (
             <div className="px-2 py-1 text-center text-muted-foreground">{t('loading')}</div>
+          ) : error ? (
+            <LoadError onRetry={refresh} />
           ) : (
             <>
               {filteredOptions.length === 0 && !showCreateOption ? (

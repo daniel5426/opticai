@@ -9,6 +9,7 @@ from models import User
 from services.default_exam_layouts import ensure_default_exam_layouts_for_clinic
 from services.lookup_defaults import seed_default_lookup_values_for_clinic
 from services.subscription_service import enforce_limit
+from services.workspace_fields import workspace_changes
 from security.scope import assert_clinic_scope, assert_company_access, require_company_admin, resolve_company_id
 import uuid
 
@@ -153,7 +154,7 @@ def update_clinic(
         raise HTTPException(status_code=404, detail="Clinic not found")
     assert_clinic_scope(db, current_user, clinic_id)
     
-    update_data = clinic.dict(exclude_unset=True)
+    update_data = workspace_changes(db, db_clinic, clinic)
     if update_data.get("is_active") is True and not db_clinic.is_active:
         enforce_limit(db, db_clinic.company_id, "clinics")
     if "company_id" in update_data:

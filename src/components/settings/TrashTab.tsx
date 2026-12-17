@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
+import { LoadError } from "@/components/LoadError"
 import { useRouter } from "@tanstack/react-router"
 
 import { Badge } from "@/components/ui/badge"
@@ -144,6 +145,7 @@ export function TrashTab({
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [search, setSearch] = useState("")
   const [activeTab, setActiveTab] = useState<TrashTabValue>("all")
   const [tabCounts, setTabCounts] = useState<TrashCounts>({})
@@ -200,8 +202,9 @@ export function TrashTab({
       }),
       apiClient.getTrashCounts(filters),
     ])
+    setLoadFailed(Boolean(response.error || !response.data))
     if (response.error || !response.data) {
-      toast.error(t("trashLoadFailed"))
+      setItems([])
     } else {
       setItems(response.data.items)
       setTotal(response.data.total)
@@ -345,7 +348,9 @@ export function TrashTab({
 
         <Table
           containerClassName="min-h-72"
-          emptyState={!loading && items.length === 0 ? (
+          emptyState={!loading && loadFailed ? (
+            <LoadError className="min-h-56" message={t("trashLoadFailed")} onRetry={() => void loadTrash()} />
+          ) : !loading && items.length === 0 ? (
             <div className="flex flex-col items-center gap-2">
               <FileQuestion className="size-8 opacity-50" aria-hidden="true" />
               <span>{activeTab === "all" ? t("trashEmpty") : t("trashEmptyForType", { type: t(TAB_KEYS[activeTab]) })}</span>

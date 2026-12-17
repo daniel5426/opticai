@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react"
+import React, { useEffect, useMemo, useRef, useState } from "react"
 import { CalendarDays, Loader2, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { apiClient } from "@/lib/api-client"
 import { CalendarHoliday } from "@/lib/clinic-holidays"
 import { Button } from "@/components/ui/button"
+import { LoadError } from "@/components/LoadError"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 
@@ -16,6 +17,8 @@ export function ClinicHolidaysTab({ clinicId }: { clinicId?: number }) {
   const [year, setYear] = useState(new Date().getFullYear())
   const [holidays, setHolidays] = useState<CalendarHoliday[]>([])
   const [loading, setLoading] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const lastRequest = useRef(0)
   const [saving, setSaving] = useState(false)
   const [holidayDate, setHolidayDate] = useState(dateForYear(new Date().getFullYear()))
   const [holidayName, setHolidayName] = useState("")
@@ -27,14 +30,14 @@ export function ClinicHolidaysTab({ clinicId }: { clinicId?: number }) {
 
   const loadHolidays = async () => {
     if (!clinicId) return
+    const request = ++lastRequest.current
     setLoading(true)
     const response = await apiClient.getClinicHolidays(clinicId, year)
+    // Another year was chosen meanwhile.
+    if (request !== lastRequest.current) return
     setLoading(false)
-    if (response.error) {
-      toast.error(response.error)
-      return
-    }
-    setHolidays(response.data || [])
+    setLoadFailed(Boolean(response.error))
+    setHolidays(response.error ? [] : response.data || [])
   }
 
   useEffect(() => {
@@ -138,7 +141,8 @@ export function ClinicHolidaysTab({ clinicId }: { clinicId?: number }) {
                 )}
               </div>
             ))}
-            {!loading && holidays.length === 0 && (
+            {!loading && loadFailed && <LoadError onRetry={() => void loadHolidays()} />}
+            {!loading && !loadFailed && holidays.length === 0 && (
               <div className="px-3 py-8 text-center text-sm text-muted-foreground">לא נמצאו חגים לשנה זו</div>
             )}
           </div>

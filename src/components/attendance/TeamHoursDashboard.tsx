@@ -13,6 +13,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
+import { ApiError, expectData } from "@/lib/api-error";
+import { LoadError } from "@/components/LoadError";
 import { attendanceReportHtml } from "@/lib/attendance-report";
 import { printHtml } from "@/lib/pdf-exporter";
 import { useUser } from "@/contexts/UserContext";
@@ -102,13 +104,18 @@ export function AddShift({ users, defaultDate }: { users: User[]; defaultDate: s
         duration_minutes: minutes,
         status: "completed",
       });
-      if (response.error) throw new Error(response.error);
+      expectData(response);
     },
     onSuccess: async () => {
       setOpen(false);
       await queryClient.invalidateQueries({ queryKey: ["worker-stats"] });
     },
-    onError: () => toast.error(t("teamHoursEditError")),
+    onError: (error) => {
+      // A lost reply may mean the shift was added, so show the stored hours before another attempt.
+      const lostReply = error instanceof ApiError && error.outcomeUnknown;
+      if (lostReply) void queryClient.invalidateQueries({ queryKey: ["worker-stats"] });
+      toast.error(t(lostReply ? "settingsSave.checkList" : "teamHoursEditError"));
+    },
   });
 
   return (
@@ -182,7 +189,8 @@ export function WorkerShifts({ userId, from, to, canEdit, canDelete }: { userId:
   const editedMinutes = shiftMinutes(times.start, times.end);
   const save = useMutation({
     mutationFn: async () => {
-      const response = await apiClient.updateWorkShift(editing!.id!, {
+      // Correcting only the start of a shift that is still running leaves it running.
+      const response = await apiClient.updateWorkShift(editing!.id!, !editing!.end_time && !times.end ? { start_time: times.start } : {
         start_time: times.start,
         end_time: times.end,
         duration_minutes: editedMinutes,
@@ -232,11 +240,11 @@ export function WorkerShifts({ userId, from, to, canEdit, canDelete }: { userId:
       </div>
     );
   }
-  if (shifts.isError) return <p className="bg-muted/30 text-muted-foreground px-4 py-3 text-center text-sm">{t("teamHoursShiftsLoadError")}</p>;
+  if (!shifts.data) return <LoadError className="bg-muted/30" message={t("teamHoursShiftsLoadError")} onRetry={() => void shifts.refetch()} />;
 
   return (
     <ol className="bg-muted/30 px-3 py-2">
-      {(shifts.data || []).map((shift, index, all) => {
+      {shifts.data.map((shift, index, all) => {
         const start = toMinutes(shift.start_time);
         const end = toMinutes(shift.end_time);
         const open = !shift.end_time;
@@ -480,7 +488,7 @@ export function TeamHoursDashboard({ users, canEditShifts = false, canManageShif
               <span className="text-muted-foreground text-sm">{t("teamHoursTo")}</span>
               <DateInput name="team_hours_to" aria-label={t("teamHoursTo")} value={range.to} onChange={(event) => setRange((previous) => ({ ...previous, to: event.target.value }))} className="w-40 text-center" dir="ltr" />
             </div>
-            <Button type="button" variant="outline" size="sm" onClick={() => void exportReport()} disabled={exporting || !validRange || summary.isLoading}>
+            <Button type="button" variant="outline" size="sm" onClick={() => void exportReport()} disabled={exporting || !validRange || !summary.data}>
               <IconPrinter className="size-4" aria-hidden="true" />
               {t("attendanceReportExport")}
             </Button>
@@ -500,14 +508,14 @@ export function TeamHoursDashboard({ users, canEditShifts = false, canManageShif
               {summary.isLoading ? (
                 <Skeleton className="mx-auto mt-1.5 h-7 w-16" />
               ) : (
-                <div className={`mt-1 text-2xl font-bold tabular-nums ${strong ? "" : "text-primary"}`}>{value}</div>
+                <div className={`mt-1 text-2xl font-bold tabular-nums ${strong ? "" : "text-primary"}`}>{summary.isError && !summary.data ? "—" : value}</div>
               )}
             </div>
           ))}
         </div>
 
-        {summary.isError ? (
-          <p className="text-muted-foreground py-6 text-center text-sm">{t("teamHoursLoadError")}</p>
+        {summary.isError && !summary.data ? (
+          <LoadError className="py-6" message={t("teamHoursLoadError")} onRetry={() => void summary.refetch()} />
         ) : summary.isLoading ? (
           <div className="space-y-2">
             {users.slice(0, 4).map((user) => <Skeleton key={user.id} className="h-14 w-full rounded-lg" />)}

@@ -31,6 +31,7 @@ export default function AllExamsPage() {
   const navigate = useNavigate()
   const [exams, setExams] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [pageSize] = useState(25)
   const [total, setTotal] = useState<number | null>(null)
   const [hasMore, setHasMore] = useState(false)
@@ -142,6 +143,7 @@ export default function AllExamsPage() {
       const { items, hasMore: nextHasMore } = await getPaginatedEnrichedExams("exam", clinicFilter.clinicId, paginationOptions)
       if (!canCommit()) return
       setExams(items)
+      setLoadFailed(false)
       setHasMore(nextHasMore)
       deferPaginationTotal(
         () => getPaginatedEnrichedExams("exam", clinicFilter.clinicId, { ...paginationOptions, countOnly: true }),
@@ -150,6 +152,12 @@ export default function AllExamsPage() {
       )
     } catch (error) {
       console.error("Error loading data:", error)
+      // Rows of an earlier search must not stand in for this one. A failed background refresh keeps what is shown.
+      if (canCommit() && !background) {
+        setExams([])
+        setHasMore(false)
+        setLoadFailed(true)
+      }
     } finally {
       if (canCommit()) {
         setLoading(false)
@@ -238,6 +246,7 @@ export default function AllExamsPage() {
             })
           }
           loading={loading}
+          onRetryLoad={loadFailed ? () => void loadData() : undefined}
           fillHeight
           pagination={{
             page: search.page,

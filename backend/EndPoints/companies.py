@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from schemas import CompanyCreate, CompanyUpdate, Company as CompanySchema
 from auth import get_current_user
 from models import User
-from utils.storage import upload_base64_image
+from services.workspace_fields import store_image, workspace_changes
 from security.scope import assert_company_access, require_company_admin, resolve_company_id
 
 
@@ -72,12 +72,8 @@ def update_company(
     if db_company is None:
         raise HTTPException(status_code=404, detail="Company not found")
     
-    update_fields = company.dict(exclude_unset=True)
-    if update_fields.get('logo_path'):
-        try:
-            update_fields['logo_path'] = upload_base64_image(update_fields['logo_path'], f"companies/{company_id}")
-        except Exception:
-            pass
+    store_image(company, "logo_path", f"companies/{company_id}")
+    update_fields = workspace_changes(db, db_company, company)
     for field, value in update_fields.items():
         setattr(db_company, field, value)
     

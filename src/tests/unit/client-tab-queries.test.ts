@@ -49,18 +49,11 @@ describe("orders context API", () => {
     expect(apiClient.getClientOrdersContext).toHaveBeenCalledWith(9)
   })
 
-  it("falls back to an empty orders context on API error", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined)
+  it("reports a failed orders context instead of an empty one", async () => {
     const getClientOrdersContextMock = apiClient.getClientOrdersContext as any
     getClientOrdersContextMock.mockResolvedValue({ error: "nope" })
 
-    await expect(getClientOrdersContext(9)).resolves.toEqual({
-      latest_exam_id: null,
-      latest_regular_order_id: null,
-      latest_contact_order_id: null,
-      latest_exam_add_sources: {},
-    })
-    consoleError.mockRestore()
+    await expect(getClientOrdersContext(9)).rejects.toThrow("nope")
   })
 })
 

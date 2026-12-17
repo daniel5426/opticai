@@ -154,6 +154,7 @@ import { ImportedSourceDataDialog } from "@/components/migration/ImportedSourceD
 import { OrderPrescriptionSourceModal } from "@/components/orders/OrderPrescriptionSourceButton";
 import { isEmptyPrescription } from "@/lib/prescription-sources";
 import { apiClient } from "@/lib/api-client";
+import { LoadError } from "@/components/LoadError";
 import {
   CatalogVariant,
   FulfillmentSource,
@@ -293,7 +294,8 @@ export function LegacyOrderDetailPage({
   const examId = propExamId || examIdFromSearch || undefined;
 
   const [loading, setLoading] = useState(true);
-  const [workspaceLoadFailed, setWorkspaceLoadFailed] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [order, setOrder] = useState<Order | null>(null);
   const [exam, setExam] = useState<OpticalExam | null>(null);
   const [billing, setBilling] = useState<Billing | null>(null);
@@ -364,6 +366,9 @@ export function LegacyOrderDetailPage({
   >([]);
   const [inventorySelectionsLoaded, setInventorySelectionsLoaded] =
     useState(isNewMode);
+  const [stockLoadFailed, setStockLoadFailed] = useState(false);
+  // The selections as the server holds them; the same list is never an unsaved change.
+  const storedSelectionsRef = useRef<InventorySelection[] | null>(null);
 
   const [formData, setFormData] = useState<Order>(() => {
     if (isNewMode) {
@@ -433,8 +438,11 @@ export function LegacyOrderDetailPage({
   useEffect(() => {
     lensFrameTabRef.current = lensFrameTab;
   }, [lensFrameTab]);
+  // The bag number the form offered, until the user changes the field.
+  const suggestedBagNumber = useRef<string | undefined>(undefined);
   useEffect(() => {
     orderDetailsFormDataRef.current = orderDetailsFormData;
+    if (orderDetailsFormData.bag_number !== suggestedBagNumber.current) suggestedBagNumber.current = undefined;
   }, [orderDetailsFormData]);
   useEffect(() => {
     billingFormDataRef.current = billingFormData;
@@ -520,7 +528,7 @@ export function LegacyOrderDetailPage({
         diametersData,
         orderLineItems,
         deletedOrderLineItemIds,
-        inventorySelections,
+        inventorySelections: inventorySelections === storedSelectionsRef.current ? null : inventorySelections,
       }),
     [
       isContactMode,
@@ -640,62 +648,84 @@ export function LegacyOrderDetailPage({
     }
   };
 
+  const openOrderRef = useRef(orderId);
+  openOrderRef.current = orderId;
+  const requestStock = () => apiClient.getOrderInventoryAllocations(isContactMode ? "contact" : "regular", Number(orderId))
+    .catch((error: unknown) => ({ data: undefined, error: String(error), status: undefined }));
+  const applyStock = (response: Awaited<ReturnType<typeof requestStock>>) => {
+    const activeAllocations = ((response.error ? undefined : response.data?.items) || []).filter(
+      (selection) =>
+        selection.lifecycle_state !== "released" &&
+        selection.lifecycle_state !== "detached",
+    );
+    storedSelectionsRef.current = activeAllocations;
+    setInventorySelections(activeAllocations);
+    inventorySelectionsRef.current = activeAllocations;
+    setInventorySelectionsLoaded(!response.error);
+    // An older server has no stock; any other failure must not read as "nothing is reserved".
+    setStockLoadFailed(Boolean(response.error) && response.status !== 404 && response.status !== 405);
+  };
+  const retryStock = async () => {
+    const response = await requestStock();
+    if (openOrderRef.current === orderId) applyStock(response);
+  };
+  // A change made without knowing the reservations would release the order's other ones when it is saved.
+  const stockReady = () => {
+    if (stockLoadFailed) toast.error(t("orderWorkspace.stockLoadError"), { id: "order-stock" });
+    return !stockLoadFailed;
+  };
+
   const loadedWorkspaceKey = useRef<string>();
+  const loadRun = useRef(0);
+  const retryLoad = () => {
+    loadedWorkspaceKey.current = undefined;
+    setLoadAttempt((attempt) => attempt + 1);
+  };
   useEffect(() => {
     if (workspace && loadedWorkspaceKey.current === workspace.key) return;
     if (workspace) loadedWorkspaceKey.current = workspace.key;
     baselineInitializedRef.current = false;
+    const run = ++loadRun.current;
     const loadData = async () => {
+      // An answer for an order that is no longer open must not reach the form.
+      const fresh = async <T,>(request: Promise<T>) => {
+        const value = await request;
+        if (run !== loadRun.current) throw new Error("stale");
+        return value;
+      };
       try {
         setLoading(true);
-        setWorkspaceLoadFailed(false);
+        setLoadFailed(false);
 
         // Independent requests start together and are awaited where they are used, so the
-        // page waits for the slowest one instead of their sum. These helpers do not reject.
-        const usersRequest = getAllUsers(undefined, true);
-        const allocationsRequest = orderId
-          ? apiClient.getOrderInventoryAllocations(isContactMode ? "contact" : "regular", Number(orderId))
-          : null;
-        const orderRequest = orderId && !workspace?.record
+        // page waits for the slowest one instead of their sum.
+        const usersRequest = getAllUsers(undefined, true).catch(() => [] as User[]);
+        const allocationsRequest = orderId ? requestStock() : null;
+        const orderRequest: Promise<any> | null = orderId && !workspace?.record
           ? (isContactMode ? getContactLensOrderById(Number(orderId)) : getOrderById(Number(orderId)))
           : null;
         const billingRequest = orderId && !workspace
           ? (isContactMode ? getBillingByContactLensId(Number(orderId)) : getBillingByOrderId(Number(orderId)))
           : null;
-        const clientOrdersRequest = clientId ? getOrdersByClientId(Number(clientId)) : null;
+        // Only counts the client's orders, so it does not stop this one from opening.
+        const clientOrdersRequest = clientId ? getOrdersByClientId(Number(clientId)).catch(() => null) : null;
+        // A request that fails while an earlier one is awaited is still reported where it is used.
+        orderRequest?.catch(() => undefined);
+        billingRequest?.catch(() => undefined);
 
         // Load users for display purposes
-        const usersData = await usersRequest;
+        const usersData = await fresh(usersRequest);
         setUsers(usersData);
 
         if (orderId) {
           setInventorySelectionsLoaded(false);
-          try {
-            const allocationResponse = await allocationsRequest!;
-            if (!allocationResponse.error) {
-              const activeAllocations = (allocationResponse.data?.items || []).filter(
-                (selection) =>
-                  selection.lifecycle_state !== "released" &&
-                  selection.lifecycle_state !== "detached",
-              );
-              setInventorySelections(activeAllocations);
-              inventorySelectionsRef.current = activeAllocations;
-              setInventorySelectionsLoaded(true);
-            }
-          } catch (allocationError) {
-            console.warn(
-              "Inventory allocations are unavailable; preserving legacy order behavior",
-              allocationError,
-            );
-          }
+          applyStock(await fresh(allocationsRequest!));
         } else {
-          setInventorySelections([]);
-          inventorySelectionsRef.current = [];
-          setInventorySelectionsLoaded(true);
+          applyStock({ data: { items: [] }, error: undefined, status: undefined });
         }
 
         if (orderId && !isContactMode) {
-          const orderData = workspace?.record || await orderRequest;
+          const orderData = workspace?.record || await fresh(orderRequest!);
           setOrder((orderData as Order) || null);
 
           if (orderData) {
@@ -741,7 +771,7 @@ export function LegacyOrderDetailPage({
                 ),
               );
             }
-            const billingData = workspace ? null : await billingRequest;
+            const billingData = workspace ? null : await fresh(billingRequest!);
             setBilling(billingData || null);
             if (billingData) {
               setBillingFormData((prev) => ({
@@ -750,9 +780,9 @@ export function LegacyOrderDetailPage({
               }));
             }
             if (billingData && billingData.id) {
-              const orderLineItemsData = await getOrderLineItemsByBillingId(
+              const orderLineItemsData = await fresh(getOrderLineItemsByBillingId(
                 billingData.id,
-              );
+              ));
               console.log("Loaded line items from server:", orderLineItemsData);
               setOrderLineItems(orderLineItemsData || []);
             } else {
@@ -763,7 +793,7 @@ export function LegacyOrderDetailPage({
             }
           }
         } else if (orderId && isContactMode) {
-          const clOrder = workspace?.record || await orderRequest;
+          const clOrder = workspace?.record || await fresh(orderRequest!);
           if (clOrder) {
             setContactFormData({ ...clOrder });
             const od = (clOrder as any).order_data || {};
@@ -780,7 +810,7 @@ export function LegacyOrderDetailPage({
               setSchirmerData({ ...(od["schirmer-test"] as any) });
             if (od["contact-lens-diameters"])
               setDiametersData({ ...(od["contact-lens-diameters"] as any) });
-            const billingData = workspace ? null : await billingRequest;
+            const billingData = workspace ? null : await fresh(billingRequest!);
             setBilling(billingData || null);
             if (billingData) {
               setBillingFormData((prev) => ({
@@ -789,9 +819,9 @@ export function LegacyOrderDetailPage({
               }));
             }
             if (billingData && billingData.id) {
-              const orderLineItemsData = await getOrderLineItemsByBillingId(
+              const orderLineItemsData = await fresh(getOrderLineItemsByBillingId(
                 billingData.id,
-              );
+              ));
               console.log(
                 "Loaded CL line items from server:",
                 orderLineItemsData,
@@ -806,13 +836,13 @@ export function LegacyOrderDetailPage({
             setIsEditing(false);
           }
         } else if (examId) {
-          const examData = await getExamById(Number(examId));
+          const examData = await fresh(getExamById(Number(examId)).catch(() => undefined));
           setExam(examData || null);
         }
 
         // Load client's order index
-        if (clientId) {
-          const allClientOrders = (await clientOrdersRequest) || [];
+        const allClientOrders = clientOrdersRequest && await fresh(clientOrdersRequest);
+        if (allClientOrders) {
           const sortedOrders = [...allClientOrders].sort(
             (a, b) =>
               new Date(a.order_date).getTime() -
@@ -835,7 +865,8 @@ export function LegacyOrderDetailPage({
           // The prescription the order took from its source, to tell when there was none.
           let importedPrescription: Record<string, any> | null = null;
           if (importSourceType === "exam") {
-            const pageData = await getExamPageData(Number(importSourceId));
+            const pageData = await fresh(getExamPageData(Number(importSourceId)));
+            if (!pageData) throw new Error("orderGroupSourceLoadError");
             if (pageData) {
               const exam = pageData.exam;
               // Set base fields
@@ -945,14 +976,14 @@ export function LegacyOrderDetailPage({
             const prescriptionOnly = importSourceType === "order-prescription";
             let sourceOrder: any = null;
             if (isContactMode) {
-              sourceOrder = await getContactLensOrderById(
+              sourceOrder = await fresh(getContactLensOrderById(
                 Number(importSourceId),
-              );
+              ));
             } else {
-              sourceOrder = await getOrderById(Number(importSourceId));
+              sourceOrder = await fresh(getOrderById(Number(importSourceId)));
             }
 
-            if (prescriptionOnly && !sourceOrder) {
+            if (!sourceOrder) {
               throw new Error(t("orderGroupSourceLoadError"));
             }
 
@@ -1063,17 +1094,19 @@ export function LegacyOrderDetailPage({
         }
 
         if (isNewMode && !isContactMode) {
-          const nextBagNumber = await getNextBagNumber(currentClinic?.id);
+          const nextBagNumber = await fresh(getNextBagNumber(currentClinic?.id));
+          suggestedBagNumber.current = nextBagNumber;
           setOrderDetailsFormData((prev) => ({
             ...prev,
             bag_number: nextBagNumber,
           }));
         }
       } catch (error) {
+        if (run !== loadRun.current) return;
         console.error("Error loading data:", error);
-        if (workspace) setWorkspaceLoadFailed(true);
+        setLoadFailed(true);
       } finally {
-        setLoading(false);
+        if (run === loadRun.current) setLoading(false);
       }
     };
 
@@ -1086,6 +1119,7 @@ export function LegacyOrderDetailPage({
     isNewMode,
     isContactMode,
     selectedGlassesType,
+    loadAttempt,
   ]);
 
   useEffect(() => {
@@ -1213,11 +1247,11 @@ export function LegacyOrderDetailPage({
     ];
     inventorySelectionsRef.current = next;
     setInventorySelections(next);
-    setInventorySelectionsLoaded(true);
     if (updateBilling) replaceSuggestedBillingLine(previous, variant, quantity, component);
   };
 
   const clearInventorySelection = (component: InventoryComponent, keepPrice = false) => {
+    if (!stockReady()) return false;
     const previous =
       inventorySelectionsRef.current.find(
         (selection) => selection.component === component,
@@ -1251,6 +1285,7 @@ export function LegacyOrderDetailPage({
     variant: CatalogVariant,
     fulfillmentSource: FulfillmentSource,
   ) => {
+    if (!stockReady()) return;
     const attributes = variant.attributes || {};
     const numberOrUndefined = (value: unknown) => {
       const number = Number(value);
@@ -1278,6 +1313,7 @@ export function LegacyOrderDetailPage({
   };
 
   const handleLensInventorySelect = (side: "right" | "left" | "both", variant: CatalogVariant, source: FulfillmentSource) => {
+    if (!stockReady()) return;
     const sides = side === "both" ? ["right", "left"] as const : [side];
     if (sides.some(eye => inventorySelectionsRef.current.some(item => item.component === `lens_${eye}` && item.lifecycle_state === "consumed"))) {
       toast.error(t("orderWorkspace.consumedLens")); return;
@@ -1301,6 +1337,7 @@ export function LegacyOrderDetailPage({
   };
 
   const handleLensInventoryClear = (side: "right" | "left" | "both", keepPrice = false) => {
+    if (!stockReady()) return;
     const sides = side === "both" ? ["right", "left"] as const : [side];
     if (sides.some(eye => inventorySelectionsRef.current.some(item => item.component === `lens_${eye}` && item.lifecycle_state === "consumed"))) {
       toast.error(t("orderWorkspace.consumedLens")); return;
@@ -1354,6 +1391,7 @@ export function LegacyOrderDetailPage({
     variant: CatalogVariant,
     fulfillmentSource: FulfillmentSource,
   ) => {
+    if (!stockReady()) return;
     const prefix = side === "right" ? "r" : "l";
     const component: InventoryComponent =
       side === "right" ? "contact_right" : "contact_left";
@@ -1397,6 +1435,7 @@ export function LegacyOrderDetailPage({
       "color",
     ]);
     if (suffix !== "quantity" && !identityFields.has(suffix)) return true;
+    if (!stockReady()) return false;
 
     const component: InventoryComponent =
       side === "right" ? "contact_right" : "contact_left";
@@ -1446,6 +1485,7 @@ export function LegacyOrderDetailPage({
         )?.variant || selection.variant,
     }));
     inventorySelectionsRef.current = next;
+    storedSelectionsRef.current = next;
     setInventorySelections(next);
     return next;
   };
@@ -1473,6 +1513,7 @@ export function LegacyOrderDetailPage({
 
   const handleLensFieldChange = (field: keyof OrderLens, value: string) => {
     const side = field.startsWith("right_") ? "right" : field.startsWith("left_") ? "left" : null;
+    if (side && !stockReady()) return;
     const selection = side && inventorySelectionsRef.current.find(item => item.component === `lens_${side}`);
     if (selection?.lifecycle_state === "consumed") { toast.error(t("orderWorkspace.consumedLens")); return; }
     if (side && selection && String(lensFrameTab.lens[field] ?? "") !== String(value ?? "")) clearInventorySelection(`lens_${side}`);
@@ -1493,6 +1534,7 @@ export function LegacyOrderDetailPage({
 
   const handleFrameFieldChange = (field: keyof Frame, value: string) => {
     if (field !== "warranty_expiration" && field !== "_scan_provenance") {
+      if (!stockReady()) return;
       const currentFrameSelection =
         inventorySelectionsRef.current.find(
           (selection) => selection.component === "frame",
@@ -1605,6 +1647,8 @@ export function LegacyOrderDetailPage({
   };
 
   const handleSave = async () => {
+    // A form whose order did not load would be saved over the stored one.
+    if (loading || loadFailed) return;
     console.log("Starting save process...");
 
     // Flush any pending updates from optimized components
@@ -1852,7 +1896,7 @@ export function LegacyOrderDetailPage({
             diametersData: nextDiametersData,
             orderLineItems: updatedLineItems as any,
             deletedOrderLineItemIds: [],
-            inventorySelections: nextInventorySelections,
+            inventorySelections: nextInventorySelections === storedSelectionsRef.current ? null : nextInventorySelections,
           });
 
           syncSavedClientOrder(queryClient, {
@@ -2106,7 +2150,7 @@ export function LegacyOrderDetailPage({
           diametersData,
           orderLineItems: updatedLineItems,
           deletedOrderLineItemIds: [],
-          inventorySelections: nextInventorySelections,
+          inventorySelections: nextInventorySelections === storedSelectionsRef.current ? null : nextInventorySelections,
         });
 
         syncSavedClientOrder(queryClient, nextFormData);
@@ -2138,7 +2182,7 @@ export function LegacyOrderDetailPage({
   };
 
   useKeyboardSave({
-    enabled: !workspace && !loading && (isEditing || isNewMode),
+    enabled: !workspace && !loading && !loadFailed && (isEditing || isNewMode),
     isSaving: isSaveInFlight,
     canSave: Boolean(currentClinic?.id && currentUser),
     onSave: handleSave,
@@ -2240,9 +2284,10 @@ export function LegacyOrderDetailPage({
       contactLensExamData: contactLensExamDataRef.current, contactLensDetailsData: contactLensDetailsDataRef.current,
       keratoCLData: keratoCLDataRef.current, schirmerData: schirmerDataRef.current, diametersData: diametersDataRef.current,
       inventorySelections: inventorySelectionsRef.current, inventorySelectionsLoaded,
+      bagNumberSuggested: suggestedBagNumber.current !== undefined,
     });
     workspace.register(workspace.key, {
-      ready: !loading && !workspaceLoadFailed,
+      ready: !loading && !loadFailed,
       serialize: () => serializeEntry(workspaceRef.current!, snapshot()),
       applySaved: entry => {
         const saved = entry.order;
@@ -2265,6 +2310,11 @@ export function LegacyOrderDetailPage({
             setFinalPrescriptionFormData({ ...savedPrescription });
           }
           if (data.lens_frame_tabs?.[0]) setLensFrameTab(hydrateLensFrameTab(data.lens_frame_tabs[0], saved.id));
+          // The server numbers an order whose suggested number was taken meanwhile; say so, the bag is marked by hand.
+          const shownNumber = orderDetailsFormDataRef.current.bag_number;
+          if (data.details?.bag_number && data.details.bag_number !== shownNumber && (suggestedBagNumber.current || shownNumber == null))
+            toast.info(t("orderWorkspace.bagNumberAssigned", { number: data.details.bag_number }));
+          suggestedBagNumber.current = undefined;
           if (data.details) setOrderDetailsFormData(normalizeOrderDetails(data.details, saved.id));
         }
         if (entry.inventory_selections) applySavedInventoryAllocations(entry.inventory_selections);
@@ -2275,7 +2325,7 @@ export function LegacyOrderDetailPage({
       },
     });
     return () => workspace.register(workspace.key, null);
-  }, [workspace?.key, workspace?.register, loading, workspaceLoadFailed, inventorySelectionsLoaded, isContactMode]);
+  }, [workspace?.key, workspace?.register, loading, loadFailed, inventorySelectionsLoaded, isContactMode]);
 
   useEffect(() => {
     if (workspace && !loading) workspace.onChange(workspace.key, getSerializedState());
@@ -2293,12 +2343,14 @@ export function LegacyOrderDetailPage({
       }
     />
   ) : null;
+  const loadError = <LoadError message={t("orderGroupLoadError")} onRetry={retryLoad} className="flex-1 py-16" />;
+  const stockError = stockLoadFailed ? <LoadError message={t("orderWorkspace.stockLoadError")} onRetry={() => void retryStock()} className="shrink-0 border-b" /> : null;
 
   if (workspace) {
     if (workspace.active === false) return null;
-    if (workspaceLoadFailed) return <div className="p-5 text-sm text-destructive">{t("orderGroupLoadError")}</div>;
+    if (loadFailed) return loadError;
     if (loading) return <OrderSheetSkeleton />;
-    return <>{olderSourceModal}{isContactMode ? (
+    return <>{olderSourceModal}{stockError}{isContactMode ? (
                 <ContactOrderTab hideMetadata
                   formRef={formRef}
                   isEditing={isEditing}
@@ -2357,6 +2409,15 @@ export function LegacyOrderDetailPage({
                   clientOrderIndex={clientOrderIndex}
                 />
     )}</>;
+  }
+
+  if (loadFailed) {
+    return (
+      <>
+        <SiteHeader title={t("clients")} backLink="/clients" tabs={{ activeTab, onTabChange: handleTabChange }} />
+        <ClientSpaceLayout>{loadError}</ClientSpaceLayout>
+      </>
+    );
   }
 
   if (loading || !currentClient) {
@@ -2483,7 +2544,7 @@ export function LegacyOrderDetailPage({
 
   if (!isNewMode) {
     const showNotFound = isContactMode
-      ? !Boolean((contactFormData as any)?.id) && !Boolean(orderId)
+      ? !Boolean((contactFormData as any)?.id)
       : !Boolean(order);
     if (showNotFound) {
       return (
@@ -2631,6 +2692,7 @@ export function LegacyOrderDetailPage({
                 value="order"
                 className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pb-14"
               >
+                {stockError}
                 <RegularOrderTab
                   formRef={formRef}
                   isEditing={isEditing}
@@ -2669,6 +2731,7 @@ export function LegacyOrderDetailPage({
                 value="contact"
                 className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pb-14"
               >
+                {stockError}
                 <ContactOrderTab
                   formRef={formRef}
                   isEditing={isEditing}

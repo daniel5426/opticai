@@ -243,6 +243,7 @@ export function OptitechContactCheckCard({ isEditing, readField, writeField, rea
             {label("recheckDate")}
             <DateInput
               name="optitech_contact_recheck_date"
+              clearable
               value={read(recheck) || undefined}
               onChange={(event) => write(recheck, event.target.value)}
               disabled={!isEditing}

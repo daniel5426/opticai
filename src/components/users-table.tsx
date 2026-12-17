@@ -209,16 +209,11 @@ export function UsersTable({
 
   const handleToggleUserStatus = async (user: UserWithClinic) => {
     try {
-      const updatedUser = {
-        ...user,
-        is_active: !user.is_active
-      }
-
-      const result = await updateUser(updatedUser)
+      const result = await updateUser({ id: user.id!, is_active: !user.is_active })
 
       if (result) {
         toast.success(`המשתמש ${user.is_active ? "הושבת" : "הופעל"} בהצלחה`)
-        onUserUpdated?.(updatedUser)
+        onUserUpdated?.({ ...user, ...result })
       } else {
         toast.error("שגיאה בעדכון סטטוס המשתמש")
         onUserUpdateFailed?.()

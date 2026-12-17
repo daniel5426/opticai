@@ -36,16 +36,29 @@ import { apiClient } from '@/lib/api-client';
 import { Skeleton } from '@/components/ui/skeleton';
 import { authService } from '@/lib/auth/AuthService';
 import { useNavigationGuard } from '@/contexts/NavigationGuardContext';
+import { ApiError, expectData } from '@/lib/api-error';
+import { changedFields, saveChangedFields } from '@/lib/field-changes';
+import { settingsFieldText, settingsSaveError } from '@/lib/settings-save';
+import { useUnsavedChanges } from '@/hooks/shared/useUnsavedChanges';
+import { UnsavedChangesDialog } from '@/components/unsaved-changes-dialog';
+import { LoadError } from '@/components/LoadError';
+
+const CLINIC_FORM_FIELDS = [
+  'name', 'clinic_name', 'clinic_position', 'clinic_address', 'clinic_city', 'clinic_postal_code', 'clinic_directions',
+  'clinic_website', 'manager_name', 'license_number', 'phone_number', 'email', 'entry_pin', 'remove_entry_pin',
+] as const;
 
 interface ClinicModalProps {
   isOpen: boolean;
   onClose: () => void;
   clinic?: Clinic;
-  onSave: (data: Clinic) => void;
+  /** `stored` is the clinic as it was when the form opened; missing for a new clinic. */
+  onSave: (data: Clinic, stored?: Clinic) => void;
   isSaving: boolean;
 }
 
 function ClinicModal({ isOpen, onClose, clinic, onSave, isSaving }: ClinicModalProps) {
+  const { t } = useTranslation();
   const [name, setName] = useState(clinic?.name || '');
   const [clinicName, setClinicName] = useState(clinic?.clinic_name || '');
   const [clinicPosition, setClinicPosition] = useState(clinic?.clinic_position || '');
@@ -61,7 +74,10 @@ function ClinicModal({ isOpen, onClose, clinic, onSave, isSaving }: ClinicModalP
   const [entryPin, setEntryPin] = useState('');
   const [removeEntryPin, setRemoveEntryPin] = useState(false);
   const [showEntryPin, setShowEntryPin] = useState(false);
-  const [isActive, setIsActive] = useState(clinic?.is_active ?? true);
+  const [stored, setStored] = useState<Clinic>();
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [nameError, setNameError] = useState('');
 
   const handleConfirm = () => {
     if (isSaving) return;
@@ -72,9 +88,15 @@ function ClinicModal({ isOpen, onClose, clinic, onSave, isSaving }: ClinicModalP
       return;
     }
 
-    const data = {
-      id: clinic?.id,
-      company_id: clinic?.company_id,
+    if (!name.trim()) {
+      setNameError(t('settingsSave.requiredField'));
+      toast.error(`${t('saveStatus.required')} ${t('settingsSave.fields.clinic.name')}`);
+      return;
+    }
+    onSave(formData as Clinic, stored);
+  };
+
+  const formData = {
       name,
       clinic_name: clinicName,
       clinic_position: clinicPosition,
@@ -87,21 +109,18 @@ function ClinicModal({ isOpen, onClose, clinic, onSave, isSaving }: ClinicModalP
       license_number: licenseNumber,
       phone_number: phoneNumber,
       email,
-      entry_pin: cleanEntryPin || undefined,
+      entry_pin: entryPin.trim() || undefined,
       remove_entry_pin: removeEntryPin || undefined,
-      unique_id: clinic?.unique_id || generateUniqueId(),
-      is_active: isActive,
-      created_at: clinic?.created_at,
-      updated_at: clinic?.updated_at,
-    };
-    onSave(data as Clinic);
   };
+  const ready = isOpen && (!clinic || stored?.id === clinic.id);
+  const serialized = JSON.stringify(ready ? changedFields(stored ?? {}, formData, CLINIC_FORM_FIELDS)?.changes ?? null : null);
+  const dirty = serialized !== 'null';
+  const guard = useUnsavedChanges({ getSerializedState: () => serialized, isEditing: dirty, isNewMode: false, enabled: isOpen });
+  // A form without changes always reads as `null`, so one baseline is enough.
+  useEffect(() => guard.setBaseline(), []);
+  const close = () => guard.handleNavigationAttempt(onClose);
 
-  const generateUniqueId = () => {
-    return 'CLINIC_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
-  };
-
-  const reset = () => {
+  const reset = (clinic?: Clinic) => {
     setName(clinic?.name || '');
     setClinicName(clinic?.clinic_name || '');
     setClinicPosition(clinic?.clinic_position || '');
@@ -117,34 +136,53 @@ function ClinicModal({ isOpen, onClose, clinic, onSave, isSaving }: ClinicModalP
     setEntryPin('');
     setRemoveEntryPin(false);
     setShowEntryPin(false);
-    setIsActive(clinic?.is_active ?? true);
+    setNameError('');
   };
 
   useEffect(() => {
-    if (isOpen) reset();
-  }, [isOpen, clinic]);
+    if (!isOpen) return;
+    reset();
+    setStored(undefined);
+    setLoadFailed(false);
+    if (!clinic?.id) return;
+    let active = true;
+    // The list this form is opened from may be older than the stored clinic.
+    apiClient.getClinic(clinic.id).then(expectData).then(
+      (current) => {
+        if (!active) return;
+        reset(current);
+        setStored(current);
+      },
+      () => { if (active) setLoadFailed(true); },
+    );
+    return () => { active = false; };
+  }, [isOpen, clinic, attempt]);
 
   return (
     <CustomModal 
       isOpen={isOpen} 
-      onClose={() => !isSaving && onClose()} 
+      onClose={() => !isSaving && close()} 
       title={clinic ? "עריכת מרפאה" : "מרפאה חדשה"} 
-      onConfirm={handleConfirm} 
+      onConfirm={ready ? handleConfirm : undefined} 
       confirmText="שמירה" 
       cancelText="ביטול"
       width="max-w-2xl"
       isLoading={isSaving}
     >
-      <div className="space-y-6" dir="rtl">
+      {loadFailed ? <LoadError onRetry={() => setAttempt(current => current + 1)} /> : !ready ? (
+        <div className="space-y-4" aria-busy="true">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-9 w-full" />)}</div>
+      ) : <div className="space-y-6" dir="rtl">
         <div className="space-y-2">
           <Label htmlFor="name" className="text-sm font-medium">שם המרפאה להצגה</Label>
           <Input
             id="name"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => { setName(e.target.value); setNameError(''); }}
             placeholder="שם המרפאה כפי שמוצג באפליקציה"
             className="w-full"
+            aria-invalid={Boolean(nameError)}
           />
+          {nameError && <p className="text-destructive text-start text-xs">{nameError}</p>}
         </div>
         <div className="space-y-2">
           <Label htmlFor="clinic_name" className="text-sm font-medium">שם המרפאה למסמכים</Label>
@@ -323,7 +361,12 @@ function ClinicModal({ isOpen, onClose, clinic, onSave, isSaving }: ClinicModalP
           </div>
         </div>
 
-      </div>
+      </div>}
+      <UnsavedChangesDialog
+        open={guard.showUnsavedDialog}
+        onConfirm={guard.handleUnsavedConfirm}
+        onCancel={guard.handleUnsavedCancel}
+      />
     </CustomModal>
   );
 }
@@ -334,6 +377,7 @@ const ControlCenterClinicsPage: React.FC = () => {
   const [company, setCompany] = useState<Company | null>(null);
   const [clinics, setClinics] = useState<Clinic[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingClinic, setEditingClinic] = useState<Clinic | undefined>(undefined);
   const [isSavingClinic, setIsSavingClinic] = useState(false);
@@ -341,9 +385,10 @@ const ControlCenterClinicsPage: React.FC = () => {
   const { refreshClinics, currentUser } = useUser();
   const { runGuard, hasGuard } = useNavigationGuard();
 
-  const loadData = async () => {
+  const loadData = async (keepForm = false) => {
     try {
-      setLoading(true);
+      setLoading(!keepForm);
+      setLoadFailed(false);
       
       const companyData = localStorage.getItem('controlCenterCompany');
       if (!companyData) {
@@ -354,12 +399,11 @@ const ControlCenterClinicsPage: React.FC = () => {
       const parsedCompany = JSON.parse(companyData) as Company;
       setCompany(parsedCompany);
 
-      const aggResp = await apiClient.getControlCenterClinics(parsedCompany.id!);
-      const clinicsData = (aggResp.data as any)?.clinics || [];
+      const clinicsData = (expectData(await apiClient.getControlCenterClinics(parsedCompany.id!)) as any)?.clinics || [];
       setClinics(clinicsData);
     } catch (error) {
       console.error('Error loading clinics data:', error);
-      toast.error('שגיאה בטעינת נתוני המרפאות');
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -369,21 +413,22 @@ const ControlCenterClinicsPage: React.FC = () => {
     loadData();
   }, []);
 
-  const handleSave = async (data: Clinic) => {
+  const handleSave = async (data: Clinic, stored?: Clinic) => {
     if (isSavingClinicRef.current) return;
 
     isSavingClinicRef.current = true;
     setIsSavingClinic(true);
     try {
-      if (data.id) {
-        const resultResponse = await apiClient.updateClinic(data.id!, data);
-        const result = resultResponse.data;
-        if (result) {
-          setClinics(clinics.map(c => c.id === data.id ? result : c));
-          toast.success("מרפאה עודכנה בהצלחה");
-        } else {
-          throw new Error('Failed to update clinic');
-        }
+      if (stored) {
+        const text = settingsFieldText(t);
+        const result = await saveChangedFields({
+          base: stored, draft: data, fields: CLINIC_FORM_FIELDS,
+          send: async changes => expectData(await apiClient.updateClinic(stored.id!, changes)),
+          label: field => text.label(`clinic.${field}`),
+          format: (field, value) => text.format(`clinic.${field}`, value),
+        });
+        if (result) setClinics(current => current.map(c => c.id === stored.id ? result : c));
+        toast.success(t('settingsSave.clinicUpdated'));
       } else {
         if (!company) {
           toast.error('לא נמצאו נתוני החברה');
@@ -392,24 +437,27 @@ const ControlCenterClinicsPage: React.FC = () => {
 
         const clinicData = {
           ...data,
+          unique_id: 'CLINIC_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+          is_active: true,
           company_id: company.id
         };
 
-        const resultResponse = await apiClient.createClinic(clinicData);
-        const result = resultResponse.data;
-        if (result) {
-          setClinics([result, ...clinics]);
-          toast.success("מרפאה נוצרה בהצלחה");
-        } else {
-          throw new Error('Failed to create clinic');
-        }
+        const result = expectData(await apiClient.createClinic(clinicData)) as Clinic;
+        setClinics(current => [result, ...current]);
+        toast.success(t('settingsSave.clinicCreated'));
       }
       setIsModalOpen(false);
       setEditingClinic(undefined);
       refreshClinics();
     } catch (error) {
       console.error('Error saving clinic:', error);
-      toast.error("שגיאה בשמירת המרפאה");
+      // A lost reply may mean the clinic was created, so show the stored list before another attempt.
+      if (!stored && error instanceof ApiError && error.outcomeUnknown) {
+        toast.error(t('settingsSave.checkList'));
+        void loadData(true);
+      } else {
+        toast.error(t(settingsSaveError(error)));
+      }
     } finally {
       isSavingClinicRef.current = false;
       setIsSavingClinic(false);
@@ -446,19 +494,10 @@ const ControlCenterClinicsPage: React.FC = () => {
     setClinics(optimisticClinics);
 
     try {
-      const updatedClinic = {
-        ...clinic,
-        is_active: !clinic.is_active
-      };
+      const is_active = !clinic.is_active;
+      expectData(await apiClient.updateClinic(clinic.id!, { is_active }));
       
-      const resultResponse = await apiClient.updateClinic(clinic.id!, updatedClinic);
-      const result = resultResponse.data;
-      
-      if (!result) {
-        throw new Error('Failed to update clinic');
-      }
-      
-      toast.success(updatedClinic.is_active ? "מרפאה הופעלה" : "מרפאה הושבתה");
+      toast.success(is_active ? "מרפאה הופעלה" : "מרפאה הושבתה");
     } catch (error) {
       console.error('Error toggling clinic status:', error);
       setClinics(clinics);
@@ -567,7 +606,7 @@ const ControlCenterClinicsPage: React.FC = () => {
             </Button>
           </div>
 
-          {clinics.length === 0 ? (
+          {loadFailed ? <LoadError className="py-16" onRetry={() => void loadData()} /> : clinics.length === 0 ? (
             <Card className="border-dashed">
               <CardContent className="flex flex-col items-center justify-center py-16">
                 <Building2 className="h-12 w-12 text-muted-foreground mb-4" />

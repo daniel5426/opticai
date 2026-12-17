@@ -121,6 +121,29 @@ test("a CEO edits a shift's hours from the list; others get no pencil", async ()
   await waitFor(() => expect(api.updateWorkShift).toHaveBeenCalledWith(7, { start_time: "08:59", end_time: "15:00", duration_minutes: 361 }));
 });
 
+test("correcting the start of a running shift leaves it running", async () => {
+  api.getWorkShiftsByUserAndRange.mockResolvedValue({
+    data: [{ id: 7, user_id: 2, date: "2026-11-03", start_time: "08:59", end_time: null, duration_minutes: null, status: "active" }],
+  });
+  api.updateWorkShift.mockReset().mockResolvedValue({ data: {} });
+  renderDashboard(true);
+  await userEvent.click(await screen.findByRole("button", { name: "הצג את המשמרות של Eli" }));
+  await userEvent.click(await screen.findByRole("button", { name: "עריכת משמרת" }));
+  const start = screen.getByLabelText("שעת התחלה");
+  await userEvent.clear(start);
+  await userEvent.type(start, "08:30");
+  await userEvent.click(screen.getByRole("button", { name: "שמירה" }));
+  await waitFor(() => expect(api.updateWorkShift).toHaveBeenCalledWith(7, { start_time: "08:30" }));
+});
+
+test("hours that could not be loaded offer a retry instead of totals of zero", async () => {
+  api.getTeamWorkSummary.mockResolvedValueOnce({ error: "offline", status: 503 });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><TeamHoursDashboard users={users} canEditShifts={false} canManageShifts={false} /></QueryClientProvider>);
+  await userEvent.click(await screen.findByRole("button", { name: i18n.t("saveStatus.retry") }));
+  expect(await screen.findByLabelText("22 ש׳ 12 ד׳")).toBeInTheDocument();
+});
+
 test.each([
   ["he", "rtl", "הוספת משמרת", "מחיקת משמרת"],
   ["en", "ltr", "Add shift", "Delete shift"],

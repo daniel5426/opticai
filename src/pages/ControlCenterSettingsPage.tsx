@@ -4,7 +4,6 @@ import { GoogleCalendarIntegration } from "@/components/settings/GoogleCalendarI
 import { campaignsEnabled } from "@/lib/feature-flags";
 import { useClientMessagesEnabled } from "@/lib/client-messages";
 import { MessagingTab } from "@/components/settings/MessagingTab";
-import { getAppearanceStore } from "@/lib/appearance";
 import React, { useState, useEffect } from "react"
 import { SiteHeader } from "@/components/site-header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -14,7 +13,11 @@ import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "sonner"
 import { User, Company } from "@/lib/db/schema-interface"
-import { getAllUsers, getUsersByCompanyId, updateUser, deleteUser } from "@/lib/db/users-db"
+import { getUsersByCompanyId, deleteUser } from "@/lib/db/users-db"
+import { expectData } from "@/lib/api-error"
+import { LoadError } from "@/components/LoadError"
+import { useSettingsForm } from "@/components/settings/useSettingsForm"
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog"
 import { cacheCompanyThemeColors, applyCompanyThemeColors } from "@/helpers/theme_helpers"
 import { Badge } from "@/components/ui/badge"
 import { IconPlus, IconEdit, IconTrash, IconCalendar, IconBrandGoogle, IconCamera, IconX } from "@tabler/icons-react"
@@ -37,6 +40,34 @@ import {
 import { useTranslation } from "react-i18next"
 import { useAppLocale } from "@/localization/use-app-locale"
 
+const CONTROL_CENTER_FORM_FIELDS = [
+  "company.name",
+  "company.owner_full_name",
+  "company.contact_email",
+  "company.contact_phone",
+  "company.address",
+  "company.logo_path",
+  "company.primary_theme_color",
+  "company.secondary_theme_color",
+  "company.default_currency",
+  "user.full_name",
+  "user.email",
+  "user.phone",
+  "user.profile_picture",
+  "user.primary_theme_color",
+  "user.secondary_theme_color",
+]
+
+/** The company chosen for the control center; its stored copy only says which one to load. */
+async function openCompanyId(clinicId?: number | null): Promise<number | undefined> {
+  try {
+    const stored = JSON.parse(localStorage.getItem('controlCenterCompany') || 'null')
+    if (stored?.id) return stored.id
+  } catch {}
+  if (clinicId) return expectData(await apiClient.getClinic(clinicId)).company_id
+  return expectData(await apiClient.getCompanies())[0]?.id
+}
+
 export default function ControlCenterSettingsPage() {
   const { messaging_topup } = useSearch({ from: "/control-center/settings" });
   const returnedTopupId = messagingTopupIdFromSearch(messaging_topup);
@@ -49,242 +80,79 @@ export default function ControlCenterSettingsPage() {
   const { t } = useTranslation()
   const { direction } = useAppLocale()
   const { currentUser, setCurrentUser } = useUser()
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
   const [saveSuccess, setSaveSuccess] = useState(false)
-  const [emailError, setEmailError] = useState<string | null>(null)
   
   const [users, setUsers] = useState<User[]>([])
   const [usersLoading, setUsersLoading] = useState(false)
+  const [usersFailed, setUsersFailed] = useState(false)
   const [showUserModal, setShowUserModal] = useState(false)
   const [editingUser, setEditingUser] = useState<User | null>(null)
-  
-  const [company, setCompany] = useState<Company | null>(null)
-  const [localCompany, setLocalCompany] = useState<Partial<Company>>({
-    name: '',
-    owner_full_name: '',
-    contact_email: '',
-    contact_phone: '',
-    address: '',
-    logo_path: '',
-    primary_theme_color: '#3f3f46',
-    secondary_theme_color: '#f4f4f5',
-    default_currency: 'ILS'
-  })
-
-  const [personalProfile, setPersonalProfile] = useState<Partial<User>>({
-    full_name: '',
-    email: '',
-    phone: '',
-    profile_picture: '',
-    primary_theme_color: '#3f3f46',
-    secondary_theme_color: '#f4f4f5',
-    theme_preference: 'system'
-  })
   const [profileColorUpdateTimeout, setProfileColorUpdateTimeout] = useState<NodeJS.Timeout | null>(null)
 
+  const form = useSettingsForm(
+    currentUser?.id ? String(currentUser.id) : null,
+    async () => {
+      const companyId = await openCompanyId(currentUser!.clinic_id)
+      if (!companyId) throw new Error('No company to open')
+      const [company, user] = await Promise.all([
+        apiClient.getCompany(companyId).then(expectData),
+        apiClient.getUser(currentUser!.id!).then(expectData),
+      ])
+      localStorage.setItem('controlCenterCompany', JSON.stringify(company))
+      return { company, user }
+    },
+    CONTROL_CENTER_FORM_FIELDS,
+  )
+  const { saving } = form
+  const companyId = form.records?.company?.id as number | undefined
 
+  const loadUsers = async () => {
+    if (!companyId) return
+    try {
+      setUsersLoading(true)
+      setUsersFailed(false)
+      setUsers(await getUsersByCompanyId(companyId))
+    } catch (error) {
+      console.error('Error loading users:', error)
+      setUsersFailed(true)
+    } finally {
+      setUsersLoading(false)
+    }
+  }
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        const firstLoad = company === null
-        if (firstLoad) setLoading(true)
-        
-        let companyData = null
-        const storedCompany = localStorage.getItem('controlCenterCompany')
-        if (storedCompany) {
-          try {
-            const parsed = JSON.parse(storedCompany)
-            if (parsed?.id) {
-              companyData = parsed
-            }
-          } catch {}
-        }
-        
-        // For control center users, get company through clinic if not from storage
-        if (currentUser?.clinic_id) {
-          if (!companyData) {
-            const clinicResponse = await apiClient.getClinic(currentUser.clinic_id);
-            const clinic = clinicResponse.data;
-            if (clinic?.company_id) {
-              const companyResponse = await apiClient.getCompany(clinic.company_id);
-              companyData = companyResponse.data;
-            }
-          }
-        } else {
-          if (!companyData) {
-            const companiesResponse = await apiClient.getCompanies();
-            const companies = companiesResponse.data || [];
-            companyData = companies.length > 0 ? companies[0] : null;
-          }
-        }
-        if (companyData) {
-          setCompany(companyData)
-          setLocalCompany({
-            name: companyData.name || '',
-            owner_full_name: companyData.owner_full_name || '',
-            contact_email: companyData.contact_email || '',
-            contact_phone: companyData.contact_phone || '',
-            address: companyData.address || '',
-            logo_path: companyData.logo_path || '',
-            primary_theme_color: companyData.primary_theme_color || '#3f3f46',
-            secondary_theme_color: companyData.secondary_theme_color || '#f4f4f5',
-            default_currency: companyData.default_currency || 'ILS',
-            whatsapp_access_token: companyData.whatsapp_access_token || '',
-            whatsapp_phone_number_id: companyData.whatsapp_phone_number_id || '',
-            whatsapp_verify_token: companyData.whatsapp_verify_token || ''
-          })
-          localStorage.setItem('controlCenterCompany', JSON.stringify(companyData))
-        }
+    void loadUsers()
+  }, [companyId])
 
-        let usersData: User[] = []
-        if (company?.id) {
-          usersData = await getUsersByCompanyId(company.id)
-        } else {
-          usersData = await getAllUsers()
-        }
-        setUsers(usersData)
+  const handleCompanyChange = (field: string, value: string) => form.change('company', field, value)
 
-        if (currentUser) {
-          setPersonalProfile({
-            full_name: currentUser.full_name || '',
-            email: currentUser.email || '',
-            phone: currentUser.phone || '',
-            profile_picture: currentUser.profile_picture || '',
-            primary_theme_color: currentUser.primary_theme_color || '#3f3f46',
-            secondary_theme_color: currentUser.secondary_theme_color || '#f4f4f5',
-            theme_preference: currentUser.theme_preference || 'system'
-          })
-        }
-      } catch (error) {
-        console.error('Error loading data:', error)
-        toast.error('שגיאה בטעינת הנתונים')
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    loadData()
-    
-    return () => {
-      if (profileColorUpdateTimeout) {
-        clearTimeout(profileColorUpdateTimeout)
-      }
-    }
-  }, [currentUser])
-
-  const handleCompanyChange = (field: keyof Company, value: string) => {
-    const newCompany = { ...localCompany, [field]: value }
-    setLocalCompany(newCompany)
-  }
-
-  const handlePersonalProfileChange = (field: keyof User, value: string) => {
-    const newProfile = { ...personalProfile, [field]: value }
-    setPersonalProfile(newProfile)
-    if (field === 'email' && emailError) setEmailError(null)
-    
-    // Note: primary_theme_color is now only used for appointment coloring, not for app theme
-    // App theme colors come from company settings
-  }
+  // Note: primary_theme_color is now only used for appointment coloring, not for app theme
+  // App theme colors come from company settings
+  const handlePersonalProfileChange = (field: keyof User, value: string) => form.change('user', field, value)
 
   const handleSave = async () => {
-    try {
-      setSaving(true)
-      setSaveSuccess(false)
-      setEmailError(null)
-      
-      // Unified save (company+user) -- reuse save-all to keep flow consistent
-      const payload: any = {}
-      if (company?.id) {
-        payload.company_id = company.id
-        payload.company = {
-          name: localCompany.name || undefined,
-          owner_full_name: localCompany.owner_full_name || undefined,
-          contact_email: localCompany.contact_email || undefined,
-          contact_phone: localCompany.contact_phone || undefined,
-          address: localCompany.address || undefined,
-          logo_path: (localCompany.logo_path === '' ? null : localCompany.logo_path) as any,
-          primary_theme_color: localCompany.primary_theme_color || undefined,
-          secondary_theme_color: localCompany.secondary_theme_color || undefined,
-          default_currency: localCompany.default_currency || 'ILS',
-          whatsapp_access_token: localCompany.whatsapp_access_token || undefined,
-          whatsapp_phone_number_id: localCompany.whatsapp_phone_number_id || undefined,
-          whatsapp_verify_token: localCompany.whatsapp_verify_token || undefined,
-        }
-      }
-      if (currentUser?.id) {
-        payload.user_id = currentUser.id
-        payload.user = {
-          full_name: personalProfile.full_name || currentUser.full_name,
-          email: personalProfile.email,
-          phone: personalProfile.phone,
-          profile_picture: personalProfile.profile_picture,
-          primary_theme_color: personalProfile.primary_theme_color,
-          secondary_theme_color: personalProfile.secondary_theme_color,
-          theme_preference: getAppearanceStore().getSnapshot().mode,
-        }
-      }
-      const unifiedResp = await apiClient.saveAll(payload)
-      if (unifiedResp.error) {
-        if (String(unifiedResp.error).includes('EMAIL_ALREADY_REGISTERED')) {
-          setEmailError('האימייל הזה כבר נמצא בשימוש')
-          toast.error('האימייל הזה כבר נמצא בשימוש במערכת')
-          return
-        }
-        toast.error('שגיאה בשמירת ההגדרות')
-        return
-      }
-      const data = unifiedResp.data as any
-      if (data?.company) {
-        setCompany(data.company as Company)
-        setLocalCompany({
-          name: data.company.name || '',
-          owner_full_name: data.company.owner_full_name || '',
-          contact_email: data.company.contact_email || '',
-          contact_phone: data.company.contact_phone || '',
-          address: data.company.address || '',
-          logo_path: data.company.logo_path || '',
-          primary_theme_color: data.company.primary_theme_color || '#3f3f46',
-          secondary_theme_color: data.company.secondary_theme_color || '#f4f4f5',
-          default_currency: data.company.default_currency || 'ILS',
-          whatsapp_access_token: data.company.whatsapp_access_token || '',
-          whatsapp_phone_number_id: data.company.whatsapp_phone_number_id || '',
-          whatsapp_verify_token: data.company.whatsapp_verify_token || ''
-        })
-        localStorage.setItem('controlCenterCompany', JSON.stringify(data.company))
-        // Cache and apply new company theme colors
-        cacheCompanyThemeColors(data.company)
-        applyCompanyThemeColors(data.company)
-        try { window.dispatchEvent(new CustomEvent('companyUpdated', { detail: data.company })) } catch {}
-      }
-      if (data?.user) {
-        const updatedUser = data.user as User
-        setPersonalProfile({
-          full_name: updatedUser.full_name || '',
-          email: updatedUser.email || '',
-          phone: updatedUser.phone || '',
-          profile_picture: updatedUser.profile_picture || '',
-          primary_theme_color: updatedUser.primary_theme_color || '#3f3f46',
-          secondary_theme_color: updatedUser.secondary_theme_color || '#f4f4f5',
-          theme_preference: updatedUser.theme_preference || 'system'
-        })
-        await setCurrentUser(updatedUser, true) // Skip navigation when just updating profile
-        localStorage.setItem('currentUser', JSON.stringify(updatedUser))
-        // Reflect change in users list immediately
-        setUsers(prev => prev.map(u => u.id === updatedUser.id ? updatedUser : u))
-      }
-      
-      setSaveSuccess(true)
-      setTimeout(() => {
-        setSaveSuccess(false)
-      }, 2000)
-      toast.success('כל ההגדרות נשמרו בהצלחה')
-    } catch (error) {
-      console.error('Error saving settings:', error)
-      toast.error('שגיאה בשמירת ההגדרות')
-    } finally {
-      setSaving(false)
+    setSaveSuccess(false)
+    const saved = await form.save()
+    if (!saved) return
+    if (saved.company) {
+      const company = saved.company as Company
+      localStorage.setItem('controlCenterCompany', JSON.stringify(company))
+      // Cache and apply new company theme colors
+      cacheCompanyThemeColors(company)
+      applyCompanyThemeColors(company)
+      try { window.dispatchEvent(new CustomEvent('companyUpdated', { detail: company })) } catch {}
     }
+    if (saved.user) {
+      const updatedUser = saved.user as User
+      await setCurrentUser(updatedUser, true) // Skip navigation when just updating profile
+      localStorage.setItem('currentUser', JSON.stringify(updatedUser))
+      // Reflect change in users list immediately
+      setUsers(prev => prev.map(u => u.id === updatedUser.id ? updatedUser : u))
+    }
+    setSaveSuccess(true)
+    setTimeout(() => {
+      setSaveSuccess(false)
+    }, 2000)
+    toast.success(t('settingsSave.saved'))
   }
 
   // Image uploads are handled via ImageInput component
@@ -331,7 +199,16 @@ export default function ControlCenterSettingsPage() {
     }
   }
 
-  if (loading) {
+  if (form.loadFailed) {
+    return (
+      <>
+        <SiteHeader title="הגדרות מרכז הבקרה" />
+        <LoadError className="h-full" onRetry={form.retry} />
+      </>
+    )
+  }
+
+  if (!form.records) {
     return (
       <>
         <SiteHeader title="הגדרות מרכז הבקרה" />
@@ -341,6 +218,11 @@ export default function ControlCenterSettingsPage() {
       </>
     )
   }
+  const localCompany = form.records.company as Partial<Company>
+  const personalProfile = form.records.user as Partial<User>
+  const fieldError = (field: string) => form.errors[field] && (
+    <p className="text-destructive text-start text-xs">{form.errors[field]}</p>
+  )
 
   return (
     <>
@@ -460,7 +342,9 @@ export default function ControlCenterSettingsPage() {
                                 placeholder="הזן שם החברה"
                                 className="text-right h-9"
                                 dir="rtl"
+                                aria-invalid={Boolean(form.errors['company.name'])}
                               />
+                              {fieldError('company.name')}
                             </div>
                             <div className="space-y-2">
                               <Label htmlFor="owner_full_name" className="text-right block text-sm">שם הבעלים</Label>
@@ -471,7 +355,9 @@ export default function ControlCenterSettingsPage() {
                                 placeholder="הזן שם הבעלים"
                                 className="text-right h-9"
                                 dir="rtl"
+                                aria-invalid={Boolean(form.errors['company.owner_full_name'])}
                               />
+                              {fieldError('company.owner_full_name')}
                             </div>
                           </div>
                         </div>
@@ -708,7 +594,7 @@ export default function ControlCenterSettingsPage() {
                             <ImageInput
                               value={personalProfile.profile_picture || ''}
                               onChange={(val) => handlePersonalProfileChange('profile_picture', val)}
-                              onRemove={() => setPersonalProfile(prev => ({ ...prev, profile_picture: '' }))}
+                              onRemove={() => handlePersonalProfileChange('profile_picture', '')}
                               size={96}
                               shape="circle"
                               alt="תמונת פרופיל"
@@ -729,7 +615,9 @@ export default function ControlCenterSettingsPage() {
                                   placeholder="הזן שם מלא"
                                   className="text-right h-9"
                                   dir="rtl"
+                                  aria-invalid={Boolean(form.errors['user.full_name'])}
                                 />
+                                {fieldError('user.full_name')}
                               </div>
                               <div className="space-y-2">
                                 <Label htmlFor="personal_email" className="text-right block text-sm">אימייל</Label>
@@ -739,12 +627,11 @@ export default function ControlCenterSettingsPage() {
                                   value={personalProfile.email || ''}
                                   onChange={(e) => handlePersonalProfileChange('email', e.target.value)}
                                   placeholder="example@email.com"
-                                  className={`text-right h-9 ${emailError ? 'border-red-500' : ''}`}
+                                  className="text-right h-9"
                                   dir="rtl"
+                                  aria-invalid={Boolean(form.errors['user.email'])}
                                 />
-                                {emailError && (
-                                  <div className="text-xs text-red-600 text-right">{emailError}</div>
-                                )}
+                                {fieldError('user.email')}
                               </div>
                               <div className="space-y-2 md:col-span-2">
                                 <Label htmlFor="personal_phone" className="text-right block text-sm">טלפון</Label>
@@ -773,13 +660,13 @@ export default function ControlCenterSettingsPage() {
                           <Label className="text-right block text-sm font-medium">צבע לתורים ביומן</Label>
                           <div className="flex items-center gap-4">
                             <ColorInput
-                              value={personalProfile.primary_theme_color}
+                              value={personalProfile.primary_theme_color ?? '#3f3f46'}
                               onChange={(e) => handlePersonalProfileChange('primary_theme_color', e.target.value)}
                               fallbackColor="#3f3f46"
                             />
                             <div className="flex-1">
                               <Input
-                                value={personalProfile.primary_theme_color}
+                                value={personalProfile.primary_theme_color ?? '#3f3f46'}
                                 onChange={(e) => handlePersonalProfileChange('primary_theme_color', e.target.value)}
                                 className="font-mono text-center shadow-sm h-9"
                                 dir="ltr"
@@ -820,6 +707,8 @@ export default function ControlCenterSettingsPage() {
                           <div className="flex justify-center py-8">
                             <div className="w-6 h-6 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
                           </div>
+                        ) : usersFailed ? (
+                          <LoadError onRetry={loadUsers} />
                         ) : (
                           <div className="space-y-4">
                             {users.length === 0 ? (
@@ -920,13 +809,19 @@ export default function ControlCenterSettingsPage() {
         onClose={() => setShowUserModal(false)}
         editingUser={editingUser}
         currentUser={currentUser}
-        companyId={company?.id}
+        companyId={companyId}
         onUserSaved={(newUser) => {
           setUsers(prev => [...prev, newUser])
         }}
         onUserUpdated={(updatedUser) => {
           setUsers(prev => prev.map(u => u.id === updatedUser.id ? updatedUser : u))
+          if (updatedUser.id === currentUser?.id) form.adopt({ user: updatedUser })
         }}
+      />
+      <UnsavedChangesDialog
+        open={form.guard.showUnsavedDialog && form.dirty}
+        onConfirm={form.guard.handleUnsavedConfirm}
+        onCancel={form.guard.handleUnsavedCancel}
       />
     </>
   )

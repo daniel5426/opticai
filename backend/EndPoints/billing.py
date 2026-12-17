@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
-from services.order_group_service import billing_for_order, ensure_standalone_group
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from services.order_group_service import billing_for_order, ensure_standalone_group, group_write
 from services import legacy_order_compatibility as legacy_orders
+from services.request_keys import claim_request
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
-from typing import List, Optional
+from typing import Annotated, List, Optional
 from database import get_db
 from models import Billing, BillingPayment, Clinic, Company, ContactLensOrder, Order, OrderLineItem, OrderGroup, User
 from currency import DEFAULT_CURRENCY, normalize_currency
@@ -15,6 +16,7 @@ from security.scope import (
     get_scoped_contact_lens_order,
     get_scoped_order,
     get_scoped_order_line_item,
+    resolve_company_id,
 )
 from schemas import (
     BillingCreate,
@@ -213,11 +215,33 @@ def create_billing_payment(
     payment: BillingPaymentCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    idempotency_key: Annotated[str | None, Header()] = None,
 ):
     db_billing = get_scoped_billing(db, current_user, billing_id)
-    adapted = legacy_orders.change_payment(db, current_user, db_billing, payment=payment)
-    if adapted is not None:
-        return adapted
+    group = legacy_orders.payment_write(db, current_user, db_billing)
+    claim, stored = claim_payment(db, current_user, billing_id, payment, idempotency_key)
+    if stored:
+        return stored
+    if not group:
+        return record_payment(db, db_billing, payment, claim)
+    with group_write(db):
+        group.revision += 1
+        return record_payment(db, db_billing, payment, claim)
+
+
+def claim_payment(db: Session, user: User, billing_id: int, payment: BillingPaymentCreate, key: str | None):
+    """The claim for a new payment, or the payment an earlier identical request already recorded."""
+    claim = claim_request(db, resolve_company_id(db, user), "billing-payments", key, {"billing_id": billing_id, "payment": payment})
+    if not claim.record_id:
+        return claim, None
+    stored = db.query(BillingPayment).filter_by(id=claim.record_id, billing_id=billing_id).first()
+    if not stored:
+        raise HTTPException(409, {"code": "payment_removed"})
+    return claim, stored
+
+
+def record_payment(db: Session, db_billing: Billing, payment: BillingPaymentCreate, claim):
+    billing_id = db_billing.id
     from services.terminal_checkout import guard_billing
     guard_billing(db, billing_id)
     if payment.kind == "payment" and payment.amount <= 0:
@@ -235,6 +259,8 @@ def create_billing_payment(
     )
     db_billing.prepayment_amount = next_paid
     db.add(db_payment)
+    db.flush()
+    claim.record_id = db_payment.id
     db.commit()
     db.refresh(db_payment)
     return db_payment

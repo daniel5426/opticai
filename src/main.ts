@@ -9,6 +9,8 @@ import http from "http";
 import https from "https";
 import { installAgentTransport } from './lib/agent-native-transport';
 import { messagingTopupFromAppUrl } from './lib/messaging-topup-return';
+import { askBeforeReload, askToLeave } from './lib/desktop-leave-guard';
+import { installRecovery } from './lib/desktop-recovery';
 
 // Load the appropriate .env file based on environment
 if (process.env.NODE_ENV === 'production') {
@@ -58,6 +60,7 @@ const APP_USER_LOGOUT_BEFORE_CLOSE_CHANNEL = 'app:user-logout-before-close';
 const APP_USER_LOGOUT_BEFORE_CLOSE_DONE_CHANNEL = 'app:user-logout-before-close:done';
 let allowWindowCloseAfterUserLogout = false;
 let windowCloseLogoutInProgress = false;
+let leaveConfirmed = false;
 
 function forwardAppCallbackUrl(url: string) {
   const topup = messagingTopupFromAppUrl(url, AUTH_PROTOCOL);
@@ -292,6 +295,12 @@ function addUserLogoutOnWindowClose(window: BrowserWindow) {
 
     event.preventDefault();
     windowCloseLogoutInProgress = true;
+    const leave = leaveConfirmed || await askToLeave(window, ipcMain);
+    leaveConfirmed = false;
+    if (!leave) {
+      windowCloseLogoutInProgress = false;
+      return;
+    }
     try {
       await waitForUserLogoutBeforeClose(window);
     } catch (error) {
@@ -304,6 +313,12 @@ function addUserLogoutOnWindowClose(window: BrowserWindow) {
       }
     }
   });
+}
+
+/** False when the user stays to save. After a yes, the window closes without asking again. */
+async function confirmRestartForUpdate(): Promise<boolean> {
+  leaveConfirmed = await askToLeave(mainWindow, ipcMain);
+  return leaveConfirmed;
 }
 
 // Performance optimizations for production
@@ -406,6 +421,7 @@ function createWindow() {
   });
   installFieldContextMenu(mainWindow);
   addUserLogoutOnWindowClose(mainWindow);
+  askBeforeReload(mainWindow, ipcMain, () => allowWindowCloseAfterUserLogout);
 
   // Add keyboard shortcut for DevTools (both development and production)
   mainWindow.webContents.on('before-input-event', (event, input) => {
@@ -2022,9 +2038,11 @@ function setupAutoUpdater() {
       buttons: ['אתחל עכשיו', 'אתחל מאוחר יותר'],
       defaultId: 0,
       cancelId: 1
-    }).then((result) => {
+    }).then(async (result) => {
       if (result.response === 0) {
         console.log('User confirmed immediate restart for update');
+        // The installer starts before the window closes, so unsaved work is asked about first.
+        if (!await confirmRestartForUpdate()) return;
         setImmediate(() => {
           console.log('Invoking autoUpdater.quitAndInstall(false, true) from update-downloaded prompt');
           try {
@@ -2158,6 +2176,8 @@ ipcMain.handle('install-update', async () => {
       sha512: downloadedUpdateHelper.sha512,
       version: downloadedUpdateHelper.version
     });
+
+    if (!await confirmRestartForUpdate()) return { success: false, canceled: true };
 
     try {
       console.log('Attempting to quit and install...');
@@ -2294,6 +2314,7 @@ app.whenReady().then(() => {
   console.log('Session data path:', app.getPath('sessionData'));
   
   setupIpcHandlers();
+  installRecovery(() => mainWindow);
   createWindow();
   setupAutoUpdater();
   installExtensions();

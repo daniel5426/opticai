@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { CustomModal } from "@/components/ui/custom-modal";
+import { LoadError } from "@/components/LoadError";
 import { getOrderById, getContactLensOrderById } from "@/lib/db/orders-db";
 import { getAllUsers } from "@/lib/db/users-db";
 import {
@@ -51,15 +52,13 @@ export function OrderPreviewModal({
     hasPrev
 }: OrderPreviewModalProps) {
     const [loading, setLoading] = useState(false);
+    const [failed, setFailed] = useState(false);
     const [orderData, setOrderData] = useState<Order | ContactLensOrder | null>(null);
     const [users, setUsers] = useState<User[]>([]);
 
     useEffect(() => {
-        const loadUsers = async () => {
-            const allUsers = await getAllUsers();
-            setUsers(allUsers);
-        };
-        loadUsers();
+        // Only names the examiner; the order itself is shown without it.
+        void getAllUsers().then(setUsers).catch(() => undefined);
     }, []);
 
     useEffect(() => {
@@ -86,6 +85,8 @@ export function OrderPreviewModal({
 
     const loadData = async (id: number, contact: boolean) => {
         setLoading(true);
+        setFailed(false);
+        setOrderData(null);
         try {
             if (contact) {
                 const data = await getContactLensOrderById(id);
@@ -97,6 +98,7 @@ export function OrderPreviewModal({
             }
         } catch (error) {
             console.error("Error loading order preview data:", error);
+            setFailed(true);
         } finally {
             setLoading(false);
         }
@@ -272,6 +274,8 @@ export function OrderPreviewModal({
                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
                     <p className="text-muted-foreground">טוען נתונים...</p>
                 </div>
+            ) : failed && orderId ? (
+                <LoadError onRetry={() => void loadData(orderId, isContact)} className="min-h-[200px]" />
             ) : (
                 <div className="space-y-6 pb-6" dir="rtl">
                     <div className="mt-4">

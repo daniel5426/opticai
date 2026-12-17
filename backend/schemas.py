@@ -1,11 +1,12 @@
 from pydantic import BaseModel, Field, field_validator
-from typing import Optional, List, Dict, Any, Literal
+from typing import Optional, List, Dict, Any, Literal, Union
 from datetime import datetime, date
 from datetime import date as DateType
 from sqlalchemy import Column, Integer, String, DateTime, Boolean, ForeignKey, Date, Float, Text
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship
 from currency import DEFAULT_CURRENCY, SUPPORTED_CURRENCIES
+from services.field_changes import BaseValues
 
 
 def validate_currency_code(value: Optional[str]) -> Optional[str]:
@@ -82,7 +83,7 @@ class CompanyBase(BaseModel):
 class CompanyCreate(CompanyBase):
     pass
 
-class CompanyUpdate(CompanyBase):
+class CompanyUpdate(CompanyBase, BaseValues):
     name: Optional[str] = None
     owner_full_name: Optional[str] = None
 
@@ -116,7 +117,7 @@ class ClinicCreate(ClinicBase):
     company_id: int
     entry_pin: Optional[str] = None
 
-class ClinicUpdate(ClinicBase):
+class ClinicUpdate(ClinicBase, BaseValues):
     name: Optional[str] = None
     unique_id: Optional[str] = None
     company_id: Optional[int] = None
@@ -194,7 +195,7 @@ class UserCreate(UserBase):
     google_access_token: Optional[str] = None
     google_refresh_token: Optional[str] = None
 
-class UserUpdate(UserBase):
+class UserUpdate(UserBase, BaseValues):
     username: Optional[str] = None
     email: Optional[str] = None
     phone: Optional[str] = None
@@ -256,7 +257,7 @@ class FamilyCreate(FamilyBase):
     clinic_id: int
     company_id: int
 
-class FamilyUpdate(FamilyBase):
+class FamilyUpdate(FamilyBase, BaseValues):
     name: Optional[str] = None
     clinic_id: Optional[int] = None
     company_id: Optional[int] = None
@@ -321,10 +322,17 @@ class ClientBase(BaseModel):
     family_id: Optional[int] = None
     family_role: Optional[str] = None
 
+    @field_validator("date_of_birth", "file_creation_date", "membership_end", "service_end", "discount_percent",
+                     "blocked_checks", "blocked_credit", "send_notifications", "family_id", mode="before")
+    @classmethod
+    def empty_field_is_null(cls, value):
+        # A cleared input arrives as "". It must not refuse the whole form.
+        return None if isinstance(value, str) and not value.strip() else value
+
 class ClientCreate(ClientBase):
     clinic_id: int
 
-class ClientUpdate(ClientBase):
+class ClientUpdate(ClientBase, BaseValues):
     clinic_id: Optional[int] = None
 
 class Client(ClientBase):
@@ -362,11 +370,25 @@ class RecentClientVisit(BaseModel):
 class ClientMergeRequest(BaseModel):
     canonical_client_id: int
     duplicate_client_ids: List[int]
+    # Field -> id of the client whose value to keep, or "both". Published desktops omit it.
+    field_choices: Optional[Dict[str, Union[int, Literal["both"]]]] = None
 
 class ClientMergeResult(BaseModel):
     canonical_client_id: int
     merged_client_ids: List[int]
     reassigned_counts: Dict[str, int]
+    updated_fields: List[str] = Field(default_factory=list)
+
+class ClientDuplicateCheck(BaseModel):
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    national_id: Optional[str] = None
+    phone_mobile: Optional[str] = None
+    phone_home: Optional[str] = None
+    phone_work: Optional[str] = None
+    additional_phone: Optional[str] = None
+    email: Optional[str] = None
+    exclude_client_id: Optional[int] = None
 
 class ClientOrdersContext(BaseModel):
     latest_exam_id: Optional[int] = None
@@ -410,7 +432,7 @@ class SettingsBase(BaseModel):
 class SettingsCreate(SettingsBase):
     clinic_id: int
 
-class SettingsUpdate(SettingsBase):
+class SettingsUpdate(SettingsBase, BaseValues):
     clinic_id: Optional[int] = None
 
 class Settings(SettingsBase):
@@ -438,6 +460,10 @@ class SaveAllResponse(BaseModel):
     settings: Optional[Settings] = None
     user: Optional[User] = None
     company: Optional[Company] = None
+
+    class Config:
+        # Assigned rows become their schema, which keeps computed fields such as has_entry_pin and has_password.
+        validate_assignment = True
 
 # Authentication schemas
 class Token(BaseModel):
@@ -487,12 +513,19 @@ class AppointmentBase(BaseModel):
 class AppointmentCreate(AppointmentBase):
     pass
 
+class NewClientAppointment(AppointmentBase):
+    client_id: Optional[int] = None
+
+class AppointmentWithClientCreate(BaseModel):
+    client: ClientCreate
+    appointment: NewClientAppointment
+
 class AppointmentStatusUpdate(BaseModel):
     """Only the fields sent change; null sets a field back to unknown."""
     confirmed: Optional[bool] = None
     arrived: Optional[bool] = None
 
-class AppointmentUpdate(AppointmentBase):
+class AppointmentUpdate(AppointmentBase, BaseValues):
     client_id: Optional[int] = None
 
 class Appointment(AppointmentBase):
@@ -516,7 +549,7 @@ class MedicalLogBase(BaseModel):
 class MedicalLogCreate(MedicalLogBase):
     pass
 
-class MedicalLogUpdate(MedicalLogBase):
+class MedicalLogUpdate(MedicalLogBase, BaseValues):
     client_id: Optional[int] = None
 
 class MedicalLog(MedicalLogBase):
@@ -634,7 +667,7 @@ class ReferralBase(BaseModel):
 class ReferralCreate(ReferralBase):
     pass
 
-class ReferralUpdate(ReferralBase):
+class ReferralUpdate(ReferralBase, BaseValues):
     client_id: Optional[int] = None
     referral_notes: Optional[str] = None
     date: Optional[DateType] = None
@@ -660,7 +693,7 @@ class FileBase(BaseModel):
 class FileCreate(FileBase):
     pass
 
-class FileUpdate(BaseModel):
+class FileUpdate(BaseValues):
     file_name: Optional[str] = None
     notes: Optional[str] = None
 
@@ -1019,7 +1052,7 @@ class ExamLayoutBase(BaseModel):
 class ExamLayoutCreate(ExamLayoutBase):
     pass
 
-class ExamLayoutUpdate(ExamLayoutBase):
+class ExamLayoutUpdate(ExamLayoutBase, BaseValues):
     name: Optional[str] = None
     layout_data: Optional[str] = None
 
@@ -1098,6 +1131,8 @@ class GroupEntrySave(BaseModel):
     kind: Literal["regular", "contact"]
     order: GroupOrderData
     inventory_selections: Optional[List[Dict[str, Any]]] = None
+    # The bag number is still the one the form suggested, so another order may have taken it meanwhile.
+    bag_number_suggested: Optional[bool] = None
 
 
 class GroupBillingSave(BillingBase):
@@ -1111,9 +1146,10 @@ class GroupBillingSave(BillingBase):
 class GroupLineSave(OrderLineItemBase):
     id: Optional[int] = None
     billings_id: int = 0
-    price: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
-    quantity: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
-    discount: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
+    # Imported invoices hold negative amounts; write_group_billing accepts those unchanged and names any line it refuses.
+    price: Optional[float] = Field(None, allow_inf_nan=False)
+    quantity: Optional[float] = Field(None, allow_inf_nan=False)
+    discount: Optional[float] = Field(None, allow_inf_nan=False)
     source_entry_id: Optional[int] = Field(None, gt=0)
     source_client_key: Optional[str] = Field(None, max_length=128)
     source_slot: Optional[str] = Field(None, max_length=64)

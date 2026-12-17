@@ -8,7 +8,7 @@ import {
   appointmentStatusIcon,
 } from "@/components/appointments/appointment-status";
 import { apiClient } from "@/lib/api-client";
-import { changedAppointmentStatus, createAppointment, saveAppointmentStatus, updateAppointment } from "@/lib/db/appointments-db";
+import { appointmentFormChanges, createAppointment, saveAppointmentStatus, updateAppointment } from "@/lib/db/appointments-db";
 
 afterEach(async () => {
   await i18n.changeLanguage("en");
@@ -100,22 +100,23 @@ it("sends a new appointment's recorded answers and leaves the rest unknown", asy
   const create = vi.fn(async (body: object) => ({ data: { ...body, id: 1 } }));
   (apiClient as any).createAppointment = create;
   await createAppointment({ client_id: 3, time: "10:00", confirmed: true, arrived: null });
-  expect(create).toHaveBeenCalledWith(expect.objectContaining({ client_id: 3, confirmed: true }));
+  expect(create.mock.calls[0][0]).toMatchObject({ client_id: 3, confirmed: true });
   expect(create.mock.calls[0][0]).not.toHaveProperty("arrived");
 });
 
-it("leaves existing status alone unless the edit deliberately changes it", async () => {
-  const appointment = { id: 11, client_id: 3, time: "10:30", confirmed: false, arrived: true };
-  const update = vi.fn(async () => ({ data: appointment }));
+it("saves only what the user changed, so a move or a status from another computer stays", async () => {
+  const appointment = { id: 11, client_id: 3, date: "2026-12-21T00:00:00", time: "10:30:00", confirmed: false, arrived: true };
+  const opened = { client_id: 3, user_id: 7, date: "2026-12-21", time: "10:30", note: "", confirmed: false, arrived: true };
+  const update = vi.fn(async (_id: number, _body: object) => ({ data: appointment }));
   const client = apiClient as Partial<typeof apiClient>;
-  client.updateAppointment = update;
+  client.updateAppointment = update as never;
   try {
-    await updateAppointment(appointment);
-    expect(update).toHaveBeenLastCalledWith(11, { id: 11, client_id: 3, time: "10:30" });
+    // The examiner the form filled in by itself, and another spelling of the same date, are not edits.
+    await updateAppointment(appointment, appointmentFormChanges(opened, { ...opened }));
+    expect(update).not.toHaveBeenCalled();
 
-    const statusChange = changedAppointmentStatus(appointment, { ...appointment, confirmed: true });
-    await updateAppointment(appointment, statusChange);
-    expect(update).toHaveBeenLastCalledWith(11, { id: 11, client_id: 3, time: "10:30", confirmed: true });
+    await updateAppointment(appointment, appointmentFormChanges(opened, { ...opened, note: "Bring glasses", confirmed: true }));
+    expect(update).toHaveBeenLastCalledWith(11, { note: "Bring glasses", confirmed: true, base_values: { note: null, confirmed: false } });
   } finally {
     delete client.updateAppointment;
   }

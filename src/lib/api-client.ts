@@ -31,6 +31,7 @@ import {
   PrescriptionSearchResult, ClientMergeResult, SearchClientDetails
 } from './db/schema-interface';
 import { CalendarHoliday } from './clinic-holidays';
+import type { ClientDuplicate, ClientDuplicateGroup, ClientMergePreview, MergeChoices } from './client-identity';
 import {
   CatalogVariant,
   DiscoveryCandidate,
@@ -137,6 +138,8 @@ export interface SetupRequiredPayload {
 }
 
 export type AuthResult = AuthPayload | SetupRequiredPayload;
+
+const requestKeyHeader = (key?: string): Record<string, string> => key ? { 'Idempotency-Key': key } : {};
 
 class ApiClient {
   private baseUrl: string;
@@ -249,7 +252,7 @@ class ApiClient {
     };
     // A refresh token works once, so only one tab may exchange it at a time.
     const refreshPromise: Promise<RefreshResult> = typeof navigator !== 'undefined' && navigator.locks
-      ? navigator.locks.request('prysm-session-refresh', exchange)
+      ? navigator.locks.request('prysm-session-refresh', () => exchange()) as unknown as Promise<RefreshResult>
       : exchange();
 
     this.refreshTokenPromise = refreshPromise;
@@ -911,12 +914,32 @@ class ApiClient {
     });
   }
 
-  async mergeClients(canonicalClientId: number, duplicateClientIds: number[]) {
+  /** A POST, so names, phones and ID numbers stay out of URLs. It changes nothing. */
+  async findClientDuplicates(candidate: Partial<Client>, excludeClientId?: number) {
+    const { first_name, last_name, national_id, phone_mobile, phone_home, phone_work, additional_phone, email } = candidate;
+    return this.request<{ items: ClientDuplicate[] }>('/clients/duplicates', {
+      method: 'POST',
+      body: JSON.stringify({ first_name, last_name, national_id, phone_mobile, phone_home, phone_work, additional_phone, email, exclude_client_id: excludeClientId }),
+    });
+  }
+
+  async getClientDuplicateGroups(limit: number, offset: number) {
+    return this.request<{ items: ClientDuplicateGroup[]; total: number; has_more: boolean }>(`/clients/duplicate-groups?limit=${limit}&offset=${offset}`);
+  }
+
+  async previewClientMerge(canonicalClientId: number, duplicateClientIds: number[]) {
+    const params = new URLSearchParams({ canonical_client_id: String(canonicalClientId) });
+    duplicateClientIds.forEach((id) => params.append('duplicate_client_ids', String(id)));
+    return this.request<ClientMergePreview>(`/clients/merge-preview?${params}`);
+  }
+
+  async mergeClients(canonicalClientId: number, duplicateClientIds: number[], fieldChoices: MergeChoices) {
     return this.request<ClientMergeResult>('/clients/merge', {
       method: 'POST',
       body: JSON.stringify({
         canonical_client_id: canonicalClientId,
         duplicate_client_ids: duplicateClientIds,
+        field_choices: fieldChoices,
       }),
     });
   }
@@ -1054,9 +1077,10 @@ class ApiClient {
     return this.request<ClientOrdersContext>(`/clients/${id}/orders-context`);
   }
 
-  async createClient(client: any) {
+  async createClient(client: any, requestKey?: string) {
     return this.request<Client>('/clients/', {
       method: 'POST',
+      headers: requestKeyHeader(requestKey),
       body: JSON.stringify(client),
     });
   }
@@ -1174,9 +1198,10 @@ class ApiClient {
     return this.request<Family>(`/families/${id}`);
   }
 
-  async createFamily(family: any) {
+  async createFamily(family: any, requestKey?: string) {
     return this.request<Family>('/families/', {
       method: 'POST',
+      headers: requestKeyHeader(requestKey),
       body: JSON.stringify(family),
     });
   }
@@ -1430,11 +1455,20 @@ class ApiClient {
     return this.request(`/appointments/stats/company/${companyId}`);
   }
 
-  async createAppointment(appointment: any) {
-    console.log('API Client - Creating appointment with payload:', appointment);
+  async createAppointment(appointment: any, requestKey?: string) {
     return this.request<Appointment>('/appointments/', {
       method: 'POST',
+      headers: requestKeyHeader(requestKey),
       body: JSON.stringify(appointment),
+    });
+  }
+
+  /** A new client and their first appointment, stored together or not at all. */
+  async createAppointmentWithClient(payload: { client: any; appointment: any }, requestKey: string) {
+    return this.request<{ client: Client; appointment: Appointment }>('/appointments/with-client', {
+      method: 'POST',
+      headers: requestKeyHeader(requestKey),
+      body: JSON.stringify(payload),
     });
   }
 
@@ -1485,10 +1519,11 @@ class ApiClient {
     return this.request<File[]>(`/files/client/${clientId}`);
   }
 
-  async createFile(payload: any) {
+  async createFile(payload: any, requestKey?: string) {
     const isFormData = typeof FormData !== 'undefined' && payload instanceof FormData;
     return this.request<File>('/files/', {
       method: 'POST',
+      headers: requestKeyHeader(requestKey),
       body: isFormData ? payload : JSON.stringify(payload),
     });
   }
@@ -1520,9 +1555,10 @@ class ApiClient {
     return this.request<MedicalLog[]>(`/medical-logs/client/${clientId}`);
   }
 
-  async createMedicalLog(log: any) {
+  async createMedicalLog(log: any, requestKey?: string) {
     return this.request<MedicalLog>('/medical-logs/', {
       method: 'POST',
+      headers: requestKeyHeader(requestKey),
       body: JSON.stringify(log),
     });
   }
@@ -1946,9 +1982,10 @@ class ApiClient {
     return this.request<BillingPayment[]>(`/billing/${billingId}/payments`);
   }
 
-  async createBillingPayment(billingId: number, payment: any) {
+  async createBillingPayment(billingId: number, payment: any, requestKey?: string) {
     return this.request<BillingPayment>(`/billing/${billingId}/payments`, {
       method: 'POST',
+      headers: requestKey ? { 'Idempotency-Key': requestKey } : undefined,
       body: JSON.stringify(payment),
     });
   }
@@ -1998,9 +2035,10 @@ class ApiClient {
     return this.request<Referral[]>(`/referrals/client/${clientId}`);
   }
 
-  async createReferral(referral: any) {
+  async createReferral(referral: any, requestKey?: string) {
     return this.request<Referral>('/referrals/', {
       method: 'POST',
+      headers: requestKeyHeader(requestKey),
       body: JSON.stringify(referral),
     });
   }

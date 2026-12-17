@@ -2,6 +2,7 @@ import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight, UserPlus } from "lucide-react";
+import { LoadError } from "@/components/LoadError";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUser } from "@/contexts/UserContext";
 import { useRecentClients } from "@/hooks/client/useRecentClients";
@@ -69,7 +70,7 @@ export function ClientPicker({ onPick, onNew }: { onPick: (client: Client) => vo
       {list.isLoading ? (
         <div className="space-y-2">{[0, 1, 2, 3].map((row) => <Skeleton key={row} className="h-14 w-full rounded-lg" />)}</div>
       ) : list.isError ? (
-        <p className="text-muted-foreground py-6 text-center">{t("mobile.loadFailed")}</p>
+        <LoadError message={t("mobile.loadFailed")} onRetry={() => void list.refetch()} />
       ) : searching && !clients.length ? (
         <p className="text-muted-foreground py-6 text-center">{t("mobile.noClientFound")}</p>
       ) : (

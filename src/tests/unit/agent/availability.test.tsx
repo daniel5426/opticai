@@ -2,6 +2,7 @@ vi.mock('@/components/agent/AgentVoice', () => ({ AgentVoiceCapture: () => null 
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { NavigationGuardProvider } from '@/contexts/NavigationGuardContext';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import i18n from '@/localization/i18n';
 
@@ -16,6 +17,7 @@ const mock = vi.hoisted(() => ({
 vi.mock('@/contexts/UserContext', () => ({ useUser: () => ({ currentUser: mock.user, currentClinic: mock.clinic }) }));
 vi.mock('@/contexts/ClientSidebarContext', () => ({ useClientSidebar: () => mock.sidebar }));
 vi.mock('@tanstack/react-router', () => ({
+  useBlocker: () => ({ status: 'idle' }),
   useLocation: () => ({ pathname: '/clients/1/exams/1' }), useParams: () => ({ clientId: '1' }),
   useSearch: () => ({}), useNavigate: () => vi.fn(),
   Navigate: ({ to }: { to: string }) => <span data-testid="redirect">{to}</span>,
@@ -59,9 +61,9 @@ function PatientAction() {
 }
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(<QueryClientProvider client={client}><PrysmAgentProvider>
+  const view = render(<QueryClientProvider client={client}><PrysmAgentProvider><NavigationGuardProvider>
     <AppSidebar currentUser={mock.user as any} /><ClientSidebar /><GlobalAgentPanel /><AIAssistantPage /><CampaignsPage /><PatientAction />
-  </PrysmAgentProvider></QueryClientProvider>);
+  </NavigationGuardProvider></PrysmAgentProvider></QueryClientProvider>);
   return { ...view, client };
 }
 beforeEach(() => {

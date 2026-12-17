@@ -17,6 +17,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { getPaginatedFamilies, getFamilyById, createFamily } from "@/lib/db/family-db"
+import { LoadError } from "@/components/LoadError"
+import { useRequestKey } from "@/hooks/shared/useRequestKey"
+import { saveErrorMessage } from "@/lib/save-error-message"
+import { toast } from "sonner"
 import { useUser } from "@/contexts/UserContext"
 import { SaveIcon, XIcon, ChevronDownIcon, CheckIcon, ChevronsUpDownIcon } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -119,6 +123,11 @@ export function ClientDetailsTab({
   const [newFamilyName, setNewFamilyName] = React.useState('')
   const [newFamilyRole, setNewFamilyRole] = React.useState('אחר')
   const familyRequestId = React.useRef(0)
+  const [familiesFailed, setFamiliesFailed] = React.useState(false)
+  const [familiesAttempt, setFamiliesAttempt] = React.useState(0)
+  const [selectedFamilyFailed, setSelectedFamilyFailed] = React.useState(false)
+  const [isSavingFamily, setIsSavingFamily] = React.useState(false)
+  const familyKey = useRequestKey()
 
   React.useEffect(() => {
     setFamilies([])
@@ -141,6 +150,7 @@ export function ClientDetailsTab({
 
     const requestId = ++familyRequestId.current
     setIsFamiliesLoading(true)
+    setFamiliesFailed(false)
     const timeoutId = window.setTimeout(() => {
       void getPaginatedFamilies(undefined, {
         limit: 25,
@@ -153,6 +163,11 @@ export function ClientDetailsTab({
           setFamilies(items)
           setIsFamiliesLoading(false)
         }
+      }).catch(() => {
+        if (requestId !== familyRequestId.current) return
+        setFamilies([])
+        setIsFamiliesLoading(false)
+        setFamiliesFailed(true)
       })
     }, familySearchTerm ? 250 : 0)
 
@@ -160,7 +175,7 @@ export function ClientDetailsTab({
       window.clearTimeout(timeoutId)
       familyRequestId.current += 1
     }
-  }, [currentClinic?.id, familySearchTerm, isFamilySelectOpen])
+  }, [currentClinic?.id, familySearchTerm, isFamilySelectOpen, familiesAttempt])
 
   React.useEffect(() => {
     if (isNewMode && !formData.file_creation_date) {
@@ -168,41 +183,40 @@ export function ClientDetailsTab({
     }
   }, [isNewMode, formData.file_creation_date])
 
+  const selectedFamilyIdRef = React.useRef(formData.family_id)
+  selectedFamilyIdRef.current = formData.family_id
   const loadSelectedFamily = async (familyId: number) => {
+    setSelectedFamilyFailed(false)
     try {
-      if (!familyId || familyId < 0) { setSelectedFamily(null); return }
       const family = await getFamilyById(familyId)
-      setSelectedFamily(family || null)
+      // Another family may have been chosen meanwhile.
+      if (selectedFamilyIdRef.current === familyId) setSelectedFamily(family || null)
     } catch (error) {
       console.error('Error loading selected family:', error)
+      if (selectedFamilyIdRef.current === familyId) setSelectedFamilyFailed(true)
     }
   }
 
   const handleCreateFamily = async () => {
-    if (!newFamilyName.trim()) return
-    const optimisticFamily = { id: -Date.now(), name: newFamilyName.trim(), clinic_id: currentClinic?.id } as Family
-    const prevFamilies = families
-    setFamilies(prev => [...prev, optimisticFamily])
-    setSelectedFamily(optimisticFamily)
-    handleSelectChange(optimisticFamily.id as number, 'family_id')
-    handleSelectChange(newFamilyRole, 'family_role')
-    setIsCreatingFamily(false)
-    setNewFamilyName('')
+    if (!newFamilyName.trim() || isSavingFamily) return
+    setIsSavingFamily(true)
     try {
-      const created = await createFamily({ 
-        name: optimisticFamily.name, 
+      const created = await createFamily({
+        name: newFamilyName.trim(),
         clinic_id: currentClinic?.id as number,
-        company_id: currentClinic?.company_id as number 
-      })
-      if (!created || !created.id) throw new Error('createFamily failed')
-      setFamilies(curr => curr.map(f => (f.id === optimisticFamily.id ? created : f)))
+        company_id: currentClinic?.company_id as number
+      }, familyKey.current())
+      familyKey.renew()
+      setFamilies(prev => [...prev, created])
       setSelectedFamily(created)
-      handleSelectChange(created.id, 'family_id')
-    } catch (e) {
-      setFamilies(prevFamilies)
-      setSelectedFamily(null)
-      handleSelectChange('', 'family_id')
-      handleSelectChange('', 'family_role')
+      handleSelectChange(created.id!, 'family_id')
+      handleSelectChange(newFamilyRole, 'family_role')
+      setIsCreatingFamily(false)
+      setNewFamilyName('')
+    } catch (error) {
+      toast.error(saveErrorMessage(error, t('clientRecords.familyCreateFailed')))
+    } finally {
+      setIsSavingFamily(false)
     }
   }
 
@@ -228,7 +242,7 @@ export function ClientDetailsTab({
   const getSelectedFamilyName = () => {
     if (!formData.family_id) return 'בחר משפחה'
     const family = families.find(f => f.id === formData.family_id)
-    return family?.name || selectedFamily?.name || 'בחר משפחה'
+    return family?.name || selectedFamily?.name || (selectedFamilyFailed ? t('clientRecords.familyLoadFailed') : 'בחר משפחה')
   }
 
   const getFamilyMembersForDisplay = (family: Family) => {
@@ -401,6 +415,7 @@ export function ClientDetailsTab({
                 <DateInput
                   name="membership_end"
                   value={formData.membership_end}
+                  clearable
                   onChange={handleInputChange}
                   disabled={!showEditableFields || isSaving}
                 />
@@ -410,6 +425,7 @@ export function ClientDetailsTab({
                 <DateInput
                   name="service_end"
                   value={formData.service_end}
+                  clearable
                   onChange={handleInputChange}
                   disabled={!showEditableFields || isSaving}
                 />
@@ -735,6 +751,8 @@ export function ClientDetailsTab({
                 <DateInput
                   name="date_of_birth"
                   value={formData.date_of_birth}
+                  clearable
+                  past
                   onChange={handleInputChange}
                   disabled={!showEditableFields || isSaving}
                 />
@@ -924,7 +942,8 @@ export function ClientDetailsTab({
                               טוען משפחות...
                             </div>
                           )}
-                          {!isFamiliesLoading && families.length === 0 && (
+                          {familiesFailed && <LoadError onRetry={() => setFamiliesAttempt(attempt => attempt + 1)} />}
+                          {!isFamiliesLoading && !familiesFailed && families.length === 0 && (
                             <div className="py-2 px-4 text-sm text-muted-foreground text-center">
                               {familySearchTerm ? 'לא נמצאו משפחות' : 'אין משפחות להצגה'}
                             </div>
@@ -994,6 +1013,7 @@ export function ClientDetailsTab({
                           setIsCreatingFamily(false)
                           setNewFamilyName('')
                           setNewFamilyRole('אחר')
+                          familyKey.renew()
                         }}
                       >
                         <XIcon className="w-4 h-4 text-muted-foreground hover:text-foreground" />
@@ -1002,7 +1022,7 @@ export function ClientDetailsTab({
                         type="button"
                         className="p-1 hover:bg-muted rounded-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         onClick={handleCreateFamily}
-                        disabled={!newFamilyName.trim()}
+                        disabled={!newFamilyName.trim() || isSavingFamily}
                       >
                         <SaveIcon className="w-4 h-4 text-muted-foreground hover:text-foreground" />
                       </button>

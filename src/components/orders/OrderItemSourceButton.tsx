@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, Search } from "lucide-react";
 import { CustomModal } from "@/components/ui/custom-modal";
+import { LoadError } from "@/components/LoadError";
 import { Input } from "@/components/ui/input";
 import { OrdersHistoryButton } from "@/components/exam/shared/OrdersHistoryButton";
 import { inputSyncManager } from "@/components/exam/shared/OptimizedInputs";
@@ -47,18 +48,21 @@ export function OrderItemSourceModal({
   const { t } = useTranslation();
   const { direction } = useAppLocale();
   const [orders, setOrders] = useState<Order[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [dateFilter, setDateFilter] = useState("");
 
   useEffect(() => {
     if (!isOpen || !source.clientId) return;
     let cancelled = false;
+    setFailed(false);
     void loadOrders(source.clientId, kind === "contact-details" ? "contact" : "glasses")
       .then((rows) => !cancelled && setOrders(rows.filter((order) => !source.orderId || order.id !== source.orderId)))
-      .catch(() => !cancelled && setOrders([]));
+      .catch(() => !cancelled && setFailed(true));
     return () => {
       cancelled = true;
     };
-  }, [isOpen, source.clientId, source.orderId, kind]);
+  }, [isOpen, source.clientId, source.orderId, kind, attempt]);
 
   const rows: Row[] | null = useMemo(
     () =>
@@ -86,7 +90,9 @@ export function OrderItemSourceModal({
         </div>
 
         <div className="-mx-1 flex-1 space-y-1 overflow-y-auto px-1" style={{ scrollbarWidth: "thin" }}>
-          {!shown ? (
+          {failed ? (
+            <LoadError onRetry={() => setAttempt((value) => value + 1)} className="py-10" />
+          ) : !shown ? (
             <div className="flex justify-center py-10">
               <Loader2 className="text-muted-foreground size-6 animate-spin" aria-hidden="true" />
             </div>

@@ -1,6 +1,7 @@
 import React from "react"
 import type { ColumnFilters } from "@/lib/column-filters"
 import { FilesTable } from "@/components/files-table"
+import { LoadError } from "@/components/LoadError"
 import { useParams } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import {
@@ -36,6 +37,8 @@ export function ClientFilesTab({ enabled = true }: ClientFilesTabProps) {
   const handleFileUpdated = (file: File) => {
     syncSavedClientFile(queryClient, file)
   }
+
+  if (filesQuery.isError && !filesQuery.data) return <LoadError onRetry={() => void filesQuery.refetch()} />
 
   return (
     <FilesTable 

@@ -4,6 +4,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router"
 import { SiteHeader } from "@/components/site-header"
 import { ListPageHeader } from "@/components/list-page-header"
 import { UsersTable } from "@/components/users-table"
+import { LoadError } from "@/components/LoadError"
 import { UserModal } from "@/components/UserModal"
 import { getPaginatedUsers } from "@/lib/db/users-db"
 import { User } from "@/lib/db/schema-interface"
@@ -25,6 +26,7 @@ export default function AllUsersPage() {
   const { currentUser, currentClinic } = useUser()
   const [users, setUsers] = useState<UserWithClinic[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [pageSize] = useState(25)
   const [total, setTotal] = useState<number | null>(null)
   const [hasMore, setHasMore] = useState(false)
@@ -91,6 +93,7 @@ export default function AllUsersPage() {
     const canCommit = startSearchRequest(search.q)
     try {
       setLoading(true)
+      setLoadFailed(false)
       setTotal(null)
       const offset = (search.page - 1) * pageSize
       const paginationOptions = {
@@ -114,6 +117,7 @@ export default function AllUsersPage() {
       )
     } catch (error) {
       console.error("Error loading users:", error)
+      if (canCommit()) setLoadFailed(true)
     } finally {
       if (canCommit()) {
         setLoading(false)
@@ -201,7 +205,7 @@ export default function AllUsersPage() {
             <ListPageHeader title="כל המשתמשים" description="משתמשים, תפקידים והרשאות במרפאה" />
 
             <ClinicFilterDefault clinicId={defaultClinicId}>
-            <UsersTable
+            {loadFailed ? <LoadError onRetry={() => void loadUsers()} /> : <UsersTable
               data={users}
               onUserDeleted={handleUserDeleted}
               onUserDeleteFailed={handleUserDeleteFailed}
@@ -249,7 +253,7 @@ export default function AllUsersPage() {
                     search: buildSearchState({ page })
                   })
               }}
-            />
+            />}
             </ClinicFilterDefault>
 
             <div className="h-12"></div>

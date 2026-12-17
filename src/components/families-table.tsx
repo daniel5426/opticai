@@ -9,6 +9,7 @@ import { Edit2, Trash2 } from "lucide-react"
 import { CustomModal } from "@/components/ui/custom-modal"
 import { deleteFamily } from "@/lib/db/family-db"
 import { toast } from "sonner"
+import { LoadError } from "@/components/LoadError"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SortableTableHead } from "@/components/sortable-table-head"
 import { ActiveColumnFilters, ColumnFiltersProvider, useColumnFilterState } from "@/components/column-filter"
@@ -29,6 +30,8 @@ interface FamiliesTableProps {
   serverFiltered?: boolean
   hideSearch?: boolean
   loading?: boolean
+  /** Set when the rows could not be read: shown instead of the empty message. */
+  onRetryLoad?: () => void
   pagination?: {
     page: number
     pageSize: number
@@ -63,6 +66,7 @@ export function FamiliesTable({
   serverFiltered = false,
   hideSearch = false,
   loading = false,
+  onRetryLoad,
   pagination,
   companyId,
   currentClinicId,
@@ -211,7 +215,7 @@ export function FamiliesTable({
           dir="rtl"
           containerClassName={fillHeight ? "h-full min-h-0 overflow-y-auto overscroll-contain" : "max-h-[70vh] overflow-y-auto overscroll-contain"}
           containerStyle={{ scrollbarWidth: "none" }}
-          emptyState={!loading && displayData.length === 0 ? (searchQuery ? "לא נמצאו משפחות המתאימות לחיפוש" : "לא נמצאו משפחות") : undefined}
+          emptyState={!loading && displayData.length === 0 ? (onRetryLoad ? <LoadError onRetry={onRetryLoad} /> : searchQuery ? "לא נמצאו משפחות המתאימות לחיפוש" : "לא נמצאו משפחות") : undefined}
           showTrailingRowBorder={fillHeight}
         >
           <TableHeader className="bg-card sticky top-0">

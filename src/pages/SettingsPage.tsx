@@ -3,10 +3,8 @@ import { START_TOPUP, messagingTopupIdFromSearch } from "@/lib/messaging-topup-r
 import { TerminalPaymentsTab } from "@/components/settings/TerminalPaymentsTab";
 import { campaignsEnabled } from "@/lib/feature-flags";
 import { MessagingTab } from "@/components/settings/MessagingTab";
-import { getAppearanceStore } from "@/lib/appearance";
 import React, {
   useCallback,
-  useMemo,
   useRef,
   useState,
   useEffect,
@@ -17,11 +15,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePhoneShell } from "@/mobile/phone-shell-context";
 import { toast } from "sonner";
 import { Settings, User, Clinic } from "@/lib/db/schema-interface";
-import { getUsersByClinic, updateUser, deleteUser } from "@/lib/db/users-db";
-import {
-  applyCompanyThemeColors,
-  cacheCompanyThemeColors,
-} from "@/helpers/theme_helpers";
+import { getUsersByClinic, deleteUser } from "@/lib/db/users-db";
+import { getSettings } from "@/lib/db/settings-db";
+import { expectData } from "@/lib/api-error";
+import { LoadError } from "@/components/LoadError";
+import { useSettingsForm } from "@/components/settings/useSettingsForm";
 import { lookupTables } from "@/lib/db/lookup-db";
 import { UserModal } from "@/components/UserModal";
 import { useSettings } from "@/hooks/useSettings";
@@ -31,7 +29,6 @@ import { ProfileTab } from "@/components/settings/ProfileTab";
 import { PreferencesTab } from "@/components/settings/PreferencesTab";
 import { ClientMessagesTab } from "@/components/settings/ClientMessagesTab";
 import { useClientMessagesEnabled } from "@/lib/client-messages";
-import { DateRange } from "react-day-picker";
 import { ROLE_LEVELS, isRoleAtLeast } from "@/lib/role-levels";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -46,123 +43,48 @@ import { ClinicHolidaysTab } from "@/components/settings/ClinicHolidaysTab";
 import { ClinicDataPruneTab } from "@/components/settings/ClinicDataPruneTab";
 import { TrashTab } from "@/components/settings/TrashTab";
 import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
-import { useUnsavedChanges } from "@/hooks/shared/useUnsavedChanges";
 import { useAppLocale } from "@/localization/use-app-locale";
 import { useTranslation } from "react-i18next";
 
-const SETTINGS_SNAPSHOT_FIELDS: (keyof Settings)[] = [
-  "id",
-  "clinic_id",
-  "clinic_logo_path",
-  "primary_theme_color",
-  "secondary_theme_color",
-  "work_start_time",
-  "work_end_time",
-  "appointment_duration",
-  "working_days",
-  "break_start_time",
-  "break_end_time",
-  "max_appointments_per_day",
-  "va_test_distance",
+const SETTINGS_FORM_FIELDS = [
+  "settings.clinic_logo_path",
+  "settings.primary_theme_color",
+  "settings.secondary_theme_color",
+  "settings.work_start_time",
+  "settings.work_end_time",
+  "settings.appointment_duration",
+  "settings.working_days",
+  "settings.break_start_time",
+  "settings.break_end_time",
+  "settings.max_appointments_per_day",
+  "settings.va_test_distance",
+  "clinic.clinic_position",
+  "clinic.email",
+  "clinic.phone_number",
+  "clinic.clinic_name",
+  "clinic.clinic_address",
+  "clinic.clinic_city",
+  "clinic.clinic_postal_code",
+  "clinic.clinic_directions",
+  "clinic.clinic_website",
+  "clinic.manager_name",
+  "clinic.license_number",
+  "clinic.entry_pin",
+  "clinic.remove_entry_pin",
+  "user.full_name",
+  "user.email",
+  "user.phone",
+  "user.profile_picture",
+  "user.primary_theme_color",
+  "user.secondary_theme_color",
+  "user.system_vacation_dates",
+  "user.added_vacation_dates",
+  "user.va_format",
+  "user.cyl_format",
+  "user.sync_subjective_to_final_subjective",
+  "user.import_order_to_old_refraction_default",
+  "user.clinical_auto_advance_enabled",
 ];
-
-const CLINIC_SNAPSHOT_FIELDS: (keyof Clinic)[] = [
-  "id",
-  "clinic_position",
-  "email",
-  "phone_number",
-  "clinic_name",
-  "clinic_address",
-  "clinic_city",
-  "clinic_postal_code",
-  "clinic_directions",
-  "clinic_website",
-  "manager_name",
-  "license_number",
-  "has_entry_pin",
-  "entry_pin",
-];
-
-const PROFILE_SNAPSHOT_FIELDS: (keyof User)[] = [
-  "full_name",
-  "email",
-  "phone",
-  "profile_picture",
-  "primary_theme_color",
-  "secondary_theme_color",
-  "theme_preference",
-  "system_vacation_dates",
-  "added_vacation_dates",
-  "va_format",
-  "cyl_format",
-  "sync_subjective_to_final_subjective",
-  "import_order_to_old_refraction_default",
-  "clinical_auto_advance_enabled",
-];
-
-function pickSnapshotFields<T extends object>(
-  source: Partial<T>,
-  fields: (keyof T)[],
-): Partial<T> {
-  return fields.reduce<Partial<T>>((acc, field) => {
-    if (field in source) {
-      acc[field] = source[field];
-    }
-    return acc;
-  }, {});
-}
-
-function createSettingsUnsavedSnapshot(
-  localSettings: Settings,
-  localClinic: Partial<Clinic>,
-  personalProfile: Partial<User>,
-) {
-  const clinicSnapshot = pickSnapshotFields(
-    localClinic,
-    CLINIC_SNAPSHOT_FIELDS,
-  );
-  clinicSnapshot.remove_entry_pin = localClinic.remove_entry_pin
-    ? true
-    : undefined;
-
-  return sortSettingsValue({
-    settings: pickSnapshotFields(localSettings, SETTINGS_SNAPSHOT_FIELDS),
-    clinic: clinicSnapshot,
-    personalProfile: pickSnapshotFields(
-      personalProfile,
-      PROFILE_SNAPSHOT_FIELDS,
-    ),
-  });
-}
-
-function sortSettingsValue(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(sortSettingsValue).filter((item) => item !== undefined);
-  }
-
-  if (value instanceof Date) {
-    return value.toISOString();
-  }
-
-  if (value && typeof value === "object") {
-    return Object.keys(value as Record<string, unknown>)
-      .sort()
-      .reduce<Record<string, unknown>>((acc, key) => {
-        const child = sortSettingsValue(
-          (value as Record<string, unknown>)[key],
-        );
-        if (child !== undefined) acc[key] = child;
-        return acc;
-      }, {});
-  }
-
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    return trimmed === "" ? undefined : trimmed;
-  }
-
-  return value;
-}
 
 export default function SettingsPage() {
   const { messaging_topup } = useSearch({ from: "/settings" });
@@ -180,20 +102,16 @@ export default function SettingsPage() {
   const clearTopupStart = useCallback(() => void navigate({ to: "/settings", search: {}, replace: true }), [navigate]);
   const { direction } = useAppLocale();
   const { t } = useTranslation();
-  const { settings, updateSettings: updateBaseSettings } = useSettings();
+  const { updateSettings: updateBaseSettings } = useSettings();
   const { currentUser, currentClinic, setCurrentUser } = useUser();
   const queryClient = useQueryClient();
   const isWindowsElectron = window.electronAPI?.platform === "win32";
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
-  const [colorUpdateTimeout, setColorUpdateTimeout] =
-    useState<NodeJS.Timeout | null>(null);
-  const [emailError, setEmailError] = useState<string | null>(null);
 
   // User management state
   const [users, setUsers] = useState<User[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
+  const [usersFailed, setUsersFailed] = useState(false);
   const [showUserModal, setShowUserModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
 
@@ -203,18 +121,23 @@ export default function SettingsPage() {
   );
   const [lookupData, setLookupData] = useState<{ [key: string]: any[] }>({});
   const [loadingLookup, setLoadingLookup] = useState(false);
+  const [failedLookup, setFailedLookup] = useState<string | null>(null);
+  const openClinicId = useRef(currentClinic?.id);
+  openClinicId.current = currentClinic?.id;
 
   const loadLookupData = async (tableName: string) => {
     const tableKey = tableName as keyof typeof lookupTables;
-    if (!lookupTables[tableKey] || !currentClinic?.id) return;
+    const clinicId = currentClinic?.id;
+    if (!lookupTables[tableKey] || !clinicId) return;
 
     try {
       setLoadingLookup(true);
-      const data = await lookupTables[tableKey].getAll(currentClinic.id);
-      setLookupData((prev) => ({ ...prev, [tableName]: data }));
+      setFailedLookup(null);
+      const data = await lookupTables[tableKey].getAll(clinicId);
+      if (openClinicId.current === clinicId) setLookupData((prev) => ({ ...prev, [tableName]: data }));
     } catch (error) {
       console.error(`Error loading ${tableName} data:`, error);
-      toast.error(`שגיאה בטעינת נתוני ${lookupTables[tableKey].displayName}`);
+      if (openClinicId.current === clinicId) setFailedLookup(tableName);
     } finally {
       setLoadingLookup(false);
     }
@@ -245,415 +168,64 @@ export default function SettingsPage() {
     }
   }, [currentClinic?.id]);
 
-  const [localSettings, setLocalSettings] = useState<Settings>({
-    clinic_logo_path: "",
-    work_start_time: "08:00",
-    work_end_time: "18:00",
-    appointment_duration: 30,
-    working_days: '["sunday","monday","tuesday","wednesday","thursday"]',
-    break_start_time: "",
-    break_end_time: "",
-    max_appointments_per_day: 20,
-    va_test_distance: 6,
-  });
-
-  const [localClinic, setLocalClinic] = useState<Partial<Clinic>>({});
-
-  // Personal profile state
-  const [personalProfile, setPersonalProfile] = useState<Partial<User>>({
-    full_name: "",
-    email: "",
-    phone: "",
-    profile_picture: "",
-    primary_theme_color: "#3f3f46",
-    secondary_theme_color: "#f4f4f5",
-    theme_preference: "system", //8b5cf6, 3b82f6
-    system_vacation_dates: [],
-    added_vacation_dates: [],
-    va_format: "meter",
-    cyl_format: "minus",
-    sync_subjective_to_final_subjective: false,
-    import_order_to_old_refraction_default: false,
-    clinical_auto_advance_enabled: true,
-  });
-  const [profileColorUpdateTimeout, setProfileColorUpdateTimeout] =
-    useState<NodeJS.Timeout | null>(null);
-
-  // Google Calendar state
-  const [settingsBaselineVersion, setSettingsBaselineVersion] = useState(0);
-  const [savedSettingsSnapshot, setSavedSettingsSnapshot] = useState<
-    string | null
-  >(null);
-  const dirtyVersionRef = useRef(0);
-  const [settingsDirtyVersion, setSettingsDirtyVersion] = useState(0);
-  const [savedSettingsDirtyVersion, setSavedSettingsDirtyVersion] = useState(0);
-
-  const currentSettingsSnapshot = useMemo(
-    () =>
-      JSON.stringify(
-        createSettingsUnsavedSnapshot(
-          localSettings,
-          localClinic,
-          personalProfile,
-        ),
-      ),
-    [localSettings, localClinic, personalProfile],
+  const clinicId = currentClinic?.id;
+  const userId = currentUser?.id;
+  const form = useSettingsForm(
+    userId ? `${clinicId ?? ""}:${userId}` : null,
+    async () => {
+      const [settings, clinic, user] = await Promise.all([
+        clinicId ? getSettings(clinicId) : null,
+        clinicId ? apiClient.getClinic(clinicId).then(expectData) : null,
+        apiClient.getUser(userId!).then(expectData),
+      ]);
+      return { settings: settings ?? {}, clinic: clinic ?? {}, user };
+    },
+    SETTINGS_FORM_FIELDS,
   );
+  const { saving, dirty: hasSettingsUnsavedChanges } = form;
 
-  const hasSettingsUnsavedChanges =
-    savedSettingsSnapshot !== null &&
-    settingsDirtyVersion !== savedSettingsDirtyVersion &&
-    currentSettingsSnapshot !== savedSettingsSnapshot;
-
-  const markSettingsDirty = useCallback(() => {
-    dirtyVersionRef.current += 1;
-    setSettingsDirtyVersion(dirtyVersionRef.current);
-  }, []);
-
-  const getSerializedState = useCallback(
-    () => currentSettingsSnapshot,
-    [currentSettingsSnapshot],
-  );
-
-  const {
-    showUnsavedDialog,
-    handleUnsavedConfirm,
-    handleUnsavedCancel,
-    setBaseline,
-    baselineInitializedRef,
-  } = useUnsavedChanges({
-    getSerializedState,
-    isEditing: hasSettingsUnsavedChanges,
-    isNewMode: false,
-  });
-
-  useEffect(() => {
-    let isActive = true;
-    baselineInitializedRef.current = false;
-    setLoading(true);
-
-    const loadSettings = async () => {
-      try {
-        if (settings) {
-          setLocalSettings(settings);
-        }
-      } catch (error) {
-        console.error("Error loading settings:", error);
-        toast.error("שגיאה בטעינת ההגדרות");
-      }
-    };
-    const loadClinic = async () => {
-      try {
-        if (currentClinic?.id) {
-          const resp = await apiClient.getClinic(currentClinic.id);
-          if (resp.data) setLocalClinic(resp.data as Clinic);
-        }
-      } catch (e) {
-        console.error("Error loading clinic:", e);
-      }
-    };
-
-    const loadUsers = async () => {
-      try {
-        setUsersLoading(true);
-        if (currentClinic?.id) {
-          // Other users can only see users in their clinic
-          const usersData = await getUsersByClinic(currentClinic.id);
-          setUsers(usersData);
-        } else {
-          setUsers([]);
-        }
-      } catch (error) {
-        console.error("Error loading users:", error);
-        toast.error("שגיאה בטעינת המשתמשים");
-      } finally {
-        setUsersLoading(false);
-      }
-    };
-
-    const loadPersonalProfile = () => {
-      if (currentUser) {
-        setPersonalProfile({
-          full_name: currentUser.full_name || "",
-          email: currentUser.email || "",
-          phone: currentUser.phone || "",
-          profile_picture: currentUser.profile_picture || "",
-          primary_theme_color: currentUser.primary_theme_color || "#3f3f46",
-          secondary_theme_color: currentUser.secondary_theme_color || "#f4f4f5",
-          theme_preference: currentUser.theme_preference || "system",
-          system_vacation_dates: currentUser.system_vacation_dates || [],
-          added_vacation_dates: currentUser.added_vacation_dates || [],
-          va_format: currentUser.va_format || "meter",
-          cyl_format: currentUser.cyl_format || "minus",
-          sync_subjective_to_final_subjective:
-            currentUser.sync_subjective_to_final_subjective || false,
-          import_order_to_old_refraction_default:
-            currentUser.import_order_to_old_refraction_default || false,
-          clinical_auto_advance_enabled:
-            currentUser.clinical_auto_advance_enabled !== false,
-        });
-      }
-    };
-
-    const loadInitialData = async () => {
-      await Promise.all([loadSettings(), loadClinic()]);
-      if (isActive) {
-        setSettingsBaselineVersion((prev) => prev + 1);
-        setLoading(false);
-      }
-    };
-
-    loadInitialData();
-    loadUsers();
-    loadPersonalProfile();
-
-    return () => {
-      isActive = false;
-      if (colorUpdateTimeout) {
-        clearTimeout(colorUpdateTimeout);
-      }
-      if (profileColorUpdateTimeout) {
-        clearTimeout(profileColorUpdateTimeout);
-      }
-    };
-  }, [baselineInitializedRef, currentClinic?.id, settings, currentUser]);
-
-  useEffect(() => {
-    if (
-      loading ||
-      settingsBaselineVersion === 0 ||
-      baselineInitializedRef.current
-    )
+  const loadUsers = async () => {
+    if (!clinicId) {
+      setUsers([]);
       return;
-    const baselineSnapshot = createSettingsUnsavedSnapshot(
-      localSettings,
-      localClinic,
-      personalProfile,
-    );
-    setSavedSettingsSnapshot(JSON.stringify(baselineSnapshot));
-    setSavedSettingsDirtyVersion(dirtyVersionRef.current);
-    setBaseline(baselineSnapshot);
-  }, [
-    baselineInitializedRef,
-    loading,
-    localClinic,
-    localSettings,
-    personalProfile,
-    setBaseline,
-    settingsBaselineVersion,
-  ]);
-
-  const handleInputChange = (
-    field: keyof Settings,
-    value: string | number | boolean,
-  ) => {
-    markSettingsDirty();
-    const newSettings = { ...localSettings, [field]: value };
-    setLocalSettings(newSettings);
-  };
-
-  const handleClinicChange = (field: keyof Clinic, value: any) => {
-    markSettingsDirty();
-    const updated = { ...localClinic, [field]: value };
-    setLocalClinic(updated);
-  };
-
-  const handlePersonalProfileChange = (field: keyof User, value: any) => {
-    markSettingsDirty();
-    const newProfile = { ...personalProfile, [field]: value };
-    setPersonalProfile(newProfile);
-    if (field === "email" && emailError) {
-      setEmailError(null);
     }
-
-    // Note: primary_theme_color is now only used for appointment coloring, not for app theme
-    // App theme colors come from company settings
-  };
-
-  const handleSave = async () => {
-    const saveDirtyVersion = dirtyVersionRef.current;
-
     try {
-      setSaving(true);
-      setSaveSuccess(false);
-      setEmailError(null);
-
-      // Unified save API call
-      const payload: any = {
-        clinic_id: currentClinic?.id,
-        settings_id: localSettings.id,
-      };
-      // Map clinic fields to backend ClinicUpdate names
-      if (currentClinic?.id) {
-        const entryPin =
-          typeof localClinic.entry_pin === "string"
-            ? localClinic.entry_pin.trim()
-            : "";
-        payload.clinic = {
-          clinic_position: localClinic.clinic_position || undefined,
-          email: localClinic.email || undefined,
-          phone_number: localClinic.phone_number || undefined,
-          clinic_name: localClinic.clinic_name || undefined,
-          clinic_address: localClinic.clinic_address || undefined,
-          clinic_city: localClinic.clinic_city || undefined,
-          clinic_postal_code: localClinic.clinic_postal_code || undefined,
-          clinic_directions: localClinic.clinic_directions || undefined,
-          clinic_website: localClinic.clinic_website || undefined,
-          manager_name: localClinic.manager_name || undefined,
-          license_number: localClinic.license_number || undefined,
-          entry_pin: entryPin || undefined,
-          remove_entry_pin: localClinic.remove_entry_pin || undefined,
-        };
-      }
-      payload.settings = {
-        ...localSettings,
-        clinic_id: localSettings.clinic_id || currentClinic?.id,
-      };
-      if (currentUser?.id) {
-        payload.user_id = currentUser.id;
-        payload.user = {
-          full_name: personalProfile.full_name || currentUser.full_name,
-          email: personalProfile.email,
-          phone: personalProfile.phone,
-          profile_picture: personalProfile.profile_picture,
-          primary_theme_color: personalProfile.primary_theme_color,
-          secondary_theme_color: personalProfile.secondary_theme_color,
-          theme_preference: getAppearanceStore().getSnapshot().mode,
-          system_vacation_dates: personalProfile.system_vacation_dates,
-          added_vacation_dates: personalProfile.added_vacation_dates,
-          va_format: personalProfile.va_format,
-          cyl_format: personalProfile.cyl_format,
-          sync_subjective_to_final_subjective:
-            personalProfile.sync_subjective_to_final_subjective,
-          import_order_to_old_refraction_default:
-            personalProfile.import_order_to_old_refraction_default,
-          clinical_auto_advance_enabled:
-            personalProfile.clinical_auto_advance_enabled,
-        };
-      }
-
-      const unifiedResp = await apiClient.saveAll(payload);
-      if (unifiedResp.error) {
-        if (String(unifiedResp.error).includes("EMAIL_ALREADY_REGISTERED")) {
-          setEmailError("האימייל הזה כבר נמצא בשימוש");
-          toast.error("האימייל הזה כבר נמצא בשימוש במערכת");
-          return;
-        }
-        toast.error("שגיאה בשמירת ההגדרות");
-        return;
-      }
-      const data = unifiedResp.data as any;
-      let nextClinic = localClinic;
-      let nextSettings = localSettings;
-      let nextProfile = personalProfile;
-
-      if (data?.clinic) {
-        nextClinic = {
-          ...(data.clinic as Clinic),
-          entry_pin: "",
-          remove_entry_pin: false,
-        };
-        setLocalClinic(nextClinic);
-      }
-      if (data?.settings) {
-        nextSettings = data.settings as Settings;
-        setLocalSettings(nextSettings);
-        updateBaseSettings(nextSettings);
-      }
-      if (data?.user) {
-        const updatedUser = data.user as User;
-
-        const normalizeDates = (v: any): string[] => {
-          if (Array.isArray(v)) return v as string[];
-          if (typeof v === "string") {
-            try {
-              const parsed = JSON.parse(v);
-              return Array.isArray(parsed) ? (parsed as string[]) : [];
-            } catch {
-              return [];
-            }
-          }
-          return [];
-        };
-
-        const newProfile = {
-          full_name: updatedUser.full_name ?? personalProfile.full_name ?? "",
-          email: updatedUser.email ?? personalProfile.email ?? "",
-          phone: updatedUser.phone ?? personalProfile.phone ?? "",
-          profile_picture:
-            updatedUser.profile_picture ??
-            personalProfile.profile_picture ??
-            "",
-          primary_theme_color:
-            updatedUser.primary_theme_color ??
-            personalProfile.primary_theme_color ??
-            "#3f3f46",
-          secondary_theme_color:
-            updatedUser.secondary_theme_color ??
-            personalProfile.secondary_theme_color ??
-            "#f4f4f5",
-          theme_preference:
-            updatedUser.theme_preference ??
-            personalProfile.theme_preference ??
-            "system",
-          system_vacation_dates:
-            updatedUser.system_vacation_dates !== undefined &&
-            updatedUser.system_vacation_dates !== null
-              ? normalizeDates(updatedUser.system_vacation_dates)
-              : (personalProfile.system_vacation_dates as string[]) || [],
-          added_vacation_dates:
-            updatedUser.added_vacation_dates !== undefined &&
-            updatedUser.added_vacation_dates !== null
-              ? normalizeDates(updatedUser.added_vacation_dates)
-              : (personalProfile.added_vacation_dates as string[]) || [],
-          va_format:
-            updatedUser.va_format ?? personalProfile.va_format ?? "meter",
-          cyl_format:
-            updatedUser.cyl_format ?? personalProfile.cyl_format ?? "minus",
-          sync_subjective_to_final_subjective:
-            updatedUser.sync_subjective_to_final_subjective ??
-            personalProfile.sync_subjective_to_final_subjective ??
-            false,
-          import_order_to_old_refraction_default:
-            updatedUser.import_order_to_old_refraction_default ??
-            personalProfile.import_order_to_old_refraction_default ??
-            false,
-          clinical_auto_advance_enabled:
-            updatedUser.clinical_auto_advance_enabled ??
-            personalProfile.clinical_auto_advance_enabled ??
-            true,
-        };
-
-        nextProfile = newProfile;
-        setPersonalProfile(newProfile);
-
-        await setCurrentUser(updatedUser, true);
-        // Reflect changes immediately in users list (if present)
-        setUsers((prev) =>
-          prev.map((u) => (u.id === updatedUser.id ? updatedUser : u)),
-        );
-      }
-      setSaveSuccess(true);
-      setTimeout(() => {
-        setSaveSuccess(false);
-      }, 2000);
-      const savedSnapshot = createSettingsUnsavedSnapshot(
-        nextSettings,
-        nextClinic,
-        nextProfile,
-      );
-      setSavedSettingsSnapshot(JSON.stringify(savedSnapshot));
-      if (dirtyVersionRef.current === saveDirtyVersion) {
-        setSavedSettingsDirtyVersion(saveDirtyVersion);
-      }
-      setBaseline(savedSnapshot);
-      toast.success("כל ההגדרות נשמרו בהצלחה");
+      setUsersLoading(true);
+      setUsersFailed(false);
+      // Other users can only see users in their clinic
+      const usersData = await getUsersByClinic(clinicId);
+      if (openClinicId.current === clinicId) setUsers(usersData);
     } catch (error) {
-      console.error("Error saving settings:", error);
-      toast.error("שגיאה בשמירת ההגדרות");
+      console.error("Error loading users:", error);
+      if (openClinicId.current === clinicId) setUsersFailed(true);
     } finally {
-      setSaving(false);
+      setUsersLoading(false);
     }
+  };
+  useEffect(() => {
+    void loadUsers();
+  }, [clinicId]);
+
+  // Note: the profile's primary_theme_color is only used for appointment coloring, not for app theme
+  // App theme colors come from company settings
+  const handleSave = async () => {
+    setSaveSuccess(false);
+    const saved = await form.save();
+    if (!saved) return;
+    if (saved.settings) updateBaseSettings(saved.settings as Settings);
+    if (saved.user) {
+      const updatedUser = saved.user as User;
+      setCurrentUser(updatedUser, true);
+      // Reflect changes immediately in users list (if present)
+      setUsers((prev) =>
+        prev.map((u) => (u.id === updatedUser.id ? updatedUser : u)),
+      );
+    }
+    setSaveSuccess(true);
+    setTimeout(() => {
+      setSaveSuccess(false);
+    }, 2000);
+    toast.success(t("settingsSave.saved"));
   };
 
   // Image upload handled via ImageInput component
@@ -704,8 +276,17 @@ export default function SettingsPage() {
     }
   };
 
-  // Google Calendar handlers
-  if (loading) {
+  if (form.loadFailed) {
+    return (
+      <>
+        <SiteHeader title={t("settingsTitle")} />
+        <LoadError className="h-full" onRetry={form.retry} />
+      </>
+    );
+  }
+
+  const records = form.records;
+  if (!records) {
     return (
       <>
         <SiteHeader title={t("settingsTitle")} />
@@ -802,15 +383,15 @@ export default function SettingsPage() {
                 >
                   <TabsContent value="profile" className="mt-0 space-y-6">
                     <ProfileTab
-                      localClinic={localClinic}
-                      onClinicChange={handleClinicChange}
+                      localClinic={records.clinic as Partial<Clinic>}
+                      onClinicChange={(field, value) => form.change("clinic", field, value)}
                     />
                   </TabsContent>
 
                   <TabsContent value="preferences" className="mt-0 space-y-6">
                     <PreferencesTab
-                      localSettings={localSettings}
-                      onInputChange={handleInputChange}
+                      localSettings={records.settings as Settings}
+                      onInputChange={(field, value) => form.change("settings", field, value)}
                     />
                   </TabsContent>
 
@@ -829,6 +410,8 @@ export default function SettingsPage() {
                       users={users}
                       currentUser={currentUser}
                       usersLoading={usersLoading}
+                      loadFailed={usersFailed}
+                      onRetry={loadUsers}
                       onCreateUser={openCreateUserModal}
                       onEditUser={openEditUserModal}
                       onDeleteUser={handleUserDelete}
@@ -883,6 +466,7 @@ export default function SettingsPage() {
                       currentLookupTable={currentLookupTable}
                       lookupData={lookupData}
                       isLoading={loadingLookup}
+                      loadFailed={failedLookup === currentLookupTable}
                       onSelectTable={selectLookupTable}
                       onRefresh={refreshLookupData}
                     />
@@ -893,17 +477,12 @@ export default function SettingsPage() {
                     className="mt-0 space-y-6"
                   >
                     <PersonalProfileTab
-                      personalProfile={personalProfile}
+                      personalProfile={{ ...records.user, primary_theme_color: records.user?.primary_theme_color ?? "#3f3f46" } as Partial<User>}
                       currentUser={currentUser}
-                      emailError={emailError}
-                      onProfileChange={handlePersonalProfileChange}
-                      onProfilePictureRemove={() => {
-                        markSettingsDirty();
-                        setPersonalProfile((prev) => ({
-                          ...prev,
-                          profile_picture: "",
-                        }));
-                      }}
+                      nameError={form.errors["user.full_name"]}
+                      emailError={form.errors["user.email"]}
+                      onProfileChange={(field, value) => form.change("user", field, value)}
+                      onProfilePictureRemove={() => form.change("user", "profile_picture", "")}
                     />
                   </TabsContent>
 
@@ -1049,12 +628,13 @@ export default function SettingsPage() {
           setUsers((prev) =>
             prev.map((u) => (u.id === updatedUser.id ? updatedUser : u)),
           );
+          if (updatedUser.id === userId) form.adopt({ user: updatedUser });
         }}
       />
       <UnsavedChangesDialog
-        open={showUnsavedDialog && hasSettingsUnsavedChanges}
-        onConfirm={handleUnsavedConfirm}
-        onCancel={handleUnsavedCancel}
+        open={form.guard.showUnsavedDialog && hasSettingsUnsavedChanges}
+        onConfirm={form.guard.handleUnsavedConfirm}
+        onCancel={form.guard.handleUnsavedCancel}
       />
     </>
   );

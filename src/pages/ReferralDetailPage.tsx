@@ -31,13 +31,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Card } from "@/components/ui/card";
-import { Referral, Client } from "@/lib/db/schema-interface";
-import {
-  getReferralById,
-  updateReferral,
-  createReferral,
-} from "@/lib/db/referral-db";
-import { getClientById } from "@/lib/db/clients-db";
+import { Referral } from "@/lib/db/schema-interface";
+import { getReferralById, createReferral } from "@/lib/db/referral-db";
+import { saveReferral } from "@/lib/referral-fields";
+import { SaveStopped, mergedIntoClient, requireValidDates, saveErrorMessage } from "@/lib/save-error-message";
+import { useRequestKey } from "@/hooks/shared/useRequestKey";
+import { LoadError } from "@/components/LoadError";
+import { ClientMergedNotice } from "@/components/client/ClientMergedNotice";
 import { toast } from "sonner";
 import { ReferralOldPrescription } from "@/components/ReferralOldPrescription";
 import { latestOldPrescription, type OldPrescription } from "@/lib/old-refraction-source";
@@ -53,7 +53,6 @@ import {
   getClipboardContentType,
 } from "@/lib/exam-clipboard";
 import { CompactPrescriptionExam } from "@/lib/db/schema-interface";
-import { apiClient } from "@/lib/api-client";
 import { ClientSpaceLayout } from "@/layouts/ClientSpaceLayout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useClientSidebar } from "@/contexts/ClientSidebarContext";
@@ -66,16 +65,40 @@ import { DateInput } from "@/components/ui/date";
 import { syncSavedClientReferral } from "@/hooks/client/clientTabCache";
 import { exportReferralToDocx, exportReferralToPdf, printReferralPdf } from "@/lib/referral-docx";
 import { sortKeysDeep } from "./exam-detail/utils";
-import { clientFullName } from "@/lib/client-name";
 
+/** Each referral gets its own page state, so nothing typed, loading or saving for one shows on another. */
 export default function ReferralDetailPage() {
+  const { clientId, referralId = "new" } = useParams({ strict: false }) as { clientId?: string; referralId?: string };
+  const opened = useRef({ key: 0, clientId, referralId, createdId: "" });
+  if (opened.current.clientId !== clientId || opened.current.referralId !== referralId) {
+    // A new referral that was just saved stays open under its own address.
+    const saved = opened.current.clientId === clientId && opened.current.createdId === referralId;
+    opened.current = { key: opened.current.key + (saved ? 0 : 1), clientId, referralId, createdId: "" };
+  }
+  return <ReferralPage key={opened.current.key} onCreated={(id) => { opened.current.createdId = String(id); }} />;
+}
+
+function ReferralPage({ onCreated }: { onCreated: (id: number) => void }) {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { currentClinic } = useUser();
   const [loading, setLoading] = useState(true);
-  const [client, setClient] = useState<Client | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [notFound, setNotFound] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [mergedInto, setMergedInto] = useState<number | null>(null);
+  const requestKey = useRequestKey();
+  // The referral as it was loaded into the form; a save sends only what differs from it.
+  const loadedRef = useRef<Referral | null>(null);
+  const isOpenRef = useRef(true);
+  useEffect(() => {
+    isOpenRef.current = true;
+    return () => {
+      isOpenRef.current = false;
+    };
+  }, []);
   const [activeTab, setActiveTab] = useState("referrals");
 
   // Check if we're on the create route
@@ -91,7 +114,7 @@ export default function ReferralDetailPage() {
     : ((routeParams as any).referralId as string | undefined);
 
   const [formData, setFormData] = useState<Referral>({
-    client_id: 0,
+    client_id: Number(clientIdFromRoute) || 0,
     referral_notes: "",
     prescription_notes: "",
     date: "",
@@ -111,12 +134,8 @@ export default function ReferralDetailPage() {
   const [isPdfExportInFlight, setIsPdfExportInFlight] = useState(false);
   const [isPrintInFlight, setIsPrintInFlight] = useState(false);
 
-  const [compactPrescription, setCompactPrescription] =
-    useState<CompactPrescriptionExam | null>(null);
   const [compactPrescriptionFormData, setCompactPrescriptionFormData] =
-    useState<CompactPrescriptionExam>({
-      referral_id: 0,
-    });
+    useState<CompactPrescriptionExam>({});
 
   const type: ExamComponentType = "compact-prescription";
   const compactPrescriptionFormDataRef = useRef(compactPrescriptionFormData);
@@ -226,7 +245,7 @@ export default function ReferralDetailPage() {
       if (key !== "id" && value !== undefined) {
         handleCompactPrescriptionChange(
           key as keyof CompactPrescriptionExam,
-          String(value),
+          String(value ?? ""),
         );
       }
     });
@@ -236,93 +255,43 @@ export default function ReferralDetailPage() {
 
   const { currentClient } = useClientSidebar();
 
+  const showReferral = (referral: Referral) => {
+    const data = (referral.referral_data ?? {}) as Record<string, any>;
+    const old = data["old-refraction"] || {};
+    loadedRef.current = referral;
+    setFormData(referral);
+    setCompactPrescriptionFormData(data["compact-prescription"] || {});
+    setOldPrescription(old);
+    setOldPrescriptionBase(old);
+  };
+
   useEffect(() => {
-    if (savedReferralId.current && Number(referralId) === savedReferralId.current) return;
-    const loadReferralData = async () => {
-      try {
-        setLoading(true);
-
-        // Load client data first
-        const clientId = isNewReferral
-          ? clientIdFromRoute
-          : formData.client_id?.toString();
-        if (clientId) {
-          const clientData = await getClientById(Number(clientId));
-          setClient(clientData || null);
-        } else if (currentClient) {
-          setClient(currentClient);
-        }
-
-        if (isNewReferral) {
-          if (clientIdFromRoute) {
-            setFormData((prev: Referral) => ({
-              ...prev,
-              client_id: Number(clientIdFromRoute),
-            }));
-          }
-          setLoading(false);
-          return;
-        }
-
-        if (!referralId) {
-          setLoading(false);
-          return;
-        }
-
-        const referral = await getReferralById(Number(referralId));
-        if (referral) {
-          setFormData(referral);
-
-          // Load client if not already loaded
-          if (!client && referral.client_id) {
-            const clientData = await getClientById(referral.client_id);
-            setClient(clientData || null);
-          }
-
-          const old = (referral as any).referral_data?.["old-refraction"] || {};
-          setOldPrescription(old);
-          setOldPrescriptionBase(old);
-
-          const cp = (referral as any).referral_data?.["compact-prescription"];
-          if (cp) {
-            setCompactPrescription(cp);
-            setCompactPrescriptionFormData(cp);
-          } else {
-            setCompactPrescriptionFormData((prev: CompactPrescriptionExam) => ({
-              ...prev,
-              referral_id: Number(referralId),
-            }));
-          }
-
-          // Ensure referral_data has the expected structure
-          setFormData((prev) => ({
-            ...prev,
-            referral_data: {
-              ...prev.referral_data,
-              "clinical-findings": {
-                r_iop:
-                  (prev.referral_data as any)?.["clinical-findings"]?.r_iop ||
-                  "",
-                l_iop:
-                  (prev.referral_data as any)?.["clinical-findings"]?.l_iop ||
-                  "",
-                clinical_impression:
-                  (prev.referral_data as any)?.["clinical-findings"]
-                    ?.clinical_impression || "",
-              },
-            },
-          }));
-        }
-      } catch (error) {
+    if (isNewReferral || !referralId) {
+      setLoading(false);
+      return;
+    }
+    if (Number(referralId) === savedReferralId.current) return;
+    let current = true;
+    setLoading(true);
+    setLoadFailed(false);
+    setNotFound(false);
+    getReferralById(Number(referralId))
+      .then((referral) => {
+        if (!current) return;
+        if (referral) showReferral(referral);
+        else setNotFound(true);
+      })
+      .catch((error) => {
         console.error("Error loading referral:", error);
-        toast.error("שגיאה בטעינת ההפניה");
-      } finally {
-        setLoading(false);
-      }
+        if (current) setLoadFailed(true);
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
     };
-
-    loadReferralData();
-  }, [referralId, isNewReferral, clientIdFromRoute, currentClient]);
+  }, [referralId, isNewReferral, loadAttempt]);
 
   // A new referral starts with the client's latest prescription, unless the card was filled meanwhile.
   useEffect(() => {
@@ -334,7 +303,10 @@ export default function ReferralDetailPage() {
         setOldPrescription(latest);
         setOldPrescriptionBase(latest);
       })
-      .catch((error) => console.error("Error loading the latest prescription:", error));
+      .catch((error) => {
+        console.error("Error loading the latest prescription:", error);
+        if (!cancelled) toast.error(t("clientRecords.oldPrescriptionFailed"));
+      });
     return () => {
       cancelled = true;
     };
@@ -396,92 +368,56 @@ export default function ReferralDetailPage() {
     if (isSaveInFlight || saveController.busy.current) return;
     flushSync(() => inputSyncManager.flush());
     if (!isNewReferral && !checkDirty()) return;
-    const currentForm = formDataRef.current;
-    const currentPrescription = compactPrescriptionFormDataRef.current;
-    const currentOldPrescription = oldPrescriptionRef.current;
 
     try {
       setIsSaveInFlight(true);
       await saveController.run(async () => {
+        // Read here: saving first commits what is still being typed.
+        const currentForm = formDataRef.current;
+        requireValidDates();
+        if (!currentForm.date?.trim()) {
+          setFieldErrors((prev) => ({
+            ...prev,
+            date: "תאריך הוא שדה חובה",
+          }));
+          throw new SaveStopped("clientRecords.dateRequired");
+        }
 
-      // Flush any pending updates from optimized components
-      inputSyncManager.flush();
-
-      if (!currentForm.date?.trim()) {
-        setFieldErrors((prev) => ({
-          ...prev,
-          date: "תאריך הוא שדה חובה",
-        }));
-        throw new Error('validation_failed');
-      }
-
-      // Prepare the referral_data by merging current clinical findings with current prescription form data
-      const finalReferralData = {
-        ...(currentForm.referral_data || {}),
-        "compact-prescription": { ...currentPrescription },
-        "old-refraction": { ...currentOldPrescription },
-      };
-
-      const basePayload = {
-        ...currentForm,
-        referral_data: finalReferralData,
-        date:
-          currentForm.date && currentForm.date.trim() !== ""
-            ? currentForm.date
-            : undefined,
-      };
-
-      if (isNewReferral) {
-        const createPayload = {
-          ...basePayload,
-          clinic_id: currentClinic?.id,
+        const draft: Referral = {
+          ...currentForm,
+          referral_data: {
+            ...(currentForm.referral_data || {}),
+            "compact-prescription": { ...compactPrescriptionFormDataRef.current },
+            "old-refraction": { ...oldPrescriptionRef.current },
+          },
         };
-
-        const created = await createReferral(createPayload as any);
-
-        if (created && created.id) {
-          syncSavedClientReferral(queryClient, created);
-          toast.success("ההפניה נשמרה בהצלחה");
+        const isCreate = !loadedRef.current;
+        const saved = loadedRef.current
+          ? await saveReferral(loadedRef.current, draft)
+          : await createReferral({ ...draft, clinic_id: currentClinic?.id }, requestKey.current());
+        syncSavedClientReferral(queryClient, saved);
+        toast.success("ההפניה נשמרה בהצלחה");
+        // Another page may have been opened while this one was saving.
+        if (!isOpenRef.current) return;
+        flushSync(() => {
+          showReferral(saved);
+          setMergedInto(null);
           setIsEditing(true);
+        });
+        setBaseline();
+        if (isCreate && clientIdFromRoute) {
+          savedReferralId.current = saved.id!;
+          onCreated(saved.id!);
           allowNavigationRef.current = true;
-          setBaseline({
-            formData: sortKeysDeep(created),
-            compactPrescriptionFormData: sortKeysDeep(
-              finalReferralData["compact-prescription"],
-            ),
-            oldPrescription: null,
-          });
-          setOldPrescriptionBase(currentOldPrescription);
-          savedReferralId.current = created.id;
-          flushSync(() => setFormData(created));
-          if (clientIdFromRoute) await navigate({to:'/clients/$clientId/referrals/$referralId', params:{clientId:String(clientIdFromRoute), referralId:String(created.id)}, replace:true});
+          await navigate({to:'/clients/$clientId/referrals/$referralId', params:{clientId:String(clientIdFromRoute), referralId:String(saved.id)}, replace:true});
           allowNavigationRef.current = false;
-        } else {
-          throw new Error('save_failed');
         }
-      } else {
-        const savedReferral = await updateReferral(basePayload as any);
-        if (savedReferral) {
-          flushSync(() => setFormData(savedReferral));
-          syncSavedClientReferral(queryClient, savedReferral);
-          toast.success("ההפניה נשמרה בהצלחה");
-          setIsEditing(true);
-          setBaseline({
-            formData: sortKeysDeep(savedReferral),
-            compactPrescriptionFormData: sortKeysDeep(
-              finalReferralData["compact-prescription"],
-            ),
-            oldPrescription: null,
-          });
-          setOldPrescriptionBase(currentOldPrescription);
-        } else {
-          throw new Error('save_failed');
-        }
-      }
       });
     } catch (error) {
       console.error("Error in handleSave:", error);
-      toast.error("שגיאה בשמירת ההפניה");
+      toast.error(saveErrorMessage(error, "שגיאה בשמירת ההפניה"));
+      if (!isOpenRef.current) return;
+      setMergedInto(mergedIntoClient(error));
       setIsEditing(true);
     } finally {
       setIsSaveInFlight(false);
@@ -515,7 +451,7 @@ export default function ReferralDetailPage() {
   };
 
   useKeyboardSave({
-    enabled: !loading && (isEditing || isNewReferral),
+    enabled: !loading && !loadFailed && !notFound && (isEditing || isNewReferral),
     isSaving: isSaveInFlight,
     canSave: Boolean(currentClinic?.id || !isNewReferral),
     onSave: handleSave,
@@ -681,9 +617,29 @@ export default function ReferralDetailPage() {
     );
   }
 
-  const fullName = client
-    ? clientFullName(client)
-    : "";
+  if (loadFailed || notFound) {
+    return (
+      <>
+        <SiteHeader
+          title="לקוחות"
+          backLink="/clients"
+          clientBackLink={clientIdFromRoute ? `/clients/${clientIdFromRoute}` : "/clients"}
+          examInfo="הפניה"
+          tabs={{
+            activeTab,
+            onTabChange: handleTabChange,
+          }}
+        />
+        <ClientSpaceLayout>
+          <LoadError
+            className="flex-1"
+            message={notFound ? t("clientRecords.referralMissing") : undefined}
+            onRetry={() => setLoadAttempt((attempt) => attempt + 1)}
+          />
+        </ClientSpaceLayout>
+      </>
+    );
+  }
 
   return (
     <>
@@ -707,6 +663,7 @@ export default function ReferralDetailPage() {
           style={{ scrollbarWidth: "none" }}
         >
           <div className="space-y-6">
+            {mergedInto && <ClientMergedNotice clientId={mergedInto} />}
             <div className="flex items-center justify-between">
               <h1 className="text-2xl font-bold">
                 {isNewReferral ? "הפניה חדשה" : "פרטי הפניה"}

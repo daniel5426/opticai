@@ -6,13 +6,14 @@ import React, { useEffect, useState } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { SiteHeader } from "@/components/site-header"
 import { ClientsTable } from "@/components/clients-table"
+import { LoadError } from "@/components/LoadError"
 import { FamiliesTable } from "@/components/families-table"
 import { FamilyManagementModal } from "@/components/FamilyManagementModal"
 import { getPaginatedClients } from "@/lib/db/clients-db"
 import { getPaginatedFamilies } from "@/lib/db/family-db"
 import { Client, Family } from "@/lib/db/schema-interface"
 import { Button } from "@/components/ui/button"
-import { Users, PlusIcon, GitMerge, Loader2 } from "lucide-react"
+import { Users, PlusIcon, GitMerge } from "lucide-react"
 import { useUser } from "@/contexts/UserContext"
 import { TableFiltersBar } from "@/components/table-filters-bar"
 import { ALL_FILTER_VALUE } from "@/lib/table-filters"
@@ -20,12 +21,10 @@ import { TABLE_SEARCH_DEBOUNCE_MS, buildTableSearch, useLatestTableSearchRequest
 import { GuardedRouterLink } from "@/components/GuardedRouterLink"
 import { parseSortSearch, sortToOrder, sortToSearch } from "@/lib/table-sorting"
 import { parseColumnFilters, serializeColumnFilters } from "@/lib/column-filters"
-import { CustomModal } from "@/components/ui/custom-modal"
-import { apiClient } from "@/lib/api-client"
-import { toast } from "sonner"
+import { ClientMergeDialog } from "@/components/client/ClientMergeDialog"
 import { deferPaginationTotal } from "@/lib/deferred-pagination"
 import { useAppLocale } from "@/localization/use-app-locale"
-import { clientFullName } from "@/lib/client-name";
+import { useTranslation } from "react-i18next"
 import { ClientSearchFields } from "@/components/client-search-fields"
 import { EMPTY_CLIENT_SEARCH, clientSearchExportFields, clientSearchUrlValues, hasClientSearch, tableSearchKey, useClientSearchFields } from "@/lib/client-search-fields"
 
@@ -34,10 +33,12 @@ export default function ClientsPage() {
   const navigate = useNavigate()
   const { currentClinic } = useUser()
   const { direction } = useAppLocale()
+  const { t } = useTranslation()
   const [clients, setClients] = useState<Client[]>([])
   const [families, setFamilies] = useState<Family[]>([])
   const [clientsLoading, setClientsLoading] = useState(true)
   const [familiesLoading, setFamiliesLoading] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [pageSize] = useState(25)
   const [clientsTotal, setClientsTotal] = useState<number | null>(null)
   const [clientsHasMore, setClientsHasMore] = useState(false)
@@ -47,8 +48,6 @@ export default function ClientsPage() {
   const [isMergeMode, setIsMergeMode] = useState(false)
   const [selectedMergeClients, setSelectedMergeClients] = useState<Client[]>([])
   const [isMergeModalOpen, setIsMergeModalOpen] = useState(false)
-  const [canonicalClientId, setCanonicalClientId] = useState<number | null>(null)
-  const [isMergingClients, setIsMergingClients] = useState(false)
   const [isFamilyModalOpen, setIsFamilyModalOpen] = useState(false)
   const [editingFamily, setEditingFamily] = useState<Family | null>(null)
   const [searchInput, setSearchInput] = useState(search.q)
@@ -151,6 +150,7 @@ export default function ClientsPage() {
       const { items, hasMore } = await getPaginatedClients(clinicId, paginationOptions)
       if (!canCommit()) return
       setClients(items)
+      setLoadFailed(false)
       setClientsHasMore(hasMore)
       deferPaginationTotal(
         () => getPaginatedClients(clinicId, { ...paginationOptions, countOnly: true }),
@@ -159,6 +159,12 @@ export default function ClientsPage() {
       )
     } catch (error) {
       console.error("Error loading clients:", error)
+      // Rows of an earlier search must not stand in for this one. A failed background refresh keeps what is shown.
+      if (canCommit() && (!background || clientsLoading)) {
+        setClients([])
+        setClientsHasMore(false)
+        setLoadFailed(true)
+      }
     } finally {
       if (canCommit()) setClientsLoading(false)
     }
@@ -181,6 +187,7 @@ export default function ClientsPage() {
       const { items, hasMore } = await getPaginatedFamilies(clinicId, paginationOptions)
       if (!canCommit()) return
       setFamilies(items)
+      setLoadFailed(false)
       setFamiliesHasMore(hasMore)
       deferPaginationTotal(
         () => getPaginatedFamilies(clinicId, { ...paginationOptions, countOnly: true }),
@@ -189,6 +196,11 @@ export default function ClientsPage() {
       )
     } catch (error) {
       console.error("Error loading families:", error)
+      if (canCommit() && (!background || familiesLoading)) {
+        setFamilies([])
+        setFamiliesHasMore(false)
+        setLoadFailed(true)
+      }
     } finally {
       if (canCommit()) setFamiliesLoading(false)
     }
@@ -313,56 +325,16 @@ export default function ClientsPage() {
   const toggleMergeMode = () => {
     setIsMergeMode((previous) => {
       const next = !previous
-      if (!next) {
-        setSelectedMergeClients([])
-        setCanonicalClientId(null)
-      }
+      if (!next) setSelectedMergeClients([])
       return next
     })
   }
 
   const toggleMergeClient = (client: Client) => {
     if (!client.id) return
-    setSelectedMergeClients((previous) => {
-      const next = previous.some((item) => item.id === client.id)
-        ? previous.filter((item) => item.id !== client.id)
-        : [...previous, client]
-      setCanonicalClientId((current) => (current && next.some((item) => item.id === current) ? current : next[0]?.id || null))
-      return next
-    })
-  }
-
-  const openMergeConfirm = () => {
-    if (selectedMergeClients.length < 2) return
-    setCanonicalClientId(selectedMergeClients[0].id || null)
-    setIsMergeModalOpen(true)
-  }
-
-  const handleMergeConfirm = async () => {
-    if (!canonicalClientId) return
-    const duplicateIds = selectedMergeClients
-      .map((client) => client.id)
-      .filter((id): id is number => Boolean(id && id !== canonicalClientId))
-    if (!duplicateIds.length) return
-    try {
-      setIsMergingClients(true)
-      const response = await apiClient.mergeClients(canonicalClientId, duplicateIds)
-      if (response.error) {
-        toast.error(response.error)
-        return
-      }
-      toast.success("הלקוחות מוזגו בהצלחה")
-      setIsMergeModalOpen(false)
-      setIsMergeMode(false)
-      setSelectedMergeClients([])
-      setCanonicalClientId(null)
-      await loadClients()
-    } catch (error) {
-      console.error("Error merging clients:", error)
-      toast.error("שגיאה במיזוג לקוחות")
-    } finally {
-      setIsMergingClients(false)
-    }
+    setSelectedMergeClients((previous) => previous.some((item) => item.id === client.id)
+      ? previous.filter((item) => item.id !== client.id)
+      : [...previous, client])
   }
 
   useEffect(() => {
@@ -398,7 +370,7 @@ export default function ClientsPage() {
                 />
                 <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-2">
                   <div className="flex min-h-0 flex-col">
-                    <FamiliesTable
+                    {loadFailed && !familiesLoading ? <LoadError className="flex-1" onRetry={() => void loadData()} /> : <FamiliesTable
                       data={families}
                       onFamilySelected={handleFamilySelected}
                       onFamilyEdit={handleFamilyEdit}
@@ -426,7 +398,7 @@ export default function ClientsPage() {
                         hasMore: familiesHasMore,
                         setPage: (page) => void navigate({ to: "/clients", search: buildSearchState({ page }) })
                       }}
-                    />
+                    />}
                   </div>
                   <div className="flex min-h-0 flex-col">
                     <ClientsTable
@@ -443,6 +415,8 @@ export default function ClientsPage() {
                   </div>
                 </div>
               </div>
+            ) : loadFailed && !clientsLoading ? (
+              <LoadError className="flex-1" onRetry={() => void loadData()} />
             ) : (
               <ClientsTable
                 data={clients}
@@ -495,7 +469,12 @@ export default function ClientsPage() {
                       <GitMerge className="h-4 w-4" />
                     </Button>
                     {isMergeMode ? (
-                      <Button onClick={openMergeConfirm} disabled={selectedMergeClients.length < 2} className="flex items-center gap-2">
+                      <Button asChild variant="outline">
+                        <GuardedRouterLink to="/clients/merge">{t("clientRecords.merge.possible")}</GuardedRouterLink>
+                      </Button>
+                    ) : null}
+                    {isMergeMode ? (
+                      <Button onClick={() => setIsMergeModalOpen(true)} disabled={selectedMergeClients.length < 2} className="flex items-center gap-2">
                         <GitMerge className="h-4 w-4" />
                         מזג
                       </Button>
@@ -519,54 +498,18 @@ export default function ClientsPage() {
         onFamilyChange={handleFamilyChange}
       />
 
-      <CustomModal
-        isOpen={isMergeModalOpen}
-        onClose={() => setIsMergeModalOpen(false)}
-        title="מיזוג לקוחות"
-        onConfirm={handleMergeConfirm}
-        confirmText="מזג לקוחות"
-        cancelText="ביטול"
-        isLoading={isMergingClients}
-        width="max-w-2xl"
-      >
-        <div className="space-y-3 text-sm" dir={direction}>
-          <p className="text-muted-foreground">
-            הלקוח הראשי ישמור את פרטי הפרופיל שלו. כל התורים, הבדיקות, ההזמנות, ההפניות, הקבצים והרשומות יעברו אליו.
-          </p>
-          <div className="rounded-md border">
-            {selectedMergeClients.map((client) => (
-              <label
-                key={client.id}
-                className="hover:bg-muted/60 flex cursor-pointer items-center justify-between border-b p-3 last:border-b-0"
-              >
-                <div>
-                  <div className="font-medium">
-                    {clientFullName(client) || `לקוח ${client.id}`}
-                  </div>
-                  <div className="text-muted-foreground text-xs">
-                    {[client.id ? `#${client.id}` : null, client.national_id, client.phone_mobile].filter(Boolean).join(" · ")}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-muted-foreground text-xs">ראשי</span>
-                  <input
-                    type="radio"
-                    name="canonical-client"
-                    checked={canonicalClientId === client.id}
-                    onChange={() => setCanonicalClientId(client.id || null)}
-                  />
-                </div>
-              </label>
-            ))}
-          </div>
-          {isMergingClients ? (
-            <div className="text-muted-foreground flex items-center gap-2">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              ממזג לקוחות...
-            </div>
-          ) : null}
-        </div>
-      </CustomModal>
+      {isMergeModalOpen ? (
+        <ClientMergeDialog
+          clients={selectedMergeClients}
+          onClose={() => setIsMergeModalOpen(false)}
+          onMerged={() => {
+            setIsMergeModalOpen(false)
+            setIsMergeMode(false)
+            setSelectedMergeClients([])
+            void loadClients()
+          }}
+        />
+      ) : null}
     </ClinicFilterDefault>
     </TableExportProvider>
   )

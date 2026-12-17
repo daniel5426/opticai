@@ -17,6 +17,7 @@ import { CampaignChoice, CampaignField, CampaignHint, campaignRuleTrackClassName
 import { LOW_BALANCE, LowBalanceCard } from '@/components/client-messages/LowBalanceCard';
 import { money, type CampaignDraft, type CampaignInsights, type Condition, type Quote, type Run } from '@/lib/campaigns';
 import { useAppLocale } from '@/localization/use-app-locale';
+import { LoadError } from '@/components/LoadError';
 import { cn } from '@/utils/tailwind';
 
 export type CampaignCatalog = { fields: Record<string, { label: string; type: string }>; operators: Record<string, string[]>; placeholders: string[] };
@@ -38,7 +39,7 @@ const repeatPeriods = [30, 90, 180, 365];
 const messageLocales = [{ value: 'he', label: 'עברית' }, { value: 'en', label: 'English' }, { value: 'fr', label: 'Français' }] as const;
 
 export function CampaignEditor({
-  draft, insights, catalog, tab, busy, dirty, canManage, quote, previewError, runs, deliveries, conditions,
+  draft, insights, catalog, tab, busy, dirty, canManage, quote, previewError, runs, onRetryRuns, deliveries, conditions,
   kind, start, days, maxCost, zone,
   onTabChange, onChange, onConditions, onBack, onSave, onPreview, onRequestSend, onActivate,
   onKindChange, onStartChange, onDaysChange, onMaxCostChange, onZoneChange, onTestPreview, onTestSend,
@@ -54,6 +55,8 @@ export function CampaignEditor({
   quote: Quote | null;
   previewError: boolean;
   runs: Run[];
+  /** Set when the sending results could not be loaded. */
+  onRetryRuns?: () => void;
   deliveries: CampaignDeliveries | null;
   conditions: Condition[];
   kind: string;
@@ -208,7 +211,7 @@ export function CampaignEditor({
                 <div className="flex flex-wrap gap-3">{(['contacted', 'visited', 'ordered', 'returned'] as const).map(key => <div className="min-w-24 rounded-lg bg-muted/60 px-4 py-3" key={key}><p className="text-xs text-muted-foreground">{tr(key)}</p><p className="mt-1 text-xl font-semibold tabular-nums">{insights![key]}</p></div>)}</div>
                 <p className="text-xs text-muted-foreground">{tr('insightsHint')}</p>
               </section>}
-              {!runs.length && <EmptyPanel icon={<Send className="size-5" />} title={tr('noRuns')} description={tr('resultsEmptyHint')} />}
+              {!runs.length && onRetryRuns ? <LoadError onRetry={onRetryRuns} /> : !runs.length && <EmptyPanel icon={<Send className="size-5" />} title={tr('noRuns')} description={tr('resultsEmptyHint')} />}
               {runs.map((run) => <article key={run.id} className={cn(campaignSurfaceClassName, 'space-y-4')}>
                 <div className="flex flex-wrap items-center justify-between gap-3"><button type="button" className="space-y-1 text-start text-base font-semibold underline decoration-border underline-offset-4 hover:text-primary" aria-label={`${tr('results')} · ${tr(run.status)} · ${new Date(run.created_at).toLocaleString(locale)}`} onClick={() => onOpenDeliveries(run.id)}><bdi>{new Date(run.created_at).toLocaleString(locale)}</bdi><span className="mt-1 block text-xs text-muted-foreground">{tr('cost')} · {money(run.charged, locale)}</span></button><Badge variant="secondary">{tr(run.status)}</Badge></div>
                 <div className="flex flex-wrap gap-3">{Object.entries(run.counts).map(([key, value]) => <div className="min-w-24 rounded-lg bg-muted/60 px-4 py-3" key={key}><p className="text-xs text-muted-foreground">{tr(key)}</p><p className="mt-1 text-xl font-semibold tabular-nums">{value}</p></div>)}</div>

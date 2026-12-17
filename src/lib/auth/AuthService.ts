@@ -4,6 +4,8 @@ import { User, Company, Clinic } from '@/lib/db/schema-interface'
 import { ROLE_LEVELS, isRoleAtLeast } from '@/lib/role-levels'
 import { replaceBrowserSignInRoute } from './sign-in-navigation'
 import { portalHref } from './portal-navigation'
+import { hasUnsavedWork } from '@/lib/unsaved-work'
+import { askSignInAgain } from './sign-in-again'
 
 export enum AuthState {
   LOADING = 'loading',
@@ -103,6 +105,9 @@ class AuthService {
         })
         return
       }
+
+      // Closing the page now would lose what was typed, so its owner signs in again on top of it.
+      if (this.session?.user && hasUnsavedWork() && await askSignInAgain()) return
 
       const clinic = this.session?.clinic || this.getStoredClinic()
       this.clearUser()
@@ -311,6 +316,30 @@ class AuthService {
     }
 
     apiClient.replaceSessionTokens(payload.access_token, payload.refresh_token)
+    this.applySession({ user: payload.user, clinic, company: payload.company || session.company })
+    return true
+  }
+
+  /** Renews an ended session for the same staff member. Nothing on screen changes. Returns false for a wrong password. */
+  async renewSession(password?: string): Promise<boolean> {
+    const session = this.session
+    const user = session?.user
+    if (!session || !user?.id) throw new Error('Missing staff session')
+    const clinic = session.clinic
+    let payload: AuthPayload | null
+    if (clinic) {
+      payload = user.auth_provider === 'google' && !user.has_password
+        ? await this.authenticateClinicGoogleUser(clinic, user.id)
+        : await this.authenticateClinicUser(clinic, user.username, password)
+    } else {
+      const response = await apiClient.loginPassword({ identifier: user.email || user.username, password: password || '' })
+      if (response.status === 401) return false
+      if (!response.data || response.error || response.data.status !== 'authenticated') throw new Error(response.error || 'Authentication failed')
+      payload = response.data
+    }
+    if (!payload) return false
+    if (this.session !== session || payload.user.id !== user.id) throw new Error('Clinic or user selection changed')
+    apiClient.setSessionTokens(payload.access_token, payload.refresh_token)
     this.applySession({ user: payload.user, clinic, company: payload.company || session.company })
     return true
   }

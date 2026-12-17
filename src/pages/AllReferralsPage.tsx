@@ -9,6 +9,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router"
 import { SiteHeader } from "@/components/site-header"
 import { getPaginatedReferrals } from "@/lib/db/referral-db"
 import { Referral } from "@/lib/db/schema-interface"
+import { LoadError } from "@/components/LoadError"
 import { ReferralTable } from "@/components/referral-table"
 import { useUser } from "@/contexts/UserContext"
 import { ALL_FILTER_VALUE } from "@/lib/table-filters"
@@ -23,6 +24,7 @@ export default function AllReferralsPage() {
   const navigate = useNavigate()
   const [referrals, setReferrals] = useState<Referral[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [pageSize] = useState(25)
   const [total, setTotal] = useState<number | null>(null)
   const [hasMore, setHasMore] = useState(false)
@@ -118,6 +120,7 @@ export default function AllReferralsPage() {
       const { items, hasMore: nextHasMore } = await getPaginatedReferrals(clinicFilter.clinicId, paginationOptions)
       if (!canCommit()) return
       setReferrals(items)
+      setLoadFailed(false)
       setHasMore(nextHasMore)
       deferPaginationTotal(
         () => getPaginatedReferrals(clinicFilter.clinicId, { ...paginationOptions, countOnly: true }),
@@ -126,6 +129,12 @@ export default function AllReferralsPage() {
       )
     } catch (error) {
       console.error("Error loading data:", error)
+      // Rows of an earlier search must not stand in for this one. A failed background refresh keeps what is shown.
+      if (canCommit() && (!background || loading)) {
+        setReferrals([])
+        setHasMore(false)
+        setLoadFailed(true)
+      }
     } finally {
       if (canCommit()) {
         setLoading(false)
@@ -179,7 +188,7 @@ export default function AllReferralsPage() {
     <ClinicFilterDefault clinicId={clinicFilter.currentClinicId}>
       <SiteHeader title="הפניות" />
       <div className="flex h-full min-h-0 flex-1 flex-col p-4 lg:p-6" dir="rtl" style={{ scrollbarWidth: "none" }}>
-        <ReferralTable
+        {loadFailed && !loading ? <LoadError className="flex-1" onRetry={() => void loadData()} /> : <ReferralTable
           referrals={referrals}
           onReferralDeleted={handleReferralDeleted}
           onReferralDeleteFailed={handleReferralDeleteFailed}
@@ -231,7 +240,7 @@ export default function AllReferralsPage() {
                 search: buildSearchState({ page })
               })
           }}
-        />
+        />}
       </div>
     </ClinicFilterDefault>
     </TableExportProvider>

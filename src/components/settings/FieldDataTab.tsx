@@ -4,6 +4,7 @@ import { LookupTableManager } from "@/components/LookupTableManager"
 import { lookupTables } from "@/lib/db/lookup-db"
 import { useAppLocale } from "@/localization/use-app-locale"
 import { useTranslation } from "react-i18next"
+import { LoadError } from "@/components/LoadError"
 
 type LookupTableEntry = (typeof lookupTables)[keyof typeof lookupTables] & { labelKey?: string; itemLabelKey?: string; lockedReasonKey?: (name: string) => string | undefined }
 
@@ -12,6 +13,7 @@ interface FieldDataTabProps {
   currentLookupTable: string | null
   lookupData: { [key: string]: any[] }
   isLoading: boolean
+  loadFailed?: boolean
   onSelectTable: (tableName: string) => void
   onRefresh: () => void
 }
@@ -21,6 +23,7 @@ export function FieldDataTab({
   currentLookupTable, 
   lookupData, 
   isLoading,
+  loadFailed,
   onSelectTable, 
   onRefresh 
 }: FieldDataTabProps) {
@@ -63,7 +66,9 @@ export function FieldDataTab({
         </Card>
 
         <div className="lg:col-span-2">
-          {currentLookupTable ? (
+          {currentLookupTable && loadFailed ? (
+            <Card><CardContent><LoadError className="h-64" onRetry={onRefresh} /></CardContent></Card>
+          ) : currentLookupTable ? (
             <LookupTableManager
               tableName={currentLookupTable}
               displayName={currentTable ? tableLabel(currentTable) : ""}

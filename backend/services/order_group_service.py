@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from models import Billing, BillingPayment, Client, Order, ContactLensOrder, OrderGroup, OrderGroupEntry, OrderLineItem
 from security.scope import assert_record_scope, assert_record_clinic, get_scoped_client, resolve_company_id
 from currency import normalize_currency
+from services.request_keys import claim_request
 
 
 def order_groups_available(db):
@@ -183,6 +184,7 @@ def group_dicts(db, groups):
 
 
 def validate_client(db, user, client_id, clinic_id):
+    """The client an order belongs to: when the file was merged meanwhile, the one that stayed."""
     client = get_scoped_client(db, user, client_id)
     assert_record_clinic(db, user, clinic_id)
     return client
@@ -242,9 +244,10 @@ def write_group_billing(db, group, billing_data, line_items, client_keys=None, r
     sent_ids = set()
     financial_changed = new_billing or prior_discount != (billing.discount_amount, billing.discount_percent)
     total = Decimal("0")
-    for item in line_items:
+    for number, item in enumerate(line_items, start=1):
         item_id = item.get("id")
         retained_amount = None
+        amounts_changed = True
         if item_id and item_id > 0:
             if item_id not in existing_lines or item_id in sent_ids:
                 raise HTTPException(422, "Invalid or duplicate billing item")
@@ -280,12 +283,22 @@ def write_group_billing(db, group, billing_data, line_items, client_keys=None, r
             raise HTTPException(422, "Cannot mix billing currencies")
         line.currency = currency
         price, quantity, discount = (Decimal(str(getattr(line, key) or 0)) for key in ("price", "quantity", "discount"))
-        if not all(value.is_finite() for value in (price, quantity, discount)) or min(price, quantity, discount) < 0:
+        if not all(value.is_finite() for value in (price, quantity, discount)):
             raise HTTPException(422, "Invalid billing amounts")
+        own_discount = Decimal("0") if line.discount_percent else discount
+        if amounts_changed and price < 0 and quantity >= 0 and own_discount >= 0:
+            # A negative price is money off: keep it as the discount line the invoice already supports.
+            discount = (own_discount - price * (quantity or 1)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            price = Decimal("0")
+            line.price, line.discount, line.discount_percent = 0, float(discount), None
+        negative = {field: float(value) for field, value in (("price", price), ("quantity", quantity), ("discount", discount)) if value < 0}
+        # Negative amounts an import stored are kept while nobody changes them.
+        if negative and amounts_changed:
+            raise HTTPException(422, {"code": "billing.line_amount_negative", "line": number, "description": line.description, "fields": negative})
         percent = Decimal(str(line.discount_percent or 0))
         if not percent.is_finite() or percent < 0 or percent > 100:
             raise HTTPException(422, "Invalid billing discount")
-        if percent:
+        if percent and not negative:
             discount = (price * quantity * percent / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             line.discount = float(discount)
         # A line without a price is a discount line: its discount lowers the deal total.
@@ -312,35 +325,66 @@ def write_group_billing(db, group, billing_data, line_items, client_keys=None, r
     return billing
 
 
-def save_group(db, user, payload, group_id=None, creation_key=None, *, commit=True, partial_entries=False):
+def _claim_group(db, user, scope, key, payload):
+    """claim_request, where a key reused for other content also tells the revision to continue from."""
+    try:
+        return claim_request(db, resolve_company_id(db, user), scope, key, payload)
+    except HTTPException as error:
+        if isinstance(error.detail, dict) and error.detail.get("code") == "request_key_reused":
+            group = get_group(db, user, error.detail["record_id"])
+            raise HTTPException(409, {**error.detail, "revision": group.revision})
+        raise
+
+
+def _replayed_group(db, group, payload):
+    """The stored answer to a repeated request, with the draft keys matched again by position."""
+    from services.inventory_service import allocations_of
+    result = group_dict(db, group)
+    for entry in result["entries"]:
+        entry["inventory_selections"] = allocations_of(db, entry["order"]["id"], contact=entry["kind"] == "contact")
+    stored = {entry["position"]: entry for entry in result["entries"]}
+    result["client_keys"] = {
+        sent["client_key"]: sent.get("id") or stored[position]["id"]
+        for position, sent in enumerate(payload.get("entries", []))
+        if sent.get("client_key") and (sent.get("id") or stored.get(position, {}).get("kind") == sent.get("kind"))}
+    return result
+
+
+def save_group(db, user, payload, group_id=None, creation_key=None, *, commit=True, partial_entries=False, request_key=None):
     if (user.role_level or 1) < 2:
         raise HTTPException(403, "Editing permission is required")
-    from EndPoints.orders import _prepare_model_payload, _prepare_update_payload, _default_currency_for_clinic
+    from EndPoints.orders import _prepare_model_payload, _prepare_update_payload, _default_currency_for_clinic, assign_bag_number
     from services.inventory_service import reconcile_order_allocations, allocation_dict
     from services.prescription_search_index import rebuild_order_index, rebuild_contact_lens_order_index
     from services.trash_service import move_to_trash
     if group_id is None:
         if not creation_key or len(creation_key) > 64:
             raise HTTPException(422, "A creation idempotency key is required")
+        claim = _claim_group(db, user, "order-groups", creation_key, payload)
         existing = db.query(OrderGroup).filter(OrderGroup.creation_key == creation_key).first()
         if existing:
             assert_record_scope(db, user, existing)
-            return group_dict(db, existing)
+            return _replayed_group(db, existing, payload)
         clinic_id = payload.get("clinic_id")
         assert_record_clinic(db, user, clinic_id, write=True)
         payer_id = payload.get("payer_client_id")
-        validate_client(db, user, payer_id, clinic_id)
+        payer_id = validate_client(db, user, payer_id, clinic_id).id
         group = OrderGroup(clinic_id=clinic_id, payer_client_id=payer_id, creation_key=creation_key, opened_date=date.today())
         db.add(group)
         db.flush()
+        claim.record_id = group.id
     else:
         group = get_group(db, user, group_id, lock=True)
+        claim = _claim_group(db, user, "order-group-updates", request_key, {"group_id": group.id, "payload": payload})
+        if claim.record_id:
+            return _replayed_group(db, group, payload)
         check_revision(group, payload.get("revision"))
+        claim.record_id = group.id
         from services.terminal_checkout import guard_group
         guard_group(db, group.id)
     with group_write(db):
         payer_id = payload.get("payer_client_id", group.payer_client_id)
-        validate_client(db, user, payer_id, group.clinic_id)
+        payer_id = validate_client(db, user, payer_id, group.clinic_id).id
         if payer_id != group.payer_client_id:
             protect_group(db, group)
         group.payer_client_id = payer_id
@@ -357,7 +401,7 @@ def save_group(db, user, payload, group_id=None, creation_key=None, *, commit=Tr
                 raise HTTPException(422, "Unknown order kind")
             model = Order if kind == "regular" else ContactLensOrder
             data = incoming.get("order", {})
-            validate_client(db, user, data.get("client_id"), group.clinic_id)
+            data = {**data, "client_id": validate_client(db, user, data.get("client_id"), group.clinic_id).id}
             entry_id = incoming.get("id")
             if entry_id:
                 if entry_id in seen or entry_id not in entries or entry_id in removed:
@@ -381,6 +425,8 @@ def save_group(db, user, payload, group_id=None, creation_key=None, *, commit=Tr
                     raise HTTPException(422, "Existing orders cannot be attached through creation")
                 data = {**data, "clinic_id": group.clinic_id}
                 data = {key: value for key, value in data.items() if key not in {"deleted_at", "deleted_by_user_id", "trash_item_id"}}
+                if kind == "regular":
+                    data["order_data"] = assign_bag_number(db, group.clinic_id, data.get("order_data"), suggested=bool(incoming.get("bag_number_suggested")))
                 index_changed = True
                 order = model(**_prepare_model_payload(db, user, model, data))
                 db.add(order)
@@ -500,18 +546,22 @@ def link_legacy_creations(db, _context):
         db.add(OrderGroupEntry(group=group, position=0, **({"contact_lens_id": order.id} if isinstance(order, ContactLensOrder) else {"order_id": order.id})))
 
 
-def patch_group_billing(db, user, group_id, payload):
+def patch_group_billing(db, user, group_id, payload, request_key=None):
     """Save an invoice delta without serializing or updating any clinical entry."""
     if (user.role_level or 1) < 2:
         raise HTTPException(403, "Editing permission is required")
     group = get_group(db, user, group_id, lock=True)
+    claim = _claim_group(db, user, "order-group-billing", request_key, {"group_id": group.id, "payload": payload})
+    if claim.record_id:
+        return group_dict(db, group)
     check_revision(group, payload["revision"])
+    claim.record_id = group.id
     from services.terminal_checkout import guard_group
     guard_group(db, group.id)
     with group_write(db):
         payer = payload.get("payer_client_id", group.payer_client_id)
         if payer != group.payer_client_id:
-            validate_client(db, user, payer, group.clinic_id)
+            payer = validate_client(db, user, payer, group.clinic_id).id
             protect_group(db, group)
             group.payer_client_id = payer
         changes = payload.get("billing", {})

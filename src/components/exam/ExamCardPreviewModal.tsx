@@ -3,6 +3,7 @@ import { getExamPageData } from "@/lib/db/exams-db";
 import { FinalPrescriptionTab } from "@/components/exam/FinalPrescriptionTab";
 import { ContactLensExamTab } from "@/components/exam/ContactLensExamTab";
 import { Loader2 } from "lucide-react";
+import { LoadError } from "@/components/LoadError";
 
 type CardType = "final-prescription" | "contact-lens-exam";
 
@@ -21,6 +22,7 @@ export function ExamCardPreviewModal({
 }: ExamCardPreviewModalProps) {
     const [loading, setLoading] = useState(false);
     const [cardData, setCardData] = useState<any>(null);
+    const [loadFailed, setLoadFailed] = useState(false);
 
     useEffect(() => {
         if (isOpen && examId) {
@@ -32,6 +34,7 @@ export function ExamCardPreviewModal({
 
     const loadData = async (id: number) => {
         setLoading(true);
+        setLoadFailed(false);
         try {
             const pageData = await getExamPageData(id);
             if (pageData) {
@@ -47,6 +50,8 @@ export function ExamCardPreviewModal({
             }
         } catch (error) {
             console.error("Error loading card preview data:", error);
+            setCardData(null);
+            setLoadFailed(true);
         } finally {
             setLoading(false);
         }
@@ -67,6 +72,8 @@ export function ExamCardPreviewModal({
                     <div className="bg-card rounded-lg p-12 flex items-center justify-center">
                         <Loader2 className="h-6 w-6 animate-spin text-primary" />
                     </div>
+                ) : loadFailed ? (
+                    <LoadError className="bg-card rounded-lg p-8" onRetry={() => { if (examId) void loadData(examId); }} />
                 ) : cardData ? (
                     renderCard(cardType, cardData)
                 ) : (

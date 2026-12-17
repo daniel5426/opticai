@@ -1,7 +1,13 @@
 import { useKeyboardSave } from "@/hooks/shared/useKeyboardSave";
+import { useUnsavedChanges } from "@/hooks/shared/useUnsavedChanges";
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
+import { LoadError } from "@/components/LoadError";
+import { ApiError } from "@/lib/api-error";
+import { changedFields } from "@/lib/field-changes";
+import { saveOpenForm, settingsFieldText, settingsSaveError } from "@/lib/settings-save";
+import type { ExamLayout } from "@/lib/db/schema-interface";
 import { SaveStatus } from "@/components/SaveStatus";
 import { useSaveController } from "@/hooks/shared/useSaveController";
-import { stableSaveJson } from "@/lib/exam-workspace";
 import { CenteredLayoutWidth } from "@/components/exam/CenteredLayoutWidth";
 import { ExamLayoutLane, examCardColumnOffset, examColumnFromPointer, examColumnPitch, examLaneColumnLimit } from "@/components/exam/ExamLayoutLane";
 import { LayoutEditorHelp } from "@/components/exam/LayoutEditorHelp";
@@ -12,6 +18,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Edit, Eye, EyeOff, Info, Plus, Trash2 } from "lucide-react";
@@ -94,6 +101,15 @@ const INTERACTIVE_CARD_SELECTOR =
 const DRAG_THRESHOLD_PX = 4;
 const EDGE_SCROLL_ZONE_PX = 96;
 const EDGE_SCROLL_STEP_PX = 18;
+
+const LAYOUT_FORM_FIELDS = ["name", "layout_data", "is_default", "type"] as const;
+
+const serializeLayout = (items: GridLayoutItem[], sideInsetPx: number, layoutWidthPx?: number) =>
+  serializeGridLayoutData(items, Math.ceil(getOccupiedExamColumns(items)), {
+    enforceMinWidth: false,
+    sideInsetPx,
+    layoutWidthPx,
+  });
 
 interface AddComponentDrawerProps {
   selectedType: CardItem["type"] | null;
@@ -203,12 +219,17 @@ export default function ExamLayoutEditorPage() {
     search = {};
   }
 
-  const savedLayoutId = useRef<number | null>(null);
-  const savedLayoutSnapshot = useRef('');
-  const saveController = useSaveController();
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const isNewMode = !params.layoutId || params.layoutId === "new";
-  const [loading, setLoading] = useState(!isNewMode);
+  // The layout as stored when it was opened or last saved, and how the editor writes that same content.
+  const [stored, setStored] = useState<{ layout: ExamLayout; content: string }>();
+  const storedRef = useRef(stored);
+  storedRef.current = stored;
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const openLayoutId = useRef(params.layoutId);
+  openLayoutId.current = params.layoutId;
   const [layoutName, setLayoutName] = useState(
     isNewMode ? search.name || "פריסה חדשה" : "",
   );
@@ -253,32 +274,54 @@ export default function ExamLayoutEditorPage() {
   }, [items]);
 
   useEffect(() => {
-    const loadLayout = async () => {
-      if (isNewMode || !params.layoutId || savedLayoutId.current === Number(params.layoutId)) return;
-
-      try {
-        setLoading(true);
-        const layout = await getExamLayoutById(Number(params.layoutId));
-        if (layout) {
-          savedLayoutSnapshot.current = stableSaveJson({name:layout.name, layout_data:layout.layout_data, is_default:layout.is_default, type:layout.type});
-          setLayoutName(layout.name);
-          setIsDefault(layout.is_default ?? false);
-          setLayoutType(layout.type || "global");
-          const parsed = parseLayoutData(layout.layout_data || "[]");
-          setItems(parsed.items);
-          setSideInsetPx(parsed.sideInsetPx ?? 0);
-          setLayoutWidthPx(parsed.layoutWidthPx);
-        }
-      } catch (error) {
-        console.error("Error loading layout:", error);
-        toast.error("שגיאה בטעינת הפריסה");
-      } finally {
-        setLoading(false);
-      }
+    setLoadFailed(false);
+    if (isNewMode || storedRef.current?.layout.id === Number(params.layoutId)) return;
+    let active = true;
+    setStored(undefined);
+    getExamLayoutById(Number(params.layoutId)).then(
+      (layout) => {
+        if (!active) return;
+        if (layout) openLayout(layout);
+        else setLoadFailed(true);
+      },
+      () => {
+        if (active) setLoadFailed(true);
+      },
+    );
+    return () => {
+      active = false;
     };
+  }, [params.layoutId, isNewMode, attempt]);
 
-    loadLayout();
-  }, [params.layoutId, isNewMode]);
+  const openLayout = (layout: ExamLayout) => {
+    const parsed = parseLayoutData(layout.layout_data || "[]");
+    setLayoutName(layout.name);
+    setIsDefault(layout.is_default ?? false);
+    setLayoutType(layout.type || "global");
+    setItems(parsed.items);
+    setSideInsetPx(parsed.sideInsetPx ?? 0);
+    setLayoutWidthPx(parsed.layoutWidthPx);
+    setStored({ layout, content: serializeLayout(parsed.items, parsed.sideInsetPx ?? 0, parsed.layoutWidthPx) });
+  };
+
+  const loading = !isNewMode && !stored;
+  const content = serializeLayout(items, sideInsetPx, layoutWidthPx);
+  const base = stored
+    ? { ...stored.layout, is_default: stored.layout.is_default ?? false, type: stored.layout.type || "global" }
+    : { name: search.name || "פריסה חדשה", layout_data: serializeLayout([], 0), is_default: false, type: "global" };
+  const draft = {
+    name: layoutName,
+    // Older layouts are written differently by the editor; that alone is not a change.
+    layout_data: stored && content === stored.content ? stored.layout.layout_data : content,
+    is_default: isDefault,
+    type: layoutType,
+  };
+  const serializedChanges = JSON.stringify(loading ? null : changedFields(base, draft, LAYOUT_FORM_FIELDS)?.changes ?? null);
+  const dirty = serializedChanges !== "null";
+  const saveController = useSaveController({ dirty });
+  const guard = useUnsavedChanges({ getSerializedState: () => serializedChanges, isEditing: dirty, isNewMode: false });
+  // An unchanged layout always reads as `null`, before and after a save, so one baseline is enough.
+  useEffect(() => guard.setBaseline(), []);
 
   const lanes = useMemo(() => {
     const maxLane = items.reduce((max, item) => Math.max(max, item.y), 0);
@@ -804,53 +847,41 @@ export default function ExamLayoutEditorPage() {
   }, []);
 
   const handleSaveLayout = async () => {
-    if (isSavingRef.current || saveController.busy.current) return;
+    if (loading || isSavingRef.current || saveController.busy.current) return;
     if (!layoutName.trim()) {
       toast.error("נא להזין שם לפריסה");
       return;
     }
+    const sentLayoutId = params.layoutId;
 
     isSavingRef.current = true;
     setIsSaving(true);
 
     try {
       await saveController.run(async () => {
-      const layoutData = {
-        name: layoutName,
-        layout_data: serializeGridLayoutData(items, Math.ceil(getOccupiedExamColumns(items)), {
-          enforceMinWidth: false,
-          sideInsetPx,
-          layoutWidthPx,
-        }),
-        is_default: isDefault,
-        type: layoutType,
-      };
-
-      const snapshot = stableSaveJson(layoutData);
-      if (snapshot === savedLayoutSnapshot.current) return;
-      const result =
-        (isNewMode && !savedLayoutId.current) || !params.layoutId
-          ? await createExamLayout({ ...layoutData, clinic_id: currentClinic?.id })
-          : await updateExamLayout({
-              id: savedLayoutId.current || Number(params.layoutId),
-              ...layoutData,
-            });
-
-      if (result) {
-        savedLayoutSnapshot.current = snapshot;
-        savedLayoutId.current = result.id!;
-        void queryClient.invalidateQueries({ queryKey: ["exam-page-data"], refetchType: "none" });
-        toast.success(
-          isNewMode ? "פריסה חדשה נוצרה בהצלחה" : "הפריסה עודכנה בהצלחה",
-        );
-        await navigate({to:"/exam-layouts/$layoutId",params:{layoutId:String(result.id)},replace:true});
-      } else {
-        throw new Error('save_failed');
-      }
+      const text = settingsFieldText(t);
+      const { saved: answer, theirs } = stored
+        ? await saveOpenForm({
+            base, draft, fields: LAYOUT_FORM_FIELDS,
+            send: (changes) => updateExamLayout({ ...changes, id: stored.layout.id! }),
+            label: (field) => text.label(`layout.${field}`),
+            format: (field, value) => field === "layout_data" ? t("settingsSave.layoutContent")
+              : field === "type" ? t(`settingsSave.layoutTypes.${value}`) : text.format(`layout.${field}`, value),
+          })
+        : { saved: await createExamLayout({ ...draft, clinic_id: currentClinic?.id }), theirs: {} };
+      const result = answer ?? (Object.keys(theirs).length ? { ...stored!.layout, ...theirs } as ExamLayout : undefined);
+      if (!result) return;
+      void queryClient.invalidateQueries({ queryKey: ["exam-page-data"], refetchType: "none" });
+      toast.success(t(stored ? "settingsSave.layoutUpdated" : "settingsSave.layoutCreated"));
+      // Another layout was opened while this one was being saved.
+      if (openLayoutId.current !== sentLayoutId) return;
+      const saved = { ...draft, ...result } as ExamLayout;
+      const keptTheirs = LAYOUT_FORM_FIELDS.some((field) => saved[field] !== draft[field]);
+      flushSync(() => keptTheirs ? openLayout(saved) : setStored({ layout: saved, content }));
+      if (!stored) await navigate({to:"/exam-layouts/$layoutId",params:{layoutId:String(saved.id)},replace:true});
       });
     } catch (error) {
-      console.error("Error saving layout:", error);
-      toast.error("שגיאה בשמירת הפריסה");
+      toast.error(t(!stored && error instanceof ApiError && error.outcomeUnknown ? "settingsSave.checkList" : settingsSaveError(error)));
     } finally {
       isSavingRef.current = false;
       setIsSaving(false);
@@ -861,6 +892,7 @@ export default function ExamLayoutEditorPage() {
 
   if (loading) {
     return (
+      <>
       <SiteHeader
         title={layoutName}
         parentTitle="פריסות בדיקה"
@@ -868,6 +900,8 @@ export default function ExamLayoutEditorPage() {
         grandparentTitle="הגדרות"
         grandparentLink="/settings"
       />
+      {loadFailed && <LoadError className="flex-1" onRetry={() => setAttempt((current) => current + 1)} />}
+      </>
     );
   }
 
@@ -882,7 +916,7 @@ export default function ExamLayoutEditorPage() {
       />
       <div className="exam-layout-page flex flex-1 flex-col px-(--exam-page-padding) pt-4 pb-32 lg:pt-6 lg:pb-40" dir="rtl">
         <div data-canvas-toolbar className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4" inert={isSaving ? true : undefined}>
             <div className="flex items-center gap-2">
               {isEditingName ? (
                 <Input
@@ -1100,6 +1134,11 @@ export default function ExamLayoutEditorPage() {
         </div>
         </CenteredLayoutWidth>
       </div>
+      <UnsavedChangesDialog
+        open={guard.showUnsavedDialog}
+        onConfirm={guard.handleUnsavedConfirm}
+        onCancel={guard.handleUnsavedCancel}
+      />
       {drag && <ExamCardDragGhost card={drag.card} grab={drag.grab} pointer={dragPointerRef} fit={drag.fit} />}
     </>
   );

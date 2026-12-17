@@ -13,6 +13,7 @@ import { authService } from "@/lib/auth/AuthService";
 import { LegacyCopyLocalizer } from "@/localization/legacy-copy-localizer";
 import { PrintPreviewHost } from "@/components/print-preview/PrintPreviewHost";
 import { SaveConflictHost } from "@/components/SaveConflictHost";
+import { confirmLeave, hasUnsavedWork } from "@/lib/unsaved-work";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -115,6 +116,13 @@ export default function App() {
         search: { messaging_topup: `topup-${id}` },
       });
     }
+  }), []);
+
+  // Closing the window, restarting for an update and reloading ask like leaving a page does.
+  useEffect(() => window.electronAPI?.onConfirmLeave?.(async asking => {
+    if (!hasUnsavedWork()) return true;
+    asking();
+    return confirmLeave();
   }), []);
 
   useEffect(() => {

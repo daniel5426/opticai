@@ -33,16 +33,15 @@ import { SidebarMenuAction } from "@/components/ui/sidebar";
 import { useUser } from "@/contexts/UserContext";
 import { useSettings } from "@/hooks/useSettings";
 import { appointmentSaveErrorMessage, createAppointment } from "@/lib/db/appointments-db";
-import {
-  createClient,
-  getAllClients,
-  getClientById,
-} from "@/lib/db/clients-db";
+import { getClientById } from "@/lib/db/clients-db";
 import { getAllExamLayouts } from "@/lib/db/exam-layouts-db";
 import { createFile } from "@/lib/db/files-db";
 import { getAllUsers } from "@/lib/db/users-db";
 import { ROLE_LEVELS, isRoleAtLeast } from "@/lib/role-levels";
 import { useRecentClients } from "@/hooks/client/useRecentClients";
+import { useNewClientAppointment } from "@/hooks/client/useNewClientAppointment";
+import { useRequestKey } from "@/hooks/shared/useRequestKey";
+import { requireValidDates, saveErrorMessage } from "@/lib/save-error-message";
 import { useAppLocale } from "@/localization/use-app-locale";
 import {
   Appointment,
@@ -64,10 +63,6 @@ export type SidebarQuickAction =
 
 type ClientPickerFlow = "appointment" | "exam" | "file" | "order" | "referral";
 type OrderType = "contact" | "regular";
-type DuplicateWarning = {
-  clients: Client[];
-  type: "email" | "multiple" | "name" | "phone";
-};
 
 type AppointmentDraft = Pick<
   Appointment,
@@ -200,10 +195,10 @@ export function SidebarQuickActions({
       createNewClientAppointmentDraft(currentUser?.id, appointmentDuration),
     );
   const [isSavingAppointment, setIsSavingAppointment] = React.useState(false);
-  const [isSavingNewClientAppointment, setIsSavingNewClientAppointment] =
-    React.useState(false);
-  const [duplicateWarning, setDuplicateWarning] =
-    React.useState<DuplicateWarning | null>(null);
+  const appointmentKey = useRequestKey();
+  React.useEffect(() => {
+    if (isExistingAppointmentOpen) appointmentKey.renew();
+  }, [appointmentKey.renew, isExistingAppointmentOpen]);
   const [recentClientsOpen, setRecentClientsOpen] = React.useState(false);
   const { data: recentClients = [], isLoading: recentClientsLoading, isError: recentClientsError } =
     useRecentClients(recentClientsOpen);
@@ -233,7 +228,8 @@ export function SidebarQuickActions({
 
   React.useEffect(() => {
     if (!isExistingAppointmentOpen && !isNewClientAppointmentOpen) return;
-    void getAllUsers(currentClinic?.id).then(setAppointmentUsers);
+    void getAllUsers(currentClinic?.id).then(setAppointmentUsers)
+      .catch(() => toast.error(t("saveStatus.loadError"), { id: "form-lists-load" }));
   }, [
     currentClinic?.id,
     isExistingAppointmentOpen,
@@ -296,7 +292,7 @@ export function SidebarQuickActions({
       const appointment = await createAppointment({
         ...draft,
         clinic_id: currentClinic?.id,
-      });
+      }, appointmentKey.current());
       if (!appointment) {
         toast.error(appointmentSaveErrorMessage("שגיאה ביצירת התור"));
         return false;
@@ -307,13 +303,14 @@ export function SidebarQuickActions({
       toast.success(successMessage);
       return true;
     },
-    [currentClinic?.id, isUserOnVacation],
+    [appointmentKey.current, currentClinic?.id, isUserOnVacation],
   );
 
   const saveExistingAppointment = React.useCallback(async () => {
     if (isSavingAppointment) return;
     setIsSavingAppointment(true);
     try {
+      requireValidDates();
       if (
         await createSidebarAppointment(appointmentDraft, "התור נוצר בהצלחה")
       ) {
@@ -322,7 +319,7 @@ export function SidebarQuickActions({
       }
     } catch (error) {
       console.error("Error saving sidebar appointment:", error);
-      toast.error("שגיאה בשמירת התור");
+      toast.error(saveErrorMessage(error, "שגיאה בשמירת התור"));
     } finally {
       setIsSavingAppointment(false);
     }
@@ -333,120 +330,32 @@ export function SidebarQuickActions({
     resetAppointmentDrafts,
   ]);
 
-  const findDuplicateClients =
-    React.useCallback(async (): Promise<DuplicateWarning | null> => {
-      const firstName = newClientAppointmentDraft.first_name.trim();
-      const lastName = newClientAppointmentDraft.last_name.trim();
-      if (!firstName || !lastName) {
-        toast.error("שם פרטי ושם משפחה הם שדות חובה");
-        return null;
-      }
-      const clients = await getAllClients(currentClinic?.id);
-      const matches: Client[] = [];
-      const types: DuplicateWarning["type"][] = [];
-      const nameMatches = clients.filter(
-        (client) =>
-          client.first_name?.toLowerCase().trim() === firstName.toLowerCase() &&
-          client.last_name?.toLowerCase().trim() === lastName.toLowerCase(),
+  const newClientAppointment = useNewClientAppointment({
+    open: isNewClientAppointmentOpen,
+    clinicId: currentClinic?.id,
+    onSaved: ({ appointment }) => {
+      window.dispatchEvent(
+        new CustomEvent("appointmentsChanged", { detail: { appointment } }),
       );
-      if (nameMatches.length) {
-        matches.push(...nameMatches);
-        types.push("name");
-      }
-      const phone = newClientAppointmentDraft.phone_mobile.trim();
-      if (phone) {
-        const phoneMatches = clients.filter(
-          (client) => client.phone_mobile?.trim() === phone,
-        );
-        if (phoneMatches.length) {
-          matches.push(...phoneMatches);
-          types.push("phone");
-        }
-      }
-      const email = newClientAppointmentDraft.email.trim().toLowerCase();
-      if (email) {
-        const emailMatches = clients.filter(
-          (client) => client.email?.toLowerCase().trim() === email,
-        );
-        if (emailMatches.length) {
-          matches.push(...emailMatches);
-          types.push("email");
-        }
-      }
-      if (!matches.length) return null;
-      return {
-        clients: matches.filter(
-          (client, index, list) =>
-            index === list.findIndex((candidate) => candidate.id === client.id),
-        ),
-        type: types.length > 1 ? "multiple" : types[0] || "name",
-      };
-    }, [currentClinic?.id, newClientAppointmentDraft]);
-
-  const saveNewClientAppointment = React.useCallback(
-    async (forceCreate = false) => {
-      if (isSavingNewClientAppointment) return;
-      setIsSavingNewClientAppointment(true);
-      try {
-        if (!forceCreate) {
-          const warning = await findDuplicateClients();
-          if (warning) {
-            setDuplicateWarning(warning);
-            return;
-          }
-          if (
-            !newClientAppointmentDraft.first_name.trim() ||
-            !newClientAppointmentDraft.last_name.trim()
-          )
-            return;
-        }
-        if (
-          isUserOnVacation(
-            newClientAppointmentDraft.user_id,
-            newClientAppointmentDraft.date,
-          )
-        ) {
-          toast.error("לא ניתן לקבוע תור ביום חופשה של המשתמש");
-          return;
-        }
-        const client = await createClient({
-          first_name: newClientAppointmentDraft.first_name,
-          last_name: newClientAppointmentDraft.last_name,
-          phone_mobile: newClientAppointmentDraft.phone_mobile,
-          email: newClientAppointmentDraft.email,
-          clinic_id: currentClinic?.id,
-        });
-        if (!client?.id) {
-          toast.error("שגיאה ביצירת הלקוח");
-          return;
-        }
-        if (
-          await createSidebarAppointment(
-            { ...newClientAppointmentDraft, client_id: client.id },
-            "לקוח חדש ותור נוצרו בהצלחה",
-          )
-        ) {
-          setDuplicateWarning(null);
-          setIsNewClientAppointmentOpen(false);
-          resetAppointmentDrafts();
-        }
-      } catch (error) {
-        console.error("Error creating sidebar client appointment:", error);
-        toast.error("שגיאה ביצירת לקוח ותור");
-      } finally {
-        setIsSavingNewClientAppointment(false);
-      }
+      setIsNewClientAppointmentOpen(false);
+      resetAppointmentDrafts();
     },
-    [
-      createSidebarAppointment,
-      currentClinic?.id,
-      findDuplicateClients,
-      isSavingNewClientAppointment,
-      isUserOnVacation,
-      newClientAppointmentDraft,
-      resetAppointmentDrafts,
-    ],
-  );
+  });
+
+  const saveNewClientAppointment = () => {
+    if (
+      isUserOnVacation(
+        newClientAppointmentDraft.user_id,
+        newClientAppointmentDraft.date,
+      )
+    ) {
+      toast.error(t("mobile.examinerOnVacation"));
+      return;
+    }
+    const { first_name, last_name, phone_mobile, email, ...appointment } =
+      newClientAppointmentDraft;
+    void newClientAppointment.save({ first_name, last_name, phone_mobile, email }, appointment);
+  };
 
   const uploadFiles = React.useCallback(
     async (files: FileList, clientId: number) => {
@@ -893,14 +802,14 @@ export function SidebarQuickActions({
       <NewClientAppointmentModal
         isOpen={isNewClientAppointmentOpen}
         onClose={() => {
-          if (isSavingNewClientAppointment) return;
+          if (newClientAppointment.saving) return;
           setIsNewClientAppointmentOpen(false);
           resetAppointmentDrafts();
         }}
         formData={newClientAppointmentDraft}
         users={appointmentUsers}
         examLayouts={examLayouts}
-        saving={isSavingNewClientAppointment}
+        saving={newClientAppointment.saving}
         onChange={(field, value) => {
           if (field === "exam_layout_id") {
             const layout = examLayouts.find((item) => item.id === value);
@@ -923,29 +832,12 @@ export function SidebarQuickActions({
             [field]: value,
           }));
         }}
-        onSave={() => void saveNewClientAppointment()}
+        onSave={saveNewClientAppointment}
         idPrefix="sidebar-new-client-appointment"
         conflict={newClientConflict}
       />
 
-      <ClientWarningModal
-        isOpen={Boolean(duplicateWarning)}
-        onClose={() => setDuplicateWarning(null)}
-        clients={duplicateWarning?.clients || []}
-        warningType={duplicateWarning?.type || "name"}
-        onUseExistingClient={(client) => {
-          void createSidebarAppointment(
-            { ...newClientAppointmentDraft, client_id: client.id || 0 },
-            "תור נוצר עם לקוח קיים בהצלחה",
-          ).then((created) => {
-            if (!created) return;
-            setDuplicateWarning(null);
-            setIsNewClientAppointmentOpen(false);
-            resetAppointmentDrafts();
-          });
-        }}
-        onCreateNewAnyway={() => void saveNewClientAppointment(true)}
-      />
+      <ClientWarningModal question={newClientAppointment.question} />
     </>
   );
 }

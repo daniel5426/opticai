@@ -201,20 +201,24 @@ export function usePhoneCalendar(day: Date, range: { start: string; end: string 
       show({ ...before, ...changes });
       const saved = await whileSaving(async () => {
         if (item.kind === "appointment") {
-          const appointment = await updateAppointment({ ...item.source, clinic_id: item.source.clinic_id || clinicId, ...changes });
+          const appointment = await updateAppointment(item.source, changes);
           if (!appointment) toast.error(appointmentSaveErrorMessage(t("mobile.moveFailed")));
-          return Boolean(appointment);
+          return appointment;
         }
         const { event } = await saveCalendarEvent({ ...item.source, ...changes });
         if (!event) toast.error(t("calendarEventSaveFailed"));
-        return Boolean(event);
+        return event;
       });
       if (!saved) {
         show(before);
         return;
       }
-      const moved = { ...item, ...to, source: { ...before, ...changes } } as CalendarItem;
-      toast.success(t("mobile.savedAt", { time: `\u2066${clock(to.start)}–${clock(to.start + to.duration)}\u2069` }), {
+      show({ ...before, ...saved } as Appointment | CalendarEvent);
+      // Somebody else may have moved it meanwhile and the user kept that time.
+      const start = minutesOf(saved.time) ?? to.start;
+      const duration = saved.duration ?? to.duration;
+      const moved = { ...item, date: saved.date?.slice(0, 10) ?? to.date, start, duration, source: { ...before, ...saved } } as CalendarItem;
+      toast.success(t("mobile.savedAt", { time: `\u2066${clock(start)}–${clock(start + duration)}\u2069` }), {
         id: "phone-calendar",
         ...(undoable && {
           action: { label: t("undo"), onClick: () => void reschedule(moved, { date: item.date, start: item.start, duration: item.duration }, false) },

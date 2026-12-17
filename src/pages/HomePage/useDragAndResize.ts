@@ -13,7 +13,7 @@ interface UseDragAndResizeProps {
   getAppointmentDuration: (appointment: Appointment) => number
   isUserOnVacation: (userId?: number, dateStr?: string) => boolean
   visibleDates: Date[]
-  updateAppointment: (appointment: Appointment) => Promise<Appointment | null>
+  updateAppointment: (base: Appointment, changes: Partial<Appointment>) => Promise<Appointment | null>
   setAppointments: React.Dispatch<React.SetStateAction<Appointment[]>>
   hourHeight: number
 }
@@ -39,6 +39,8 @@ export function useDragAndResize({
   const pendingDragDataRef = useRef<DragData | null>(null)
   const [isPointerDown, setIsPointerDown] = useState(false)
   const lastDragSigRef = useRef<string | null>(null)
+  // The appointment as it was before its edge was pulled, to compare with and to go back to.
+  const resizeOriginalRef = useRef<Appointment | null>(null)
 
   const handleMouseDown = useCallback((e: React.MouseEvent, appointment: Appointment) => {
     if (resizeData) return
@@ -67,6 +69,7 @@ export function useDragAndResize({
     e.preventDefault()
     e.stopPropagation()
 
+    resizeOriginalRef.current = appointment
     const appointmentDuration = getAppointmentDuration(appointment)
     const endTime = getAppointmentEndTime(appointment.time || '', appointmentDuration)
     setResizeData({
@@ -268,8 +271,9 @@ export function useDragAndResize({
           ))
           return
         }
-        const result = await updateAppointment(updatedAppointment)
+        const result = await updateAppointment(originalAppointment, { date: updatedAppointment.date, time: updatedAppointment.time })
         if (result) {
+          setAppointments(prev => prev.map(apt => apt.id === result.id ? { ...apt, ...result } : apt))
           toast.success("התור הועבר בהצלחה")
         } else {
           toast.error(appointmentSaveErrorMessage("שגיאה בהעברת התור"))
@@ -288,67 +292,39 @@ export function useDragAndResize({
 
     if (resizeData) {
       const resizePosition = calculateResizePosition(e)
-      if (resizePosition) {
-        const originalAppointment = await (async () => {
-          const apt = await Promise.resolve(
-            setAppointments(prev => {
-              const found = prev.find(a => a.id === resizeData.appointmentId)
-              return prev
-            })
-          )
-          return null as any
-        })()
+      const original = resizeOriginalRef.current
+      resizeOriginalRef.current = null
+      setResizeData(null)
 
-        let updatedAppointment: Appointment | null = null
+      if (original) {
+        const show = (changes: Partial<Appointment>) => setAppointments(prev => prev.map(apt =>
+          apt.id === original.id ? { ...apt, ...changes } : apt
+        ))
+        const before = { time: original.time, duration: original.duration }
+        const start = resizePosition && resizeData.type === 'top' ? resizePosition.startTime : resizeData.originalStart
+        const end = resizePosition && resizeData.type === 'bottom' ? resizePosition.endTime : resizeData.originalEnd
+        const changes = { time: start, duration: timeToMinutes(end) - timeToMinutes(start) }
 
-        setAppointments(prev => {
-          const original = prev.find(a => a.id === resizeData.appointmentId)
-          if (!original) return prev
-
-          if (resizeData.type === 'top') {
-            const originalEndMinutes = timeToMinutes(resizeData.originalEnd)
-            const newStartMinutes = timeToMinutes(resizePosition.startTime)
-            const newDuration = originalEndMinutes - newStartMinutes
-
-            updatedAppointment = {
-              ...original,
-              time: resizePosition.startTime,
-              duration: newDuration
-            }
-          } else {
-            const startMinutes = timeToMinutes(resizeData.originalStart)
-            const newEndMinutes = timeToMinutes(resizePosition.endTime)
-            const newDuration = newEndMinutes - startMinutes
-
-            updatedAppointment = {
-              ...original,
-              time: resizeData.originalStart,
-              duration: newDuration
-            }
-          }
-
-          return prev.map(apt =>
-            apt.id === updatedAppointment?.id ? updatedAppointment! : apt
-          )
-        })
-
-        setResizeData(null)
-
-        if (updatedAppointment) {
+        if (start === resizeData.originalStart && end === resizeData.originalEnd) {
+          // Released outside the grid or back where it was: nothing to save.
+          show(before)
+        } else {
+          show(changes)
           try {
-            const result = await updateAppointment(updatedAppointment)
+            const result = await updateAppointment(original, changes)
             if (result) {
+              show(result)
               toast.success("התור עודכן בהצלחה")
             } else {
               toast.error(appointmentSaveErrorMessage("שגיאה בעדכון התור"))
+              show(before)
             }
           } catch (error) {
             console.error('Error resizing appointment:', error)
             toast.error("שגיאה בעדכון התור")
+            show(before)
           }
         }
-      } else {
-        setResizeData(null)
       }
     }
 

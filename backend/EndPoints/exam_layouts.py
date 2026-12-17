@@ -24,6 +24,7 @@ from services.exam_layout_catalog import (
     serialize_layout, set_clinic_activation, usable_layout,
 )
 from services.exam_workspace import lock_exam, lock_instance_exam
+from services.field_changes import changed_fields
 from services.prescription_search_index import rebuild_exam_instance_index
 
 router = APIRouter(prefix="/exam-layouts", tags=["exam-layouts"])
@@ -207,9 +208,11 @@ def update_exam_layout(
 ):
     company_id = lock_company(db, current_user)
     row = require_layout(db, company_id, layout_id)
-    payload = layout.model_dump(
-        exclude_unset=True, exclude={"clinic_id", "is_active", "seed_key", "seed_version", "is_seeded_default"},
-    )
+    # The company lock above covers every layout write, so `row` is current.
+    payload = {
+        field: value for field, value in changed_fields(row, layout).items()
+        if field not in {"clinic_id", "is_active", "seed_key", "seed_version", "is_seeded_default"}
+    }
     clinic_id = clinic_context(db, current_user, layout.clinic_id)
     if "is_active" in layout.model_fields_set:
         clinic_id = normalize_clinic_id_for_company(db, current_user, clinic_id)

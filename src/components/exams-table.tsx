@@ -1,3 +1,4 @@
+import { RecoverWorkButton } from "@/components/recovery/RecoverWorkButton";
 import { NewExamLayoutMenuContent } from "@/components/exam/NewExamLayoutMenuContent";
 import { useRecordClinicName } from "@/components/RecordClinicLabel"
 import { importedExamName } from "@/lib/opticplus-cards";
@@ -17,6 +18,7 @@ import { DateSearchHelper } from "@/lib/date-search-helper"
 import { useUser } from "@/contexts/UserContext"
 import { Eye } from "lucide-react"
 import { ExamPreviewModal } from "@/components/exam/ExamPreviewModal"
+import { LoadError } from "@/components/LoadError"
 import { TableListLayout } from "@/components/table-list-layout"
 import { useAppLocale } from "@/localization/use-app-locale"
 import { ALL_FILTER_VALUE } from "@/lib/table-filters"
@@ -40,6 +42,8 @@ interface ExamsTableProps {
   onExamDeleted: (examId: number) => void
   onExamDeleteFailed: () => void
   loading: boolean
+  /** Set when the exams could not be read: shown instead of "no exams". */
+  onRetryLoad?: () => void
   pagination?: {
     page: number
     pageSize: number
@@ -87,6 +91,7 @@ export function ExamsTable({
   onExamDeleted,
   onExamDeleteFailed,
   loading,
+  onRetryLoad,
   pagination,
   searchQuery: externalSearch,
   onSearchChange,
@@ -146,6 +151,7 @@ export function ExamsTable({
         setActiveLayouts(filterActiveLayouts(layouts))
       } catch (error) {
         console.error("Error fetching active layouts:", error)
+        toast.error(t("saveStatus.loadError"), { id: "form-lists-load" })
       }
     }
     fetchActiveLayouts()
@@ -285,7 +291,7 @@ onReset:() => {
           if (onSearchChange) onSearchChange("")
           else setSearchQuery("")
         },
-actions:clientId > 0 ? (
+actions:<><RecoverWorkButton clientId={clientId || undefined} />{clientId > 0 ? (
             (
               <DropdownMenu dir={direction} open={isDropdownOpen} onOpenChange={setIsDropdownOpen}>
                 <DropdownMenuTrigger dir={direction} asChild>
@@ -324,7 +330,7 @@ actions:clientId > 0 ? (
                 })
               }}
             />
-          )}}
+          )}</>}}
         header={<TableRow>
               <SortableTableHead
                 sortKey="exam_date"
@@ -370,7 +376,7 @@ actions:clientId > 0 ? (
               </SortableTableHead>
               <TableHead className="w-[50px] text-start"></TableHead>
             </TableRow>}
-        emptyState={displayData.length === 0 ? t('examList.empty') : undefined}
+        emptyState={displayData.length === 0 ? (onRetryLoad ? <LoadError onRetry={onRetryLoad} /> : t('examList.empty')) : undefined}
         pagination={pagination ? {page:pagination.page,pageSize:pagination.pageSize,total:pagination.total,hasMore:pagination.hasMore,onPageChange:pagination.setPage,loading} : undefined}
       >
         {displayData.map((exam) => (

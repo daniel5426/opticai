@@ -649,6 +649,12 @@ def allocation_dict(
     return payload
 
 
+def allocations_of(db: Session, order_id: int, *, contact: bool) -> list[dict[str, Any]]:
+    """The stored selections of one order, as a save of that order returns them."""
+    column = OrderInventoryAllocation.contact_lens_order_id if contact else OrderInventoryAllocation.order_id
+    return [allocation_dict(row) for row in db.query(OrderInventoryAllocation).filter(column == order_id).order_by(OrderInventoryAllocation.id).all()]
+
+
 def _release_allocation(
     db: Session,
     allocation: OrderInventoryAllocation,

@@ -2,40 +2,22 @@ import type { ClientSearchFields } from "@/lib/client-search-fields";
 /// <reference path="../../types/electron.d.ts" />
 import { Client } from "./schema-interface";
 import { apiClient } from '../api-client';
+import { expectData, expectRecord } from '../api-error';
+import { createOnce } from '../create-once';
 
 const CLIENT_REQUEST_TIMEOUT_MS = 10_000;
 
 export async function getAllClients(clinicId?: number): Promise<Client[]> {
-  try {
-    const response = await apiClient.getClients(clinicId);
-    if (response.error) {
-      console.error('Error getting all clients:', response.error);
-      return [];
-    }
-    return response.data as Client[] || [];
-  } catch (error) {
-    console.error('Error getting all clients:', error);
-    return [];
-  }
+  return expectData(await apiClient.getClients(clinicId)) as Client[] || [];
 }
 
 export async function getPaginatedClients(
   clinicId?: number,
   options?: { limit?: number; offset?: number; order?: string; q?: string; gender?: string; columnFilters?: string; nationalIdExact?: string; excludeClientId?: number; allClinics?: boolean; includeTotal?: boolean; countOnly?: boolean; clientFields?: ClientSearchFields }
 ): Promise<{ items: Client[]; total: number | null; hasMore: boolean }> {
-  try {
-    const effective = options ?? { limit: 25, offset: 0, order: 'id_desc' as const };
-    const response = await apiClient.getClientsPaginated(clinicId, effective);
-    if (response.error) {
-      console.error('Error getting clients (paginated):', response.error);
-      return { items: [], total: null, hasMore: false };
-    }
-    const payload = response.data;
-    return { items: payload?.items || [], total: payload?.total ?? null, hasMore: payload?.has_more ?? false };
-  } catch (error) {
-    console.error('Error getting clients (paginated):', error);
-    return { items: [], total: null, hasMore: false };
-  }
+  const effective = options ?? { limit: 25, offset: 0, order: 'id_desc' as const };
+  const payload = expectData(await apiClient.getClientsPaginated(clinicId, effective));
+  return { items: payload?.items || [], total: payload?.total ?? null, hasMore: payload?.has_more ?? false };
 }
 
 export async function getClientById(id: number): Promise<Client | undefined> {
@@ -45,50 +27,19 @@ export async function getClientById(id: number): Promise<Client | undefined> {
     CLIENT_REQUEST_TIMEOUT_MS,
   );
   try {
-    const response = await apiClient.getClient(id, { signal: controller.signal });
-    if (response.error) {
-      console.error('Error getting client:', response.error);
-      return undefined;
-    }
-    return response.data || undefined;
-  } catch (error) {
-    console.error('Error getting client:', error);
-    return undefined;
+    return expectRecord(await apiClient.getClient(id, { signal: controller.signal })) || undefined;
   } finally {
     window.clearTimeout(timeoutId);
   }
 }
 
-export async function createClient(client: Omit<Client, 'id'>): Promise<Client | null> {
-  try {
-    const response = await apiClient.createClient(client);
-    if (response.error) {
-      console.error('Error creating client:', response.error);
-      return null;
-    }
-    return response.data || null;
-  } catch (error) {
-    console.error('Error creating client:', error);
-    return null;
-  }
+/** With a request key, a retry after a lost answer updates the file already created instead of adding another. */
+export async function createClient(client: Omit<Client, 'id'>, requestKey?: string): Promise<Client> {
+  return createOnce(async () => expectData(await apiClient.createClient(client, requestKey)), id => updateClient(id, client));
 }
 
-export async function updateClient(client: Client): Promise<Client | undefined> {
-  try {
-    if (!client.id) {
-      console.error('Error updating client: No client ID provided');
-      return undefined;
-    }
-    const response = await apiClient.updateClient(client.id, client);
-    if (response.error) {
-      console.error('Error updating client:', response.error);
-      return undefined;
-    }
-    return response.data || undefined;
-  } catch (error) {
-    console.error('Error updating client:', error);
-    return undefined;
-  }
+export async function updateClient(id: number, changes: Partial<Client> & { base_values?: Record<string, unknown> }): Promise<Client> {
+  return expectData(await apiClient.updateClient(id, changes));
 }
 
 export async function deleteClient(id: number): Promise<boolean> {

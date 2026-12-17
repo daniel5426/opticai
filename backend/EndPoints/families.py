@@ -1,7 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func
-from typing import List, Optional
+from typing import Annotated, List, Optional
 from database import get_db
 from models import Family, Client
 from schemas import FamilyCreate, FamilyUpdate, Family as FamilySchema, FamilyWithMembers
@@ -12,11 +12,13 @@ from utils.table_search import build_all_terms_search_condition, search_blob
 from security.scope import (
     get_record_clinic_ids,
     family_clinic_condition,
-    get_scoped_client,
     get_scoped_family,
+    get_writable_client,
     normalize_record_clinic,
     resolve_company_id,
 )
+from services.field_changes import changed_fields, lock_record
+from services.request_keys import claim_request
 
 router = APIRouter(prefix="/families", tags=["families"])
 
@@ -146,12 +148,18 @@ def create_family(
     family: FamilyCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    idempotency_key: Annotated[Optional[str], Header(alias="Idempotency-Key")] = None,
 ):
+    claim = claim_request(db, resolve_company_id(db, current_user), "family", idempotency_key, family)
+    if claim.record_id:
+        return get_scoped_family(db, current_user, claim.record_id)
     payload = family.dict()
     payload["company_id"] = resolve_company_id(db, current_user)
     payload["clinic_id"] = normalize_record_clinic(db, current_user, payload.get("clinic_id"))
     db_family = Family(**payload)
     db.add(db_family)
+    db.flush()
+    claim.record_id = db_family.id
     db.commit()
     db.refresh(db_family)
     return db_family
@@ -229,8 +237,8 @@ def update_family(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    db_family = get_scoped_family(db, current_user, family_id)
-    update_fields = family.dict(exclude_unset=True)
+    db_family = lock_record(db, get_scoped_family(db, current_user, family_id))
+    update_fields = changed_fields(db_family, family)
     update_fields.pop("company_id", None)
     update_fields.pop("clinic_id", None)
     for field, value in update_fields.items():
@@ -283,7 +291,7 @@ def add_client_to_family(
     current_user: User = Depends(get_current_user),
 ):
     family = get_scoped_family(db, current_user, family_id)
-    client = get_scoped_client(db, current_user, client_id)
+    client = get_writable_client(db, current_user, client_id)
     
     client.family_id = family_id
     client.family_role = role
@@ -299,7 +307,7 @@ def remove_client_from_family(
     current_user: User = Depends(get_current_user),
 ):
     get_scoped_family(db, current_user, family_id)
-    get_scoped_client(db, current_user, client_id)
+    get_writable_client(db, current_user, client_id)
     client = db.query(Client).filter(
         Client.id == client_id,
         Client.family_id == family_id

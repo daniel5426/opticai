@@ -26,14 +26,23 @@ import { useUnsavedChanges } from "@/hooks/shared/useUnsavedChanges"
 import { serializeClientDraftForUnsavedChanges } from "@/lib/client-details-editor"
 import { ClientTabName, prefetchClientTab } from "@/hooks/client/useClientTabQueries"
 import { useAppLocale } from "@/localization/use-app-locale"
+import { useTranslation } from "react-i18next"
+import { mergedIntoClient, saveErrorMessage } from "@/lib/save-error-message"
+import { ClientMergedNotice } from "@/components/client/ClientMergedNotice"
 import { isComputerOnlyClientTab } from "@/mobile/computer-only"
 import { usePhoneShell } from "@/mobile/phone-shell-context"
 
 const CLIENT_TABS: ClientTabName[] = ["details", "exams", "medical", "orders", "referrals", "appointments", "files"]
 
+/** Each client gets its own page state, so nothing typed or still saving for one client shows on another. */
 export default function ClientDetailPage() {
-  const { direction } = useAppLocale()
   const { clientId } = useParams({ from: "/clients/$clientId" })
+  return <ClientPage key={clientId} clientId={clientId} />
+}
+
+function ClientPage({ clientId }: { clientId: string }) {
+  const { direction } = useAppLocale()
+  const { t } = useTranslation()
   const clientIdNum = Number(clientId)
 
   // Get search params to check for tab parameter
@@ -74,7 +83,13 @@ export default function ClientDetailPage() {
   const navigate = useNavigate()
   const formRef = useRef<HTMLFormElement>(null)
   const isDetailsLoading = editor.isLoading
-  const hasDetailsError = editor.isError || (!editor.isLoading && !editor.draftClient)
+  const hasDetailsError = !editor.isLoading && !editor.draftClient
+  const [mergedInto, setMergedInto] = useState<number | null>(null)
+  const isOpenRef = useRef(true)
+  useEffect(() => {
+    isOpenRef.current = true
+    return () => { isOpenRef.current = false }
+  }, [])
 
   const getSerializedState = useCallback(
     () => serializeClientDraftForUnsavedChanges(editor.draftClient),
@@ -122,9 +137,16 @@ export default function ClientDetailPage() {
     })
   }, [clientIdNum, currentClinic?.id, queryClient])
 
+  const serverClientId = editor.serverClient?.id
   useEffect(() => {
-    if (editor.serverClient) updateCurrentClient(editor.serverClient)
-  }, [editor.serverClient, updateCurrentClient])
+    if (editor.serverClient && serverClientId === clientIdNum) updateCurrentClient(editor.serverClient)
+  }, [clientIdNum, editor.serverClient, serverClientId, updateCurrentClient])
+
+  // A link to a file that was merged shows the file that stayed, at its own address.
+  useEffect(() => {
+    if (!serverClientId || serverClientId === clientIdNum || editor.isEditing) return
+    void navigate({ to: "/clients/$clientId", params: { clientId: String(serverClientId) }, search: { tab: activeTab }, replace: true })
+  }, [activeTab, clientIdNum, editor.isEditing, navigate, serverClientId])
 
   useEffect(() => {
     if (!editor.isEditing) {
@@ -140,13 +162,17 @@ export default function ClientDetailPage() {
   }, [baselineInitializedRef, editor.isEditing, isDetailsLoading, setBaseline])
 
   const handleSave = async () => {
-    const updated = await editor.saveDraft()
-    if (updated) {
+    try {
+      const updated = await editor.saveDraft()
+      // Another client may have been opened while this one was saving.
+      if (!updated || !isOpenRef.current) return
       setBaseline()
+      setMergedInto(null)
       updateCurrentClient(updated)
-      toast.success("פרטי הלקוח עודכנו בהצלחה")
-    } else {
-      toast.error("לא הצלחנו לשמור את השינויים")
+      toast.success(t("clientRecords.clientSaved"))
+    } catch (error) {
+      if (isOpenRef.current) setMergedInto(mergedIntoClient(error))
+      toast.error(saveErrorMessage(error, t("saveStatus.error")))
     }
   }
 
@@ -199,7 +225,7 @@ export default function ClientDetailPage() {
                   </Button>
                 </div>
               ) : (
-                <><div className="flex justify-end px-4"><SaveStatus state={editor.saveState} onRetry={() => void handleSave()}/></div><ClientDetailsTab
+                <><div className="flex justify-end px-4"><SaveStatus state={editor.saveState} onRetry={() => void handleSave()}/></div>{mergedInto && <ClientMergedNotice clientId={mergedInto} />}<ClientDetailsTab
                   draft={editor.draftClient || {} as Client}
                   isEditing={editor.isEditing}
                   isLoading={isDetailsLoading}

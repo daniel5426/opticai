@@ -1,61 +1,23 @@
 /// <reference path="../../types/electron.d.ts" />
 import { Billing, BillingPayment, OrderLineItem } from './schema-interface';
 import { apiClient } from '../api-client';
+import { expectData, expectRecord } from '../api-error';
 
+// `null` only when there is no invoice yet: a failed read must not open an empty invoice over a stored one.
 export async function getBillingByOrderId(orderId: number): Promise<Billing | null> {
-  try {
-    const response = await apiClient.getBillingByOrder(orderId);
-    if (response.error) {
-      console.error('Error getting billing by order:', response.error);
-      return null;
-    }
-    return response.data || null;
-  } catch (error) {
-    console.error('Error getting billing by order:', error);
-    return null;
-  }
+  return expectRecord(await apiClient.getBillingByOrder(orderId)) || null;
 }
 
 export async function getBillingById(billingId: number): Promise<Billing | null> {
-  try {
-    const response = await apiClient.getBilling(billingId);
-    if (response.error) {
-      console.error('Error getting billing:', response.error);
-      return null;
-    }
-    return response.data || null;
-  } catch (error) {
-    console.error('Error getting billing:', error);
-    return null;
-  }
+  return expectRecord(await apiClient.getBilling(billingId)) || null;
 }
 
 export async function getOrderLineItemsByBillingId(billingId: number): Promise<OrderLineItem[]> {
-  try {
-    const response = await apiClient.getOrderLineItems(billingId);
-    if ((response as any).error) {
-      console.error('Error getting order line items:', (response as any).error);
-      return [];
-    }
-    return (response as any).data || [];
-  } catch (error) {
-    console.error('Error getting order line items:', error);
-    return [];
-  }
+  return expectData(await apiClient.getOrderLineItems(billingId)) as OrderLineItem[] || [];
 }
 
 export async function getBillingByContactLensId(contactLensId: number): Promise<Billing | null> {
-  try {
-    const response = await apiClient.getBillingByContactLens(contactLensId);
-    if ((response as any).error) {
-      console.error('Error getting billing by contact lens:', (response as any).error);
-      return null;
-    }
-    return (response as any).data || null;
-  } catch (error) {
-    console.error('Error getting billing by contact lens:', error);
-    return null;
-  }
+  return expectRecord(await apiClient.getBillingByContactLens(contactLensId)) as Billing || null;
 }
 
 export async function createBilling(billing: Omit<Billing, 'id'>): Promise<Billing | null> {
@@ -91,34 +53,16 @@ export async function updateBilling(billing: Billing): Promise<Billing | null> {
 }
 
 export async function getBillingPayments(billingId: number): Promise<BillingPayment[]> {
-  try {
-    const response = await apiClient.getBillingPayments(billingId);
-    if ((response as any).error) {
-      console.error('Error getting billing payments:', (response as any).error);
-      return [];
-    }
-    return (response as any).data || [];
-  } catch (error) {
-    console.error('Error getting billing payments:', error);
-    return [];
-  }
+  return expectData(await apiClient.getBillingPayments(billingId)) as BillingPayment[] || [];
 }
 
+/** Throws an ApiError, so the caller can tell a refused payment from one whose answer was lost. */
 export async function createBillingPayment(
   billingId: number,
   payment: Omit<BillingPayment, 'id' | 'billing_id' | 'created_at'>,
-): Promise<BillingPayment | null> {
-  try {
-    const response = await apiClient.createBillingPayment(billingId, payment);
-    if ((response as any).error) {
-      console.error('Error creating billing payment:', (response as any).error);
-      return null;
-    }
-    return (response as any).data || null;
-  } catch (error) {
-    console.error('Error creating billing payment:', error);
-    return null;
-  }
+  requestKey?: string,
+): Promise<BillingPayment> {
+  return expectData(await apiClient.createBillingPayment(billingId, payment, requestKey)) as BillingPayment;
 }
 
 export async function deleteBillingPayment(billingId: number, paymentId: number): Promise<boolean> {

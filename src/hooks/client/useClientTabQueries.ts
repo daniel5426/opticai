@@ -9,7 +9,6 @@ import { getMedicalLogsByClientId } from "@/lib/db/medical-logs-db"
 import { getClientOrdersContext, getOrdersByClientId } from "@/lib/db/orders-db"
 import { getReferralsByClientId } from "@/lib/db/referral-db"
 import { getAllUsers } from "@/lib/db/users-db"
-import { normalizeClientForDraft } from "@/lib/client-details-editor"
 
 export type ClientTabName =
   | "details"
@@ -154,7 +153,7 @@ export function prefetchClientTab(
       queryFn: async () => {
         const client = await getClientById(clientId)
         if (!client) throw new Error("Client not found")
-        return normalizeClientForDraft(client)
+        return client
       },
     })
   }

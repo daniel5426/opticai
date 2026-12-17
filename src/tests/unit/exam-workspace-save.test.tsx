@@ -25,7 +25,7 @@ function Editor({initial,newMode=false,extraBuckets={}}:{initial:ReturnType<type
   const formRef=React.useRef<HTMLFormElement>(null);
   const baseline=React.useRef('');
   const [dirty,setDirty]=React.useState(true);
-  const {handleSave}=useExamSave({formRef,isSaveInFlight:busy,setIsSaveInFlight:setBusy,isNewMode:newMode,setIsEditing:()=>{},
+  const {handleSave}=useExamSave({session:React.useRef({page:newMode?undefined:initial}),formRef,isSaveInFlight:busy,setIsSaveInFlight:setBusy,isNewMode:newMode,setIsEditing:()=>{},
     formData:form,setFormData:setForm,exam,setExam,examFormData:data,examFormDataByInstance:buckets,setExamFormDataByInstance:setBuckets,
     fullDataSourcesRef:React.useRef({}),layoutTabs:tabs,setLayoutTabs:setTabs,activeInstanceId:active,setActiveInstanceId:setActive,setExamFormData:setData,
     clientId:'2',currentClinic:{id:3},currentUser:{id:4},config:{dbType:'exam'} as any,

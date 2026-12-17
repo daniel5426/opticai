@@ -391,7 +391,7 @@ def update_exam(
                 "user_id": db_exam.user_id,
             }
             candidate.update({k: update_fields[k] for k in candidate.keys() & update_fields.keys()})
-            scoped = apply_clinic_user_scope(db, current_user, candidate)
+            scoped = apply_clinic_user_scope(db, current_user, candidate, current_client_id=db_exam.client_id)
             for key in ("client_id", "clinic_id", "user_id"):
                 if key in update_fields:
                     update_fields[key] = scoped[key]

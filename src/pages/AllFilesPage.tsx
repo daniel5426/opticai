@@ -31,6 +31,7 @@ export default function AllFilesPage() {
   const navigate = useNavigate();
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [pageSize] = useState(25);
   const [total, setTotal] = useState<number | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -127,6 +128,7 @@ export default function AllFilesPage() {
       const { items, hasMore: nextHasMore } = await getPaginatedFiles(clinicFilter.clinicId, paginationOptions);
       if (!canCommit()) return;
       setFiles(items);
+      setLoadFailed(false);
       setHasMore(nextHasMore);
       deferPaginationTotal(
         () => getPaginatedFiles(clinicFilter.clinicId, { ...paginationOptions, countOnly: true }),
@@ -135,6 +137,12 @@ export default function AllFilesPage() {
       );
     } catch (error) {
       console.error("Error loading files:", error);
+      // Rows of an earlier search must not stand in for this one. A failed background refresh keeps what is shown.
+      if (canCommit() && (!background || loading)) {
+        setFiles([]);
+        setHasMore(false);
+        setLoadFailed(true);
+      }
     } finally {
       if (canCommit()) {
         setLoading(false);
@@ -245,6 +253,7 @@ export default function AllFilesPage() {
             })
           }
           loading={loading}
+          onRetryLoad={loadFailed ? () => void loadFiles() : undefined}
           pagination={{
             page: search.page,
             pageSize,

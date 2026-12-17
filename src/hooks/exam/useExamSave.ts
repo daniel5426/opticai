@@ -1,20 +1,23 @@
-import { hasOpticPlusLayout } from "@/lib/opticplus-cards";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useSaveController } from "@/hooks/shared/useSaveController";
-import { saveExamWorkspace, stableSaveJson, type ExamWorkspaceResponse } from "@/lib/exam-workspace";
+import { saveExamWorkspace, stableSaveJson, type ExamWorkspacePayload, type ExamWorkspaceResponse } from "@/lib/exam-workspace";
+import { buildExamSubmission, diffExamDraft, mergeExamChanges, submissionStored, type ExamDraft, type ExamPage } from "@/lib/exam-draft";
+import { cardName, clashToConflict } from "@/lib/exam-draft-labels";
+import { examPageView } from "@/lib/optitech-exam-notes";
+import { askSaveConflicts } from "@/lib/save-conflicts";
 import { getExamPageData } from "@/lib/db/exams-db";
-import { useCallback, useRef, useLayoutEffect } from "react";
+import { useCallback, useEffect, useRef, useLayoutEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { examPageDataQueryKey } from "@/lib/db/exams-db";
 import { toast } from "sonner";
 import { OpticalExam } from "@/lib/db/schema-interface";
-import { examComponentRegistry } from "@/lib/exam-component-registry";
 import { LayoutTab } from "@/pages/exam-detail/types";
 import { inputSyncManager } from "@/components/exam/shared/OptimizedInputs";
 import {
   parseLayoutData,
   VIRTUAL_FULL_DATA_TAB_ID,
+  isNonEmptyComponent,
   isPersistableLayoutTab,
   isVirtualFullDataTabId,
   resolveFullDataSourceInstanceId,
@@ -35,11 +38,26 @@ interface ExamPageConfig {
   saveErrorNewData: string;
 }
 
+/** The exam as this form loaded it. It belongs to the form: the query cache can drop or replace its copy at any time. */
+export interface ExamSession {
+  page?: ExamPage;
+  /** The imported instance that receives values typed into a card it has no data for. */
+  importedInstanceId?: number | null;
+  /** A creation the server may have carried out although its reply never arrived. It is repeated as it was. */
+  creation?: { key: string; payload: ExamWorkspacePayload };
+}
+
 interface UseExamSaveParams {
+  session: React.MutableRefObject<ExamSession>;
+  /** Shows an exam that now also holds somebody else's changes. */
+  onMerged?: (page: ExamPage) => void;
   hasUnsavedChanges?: boolean;
   checkDirty?: () => boolean;
   onCreated?: (id: number) => void;
   onReconcile?: () => void;
+  /** Runs before a request leaves, and after the exam is stored. */
+  onAttempt?: () => void;
+  onStored?: () => void;
   formRef: React.RefObject<HTMLFormElement | null>;
   isSaveInFlight: boolean;
   setIsSaveInFlight: (value: boolean) => void;
@@ -72,11 +90,37 @@ interface UseExamSaveParams {
   onSave?: (exam: OpticalExam, ...examData: any[]) => void;
 }
 
+const asPage = (saved: ExamWorkspaceResponse, base: ExamPage | undefined, tabs: LayoutTab[]): ExamPage => {
+  const instances = new Map((base?.instances || []).map(row => [row.instance.id, row]));
+  for (const id of saved.removed_instance_ids) instances.delete(id);
+  for (const row of saved.instances) {
+    const tab = tabs.find(item => (saved.client_keys[String(item.id)] ?? item.id) === row.instance.id);
+    instances.set(row.instance.id, {
+      ...(tab && { layout: { id: tab.layout_id, name: tab.name, layout_data: tab.layout_data } }), ...instances.get(row.instance.id), ...row });
+  }
+  return { ...base, exam: saved.exam, instances: [...instances.values()], save_token: saved.save_token };
+};
+
+const withServerIds = (draft: ExamDraft, keys: Record<string, number>): ExamDraft => ({
+  ...draft,
+  tabs: draft.tabs.map(tab => ({ ...tab, id: keys[String(tab.id)] ?? tab.id })),
+  buckets: Object.fromEntries(Object.entries(draft.buckets).map(([id, data]) => [keys[id] ?? id, data])),
+});
+
+const statusOf = (reason: unknown) => (reason as { status?: number })?.status;
+
+/** The server looked at the request and said no. An ended sign-in or a busy server says nothing about the request. */
+const isRefusal = (status = 500) => status >= 400 && status < 500 && ![401, 403, 408, 425, 429].includes(status);
+
 export function useExamSave({
+  session,
+  onMerged,
   hasUnsavedChanges = true,
   checkDirty,
   onCreated,
   onReconcile,
+  onAttempt,
+  onStored,
   formRef,
   isSaveInFlight,
   setIsSaveInFlight,
@@ -105,12 +149,16 @@ export function useExamSave({
   onSave,
 }: UseExamSaveParams) {
   const queryClient = useQueryClient();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const controller = useSaveController({ dirty: hasUnsavedChanges, identity: clientId });
-  const creationKey = useRef(crypto.randomUUID());
-  const pendingCreation = useRef<any>(null);
-  const saveRoute = useRef(clientId);
-  saveRoute.current = clientId;
+  // An update the server may have carried out although its reply never arrived.
+  const unconfirmed = useRef<ExamWorkspacePayload | null>(null);
+  // This form edits one exam. After it closes, a late reply may refresh lists but never another form.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
 
   // Use refs to ensure handleSave (which is a stable callback) can access the
   // MOST RECENT data even after calling inputSyncManager.flush().
@@ -132,34 +180,20 @@ export function useExamSave({
     layoutTabsRef.current = layoutTabs;
   }, [layoutTabs]);
 
-  const handleSave = useCallback(async () => {
-    if (isSaveInFlight || controller.busy.current) return;
-
-    // Flush any pending updates from optimized components
-    flushSync(() => inputSyncManager.flush());
-    if (!isNewMode && !(checkDirty ? checkDirty() : hasUnsavedChanges)) return;
-    if (formRef.current && !formRef.current.reportValidity()) return;
-
-    // After flush, we MUST read from the refs because the local state variables
-    // (formData, examFormData, etc.) still hold the "old" values from the previous render.
+  /** Everything the form holds now, with the values of the combined view put back into the instances they came from. */
+  const readDraft = useCallback(() => {
+    // Read from the refs: the local state variables (formData, examFormData, etc.) still hold the values of the
+    // previous render right after inputSyncManager.flush().
     const currentFormData = formDataRef.current;
     const currentExamFormData = examFormDataRef.current;
     const currentExamFormDataByInstance = examFormDataByInstanceRef.current;
     const currentLayoutTabs = layoutTabsRef.current;
     const currentActiveInstanceId = activeInstanceId;
     const realLayoutTabs = currentLayoutTabs.filter(isPersistableLayoutTab);
-    const hasActiveRealTab =
-      currentActiveInstanceId != null &&
-      realLayoutTabs.some((tab) => tab.id === currentActiveInstanceId);
-    const tabsToPersist = realLayoutTabs.map((tab, index) => ({
-      ...tab,
-      isActive: hasActiveRealTab
-        ? tab.id === currentActiveInstanceId
-        : index === 0,
-    }));
     const saveBuckets: Record<number | string, Record<string, any>> = {
       ...currentExamFormDataByInstance,
     };
+    const unplaced: Record<string, any> = {};
 
     if (
       currentActiveInstanceId != null &&
@@ -182,15 +216,13 @@ export function useExamSave({
           componentKey,
           currentValue,
           sources,
-        );
-        if (mappedSource == null) return;
-
-        const resolvedKey =
-          typeof mappedSource === "number"
-            ? mappedSource
-            : Number(mappedSource);
-        if (!Number.isFinite(resolvedKey)) return;
-        if (isVirtualFullDataTabId(resolvedKey)) return;
+        ) ?? (isNonEmptyComponent(componentKey, currentValue) ? session.current.importedInstanceId : null);
+        const resolvedKey = mappedSource == null ? NaN : Number(mappedSource);
+        if (!Number.isFinite(resolvedKey) || isVirtualFullDataTabId(resolvedKey)) {
+          // Never report "Saved" for a value that has nowhere to go.
+          if (isNonEmptyComponent(componentKey, currentValue)) unplaced[componentKey] = currentValue;
+          return;
+        }
 
         const existingBucket = saveBuckets[resolvedKey] || {};
 
@@ -217,7 +249,7 @@ export function useExamSave({
 
     delete saveBuckets[VIRTUAL_FULL_DATA_TAB_ID];
 
-    tabsToPersist.forEach((tab) => {
+    realLayoutTabs.forEach((tab) => {
       const bucket = saveBuckets[tab.id];
       if (!bucket) return;
       const normalized = ensureTabsMetadataForRows(
@@ -229,109 +261,171 @@ export function useExamSave({
       }
     });
 
-    const identity = clientId;
+    const draft: ExamDraft = {
+      fields: { ...currentFormData, type: currentFormData.type ?? config.dbType },
+      buckets: saveBuckets,
+      tabs: realLayoutTabs,
+    };
+    return { draft, unplaced, currentActiveInstanceId, currentExamFormData };
+  }, [activeInstanceId, config.dbType, fullDataSourcesRef, session]);
+
+  const handleSave = useCallback(async () => {
+    if (isSaveInFlight || controller.busy.current) return;
+
+    // Flush any pending updates from optimized components
+    flushSync(() => inputSyncManager.flush());
+    if (!isNewMode && !(checkDirty ? checkDirty() : hasUnsavedChanges)) return;
+    if (formRef.current && !formRef.current.reportValidity()) return;
+
+    const { draft, unplaced, currentActiveInstanceId, currentExamFormData } = readDraft();
+    const { buckets: saveBuckets, tabs: realLayoutTabs } = draft;
+    const [unplacedCard] = Object.keys(unplaced);
+    if (unplacedCard) {
+      toast.error(t('saveStatus.missingTarget', { card: cardName(unplacedCard, i18n.language) }));
+      return;
+    }
+
+    const askAbout = (clashes: ReturnType<typeof mergeExamChanges>['clashes']) =>
+      askSaveConflicts(clashes.map(clash => clashToConflict(clash, t, i18n.language)));
+
+    /** Creates the exam. A retry after a lost reply returns the first one, because it repeats the same request and key. */
+    const create = async (payload: ExamWorkspacePayload) => {
+      const { key, payload: submitted } = session.current.creation ??= { key: crypto.randomUUID(), payload };
+      onAttempt?.();
+      try {
+        let saved: ExamWorkspaceResponse;
+        try {
+          saved = await saveExamWorkspace(undefined, submitted, key);
+        } catch (reason) {
+          if (statusOf(reason)) throw reason;
+          saved = await saveExamWorkspace(undefined, submitted, key);
+        }
+        session.current.creation = undefined;
+        return { saved, complete: stableSaveJson(submitted) === stableSaveJson(payload) };
+      } catch (reason) {
+        // A refusal is final: the next attempt is a new request. Otherwise the exam may exist, so the request stays the same.
+        if (isRefusal(statusOf(reason))) session.current.creation = undefined;
+        throw reason;
+      }
+    };
+
+    /** Updates the exam, keeping what other people stored in the meantime. Undefined when there is nothing to send. */
+    const update = async (examId: number, loaded: ExamPage, edited: ExamDraft) => {
+      let base = loaded;
+      let mine = edited;
+      let merged = false;
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const payload = buildExamSubmission(base, mine, { isNew: false, activeInstanceId: currentActiveInstanceId });
+        if (!payload) return { saved: undefined, base, mine, merged };
+        try {
+          const saved = await saveExamWorkspace(examId, payload, crypto.randomUUID());
+          unconfirmed.current = null;
+          return { saved, base, mine, merged };
+        } catch (reason) {
+          const status = statusOf(reason);
+          const uncertain = !status || status >= 500;
+          if (!uncertain && status !== 409) throw reason;
+          if (uncertain) unconfirmed.current = payload;
+          const latest: ExamPage | undefined = examPageView(await getExamPageData(examId).catch(() => { throw reason; }));
+          if (!latest) throw reason;
+          const stored = submissionStored(latest, payload);
+          if (stored) {
+            unconfirmed.current = null;
+            return { saved: { ...latest, removed_instance_ids: payload.removed_instance_ids, client_keys: stored } as unknown as ExamWorkspaceResponse, base, mine, merged };
+          }
+          if (uncertain || latest.save_token === base.save_token) throw reason;
+          const earlier = unconfirmed.current && submissionStored(latest, unconfirmed.current);
+          if (earlier) {
+            // The newer copy is this form's own earlier save, whose reply was lost.
+            unconfirmed.current = null;
+            base = latest;
+            mine = withServerIds(mine, earlier);
+            continue;
+          }
+          const changes = diffExamDraft(base, mine);
+          let next = mergeExamChanges(latest, changes);
+          if (next.clashes.length) {
+            const choices = await askAbout(next.clashes);
+            if (!choices) throw reason;
+            next = mergeExamChanges(latest, changes, choices);
+          }
+          base = latest;
+          mine = next.draft;
+          merged = true;
+        }
+      }
+      throw new Error('exam_save_conflict');
+    };
+
     setIsSaveInFlight(true);
     try {
       await controller.run(async () => {
-        const originalPage = exam?.id ? queryClient.getQueryData<any>(examPageDataQueryKey(exam.id)) : undefined;
-        const originalInstances = new Map<number, any>((originalPage?.instances || []).map((row: any) => [Number(row.instance.id), row]));
-        const metadataFields = ['client_id', 'clinic_id', 'user_id', 'exam_date', 'test_name', 'dominant_eye', 'type'] as const;
-        const metadata: Record<string, any> = {};
-        for (const field of metadataFields) {
-          const value = currentFormData[field] ?? (field === 'type' ? config.dbType : null);
-          if (isNewMode || stableSaveJson(value) !== stableSaveJson(originalPage?.exam?.[field] ?? null)) metadata[field] = value;
-        }
+        let saved: ExamWorkspaceResponse | undefined;
+        let base = isNewMode ? undefined : session.current.page;
+        let mine = draft;
+        let merged = false;
+        const keys: Record<string, number> = {};
         if (isNewMode) {
-          metadata.client_id = Number(clientId);
-          metadata.clinic_id = currentClinic?.id;
-          metadata.user_id = currentFormData.user_id || currentUser?.id;
-          metadata.exam_date ||= new Date().toISOString().split('T')[0];
+          mine = { ...draft, fields: { ...draft.fields, client_id: Number(clientId), clinic_id: currentClinic?.id,
+            user_id: draft.fields.user_id || currentUser?.id, exam_date: draft.fields.exam_date || new Date().toISOString().split('T')[0] } };
+          const created = await create(buildExamSubmission(undefined, mine, { isNew: true, activeInstanceId: currentActiveInstanceId })!);
+          saved = created.saved;
+          Object.assign(keys, saved.client_keys);
+          if (!created.complete) {
+            // The form changed after the first attempt: store the rest as an edit of the exam that attempt created.
+            base = asPage(saved, undefined, realLayoutTabs);
+            mine = withServerIds(mine, saved.client_keys);
+          }
         }
-        const presentIds = new Set(realLayoutTabs.filter(tab => tab.id > 0).map(tab => tab.id));
-        // Layout-less imported instances do not appear in the template tab strip.
-        const removed = [...originalInstances.keys()].filter(id => {
-          const original = originalInstances.get(id);
-          return (original?.instance.layout_id != null || hasOpticPlusLayout(original || {})) && !presentIds.has(id);
-        });
-        const instanceIds = new Set<number>([...realLayoutTabs.map(tab => tab.id), ...Object.keys(saveBuckets).map(Number)]);
-        const instances: any[] = [];
-        for (const id of instanceIds) {
-          if (!Number.isFinite(id) || isVirtualFullDataTabId(id) || removed.includes(id)) continue;
-          const tab = realLayoutTabs.find(item => item.id === id);
-          const original = originalInstances.get(id);
-          const data = examComponentRegistry.prepareData(id, saveBuckets[id] || {});
-          const originalData = original ? examComponentRegistry.prepareData(id, original.exam_data || {}) : undefined;
-          if (id > 0 && !original) continue;
-          // A new instance exists only as a tab; data left from an earlier load of the page has none.
-          if (id < 0 && !tab) continue;
-          if (id > 0 && stableSaveJson(data) === stableSaveJson(originalData) && (!tab || tab.layout_data === (original.instance.layout_data || original.layout?.layout_data))) continue;
-          instances.push({ ...(id > 0 ? { id } : {}), client_key: String(id),
-            ...(tab?.layout_id ? { layout_id: tab.layout_id } : {}),
-            ...(tab?.layout_data ? { layout_data: tab.layout_data } : {}), exam_data: data });
+        if (!isNewMode || base) {
+          const examId = saved?.exam.id ?? exam?.id;
+          if (!examId || !base) throw new Error('exam_not_loaded');
+          const result = await update(examId, base, mine);
+          if (!result.saved && !saved && !result.merged) { setBaseline(); return; }
+          saved = result.saved ?? { exam: result.base.exam, instances: [], removed_instance_ids: [], client_keys: {}, save_token: result.base.save_token } as unknown as ExamWorkspaceResponse;
+          ({ base, mine, merged } = result);
+          Object.assign(keys, saved.client_keys);
         }
-        const orderedIds = [...realLayoutTabs.map(tab => String(tab.id)), ...[...originalInstances.keys()]
-          .filter(id => !removed.includes(id) && !presentIds.has(id)).map(String)];
-        const originalOrder = [...originalInstances.values()].sort((a, b) => (a.instance.order || 0) - (b.instance.order || 0) || a.instance.id - b.instance.id).map(row => String(row.instance.id));
-        const payload: any = { exam: metadata, instances, removed_instance_ids: removed,
-          ...(originalPage?.save_token ? { save_token: originalPage.save_token } : {}),
-          ...(isNewMode || stableSaveJson(orderedIds) !== stableSaveJson(originalOrder) ? { instance_order: orderedIds } : {}),
-          ...(currentActiveInstanceId != null && !isVirtualFullDataTabId(currentActiveInstanceId) ? { active_client_key: String(currentActiveInstanceId) } : {}) };
-        if (!isNewMode && !Object.keys(metadata).length && !instances.length && !removed.length && !payload.instance_order) { setBaseline(); return; }
-        if (isNewMode) pendingCreation.current ||= payload;
-        const submitted = isNewMode ? pendingCreation.current : payload;
-        let saved: ExamWorkspaceResponse;
-        try {
-          saved = await saveExamWorkspace(exam?.id, submitted, creationKey.current);
-        } catch (reason) {
-          const status = (reason as Error & { status?: number }).status;
-          if (status || !exam?.id) throw reason;
-          // Resolve a lost acknowledgement before allowing another update.
-          const latest = await getExamPageData(exam.id);
-          if (!latest || latest.save_token === originalPage?.save_token) throw reason;
-          const matches = Object.entries(metadata).every(([field, value]) => stableSaveJson(latest.exam[field] ?? null) === stableSaveJson(value)) &&
-            instances.every(item => { const row = latest.instances.find((candidate: any) => candidate.instance.id === item.id); return row && stableSaveJson(examComponentRegistry.prepareData(item.id, row.exam_data)) === stableSaveJson(item.exam_data); }) &&
-            removed.every(id => !latest.instances.some((row: any) => row.instance.id === id)) &&
-            (!payload.instance_order || stableSaveJson([...latest.instances].sort((a: any,b: any) => (a.instance.order || 0)-(b.instance.order || 0)).map((row: any) => String(row.instance.id))) === stableSaveJson(payload.instance_order));
-          if (!matches) throw new Error('exam_save_conflict');
-          saved = { ...latest, removed_instance_ids: removed, client_keys: Object.fromEntries(latest.instances.map((row: any) => [String(row.instance.id), row.instance.id])) };
-        }
-        if (saveRoute.current !== identity) return;
-        const newerCreationDraft = isNewMode && stableSaveJson(submitted) !== stableSaveJson(payload);
-        const remap = (id: number | string) => saved.client_keys[String(id)] ?? Number(id);
-        const buckets: Record<number | string, Record<string, any>> = {};
-        for (const [key, value] of Object.entries(saveBuckets)) if (!removed.includes(Number(key))) buckets[remap(key)] = value;
-        if (!newerCreationDraft) for (const row of saved.instances) buckets[row.instance.id] = row.exam_data;
-        const tabs = realLayoutTabs.map(tab => ({ ...tab, id: remap(tab.id), clientKey: (tab as any).clientKey || String(tab.id) }));
+        if (!saved) return;
+        const remap = (id: number | string) => keys[String(id)] ?? Number(id);
         const nextActive = currentActiveInstanceId != null ? remap(currentActiveInstanceId) : null;
-        const nextData = isVirtualFullDataTabId(currentActiveInstanceId) ? currentExamFormData : buckets[nextActive!] || currentExamFormData;
-        const pageInstances = new Map(originalInstances);
-        for (const id of saved.removed_instance_ids) pageInstances.delete(id);
-        for (const row of saved.instances) pageInstances.set(row.instance.id, { ...originalInstances.get(row.instance.id), ...row });
-        queryClient.setQueryData(examPageDataQueryKey(saved.exam.id!), { ...originalPage, exam: saved.exam, instances: [...pageInstances.values()], save_token: saved.save_token, chosen_active_instance_id: nextActive });
-        onReconcile?.();
-        flushSync(() => {
-          setExam(saved.exam);
-          setFormData(newerCreationDraft ? { ...currentFormData, id: saved.exam.id } : { ...saved.exam });
-          setExamFormDataByInstance(buckets); setLayoutTabs(tabs);
-          setActiveInstanceId(nextActive); setExamFormData(nextData); setIsEditing(true);
-        });
-        if (!newerCreationDraft) setBaseline();
+        const page: ExamPage = { ...asPage(saved, base, mine.tabs), chosen_active_instance_id: nextActive };
+        queryClient.setQueryData(examPageDataQueryKey(saved.exam.id!), page);
         syncSavedClientExam(queryClient, saved.exam, config.dbType);
-        pendingCreation.current = null;
+        onStored?.();
+        if (!open.current) return;
+        session.current.page = page;
+        onReconcile?.();
+        if (merged) {
+          onMerged?.(page);
+          toast.success(t('saveStatus.merged'));
+        } else {
+          const buckets: Record<number | string, Record<string, any>> = {};
+          const removed = new Set(saved.removed_instance_ids);
+          for (const [key, value] of Object.entries(saveBuckets)) if (!removed.has(remap(key))) buckets[remap(key)] = value;
+          for (const row of saved.instances) buckets[row.instance.id] = row.exam_data;
+          const nextData = isVirtualFullDataTabId(currentActiveInstanceId) ? currentExamFormData : buckets[nextActive!] || currentExamFormData;
+          flushSync(() => {
+            setExam(saved!.exam);
+            setFormData({ ...saved!.exam });
+            setExamFormDataByInstance(buckets);
+            setLayoutTabs(realLayoutTabs.map(tab => ({ ...tab, id: remap(tab.id), clientKey: (tab as any).clientKey || String(tab.id) })));
+            setActiveInstanceId(nextActive); setExamFormData(nextData); setIsEditing(true);
+          });
+          setBaseline();
+        }
         onSave?.(saved.exam);
         if (isNewMode) {
           onCreated?.(saved.exam.id!);
           allowNavigationRef.current = true;
-          await navigate({ to: '/clients/$clientId/exams/$examId', params: { clientId: String(clientId), examId: String(saved.exam.id) }, replace: true });
+          await navigate({ to: '/clients/$clientId/exams/$examId', params: { clientId: String(saved.exam.client_id ?? clientId), examId: String(saved.exam.id) }, replace: true });
           allowNavigationRef.current = false;
         }
       });
     } catch (reason) {
-      if (saveRoute.current === identity) {
-        if (isNewMode && (reason as any)?.status && (reason as any).status < 500) pendingCreation.current = null;
-        toast.error(t(/conflict|409/.test(String(reason)) ? 'saveStatus.conflict' : 'saveStatus.error'));
-      }
-    } finally { if (saveRoute.current === identity) setIsSaveInFlight(false); }
+      const status = statusOf(reason);
+      toast.error(t(/conflict|409/.test(String(reason)) ? 'saveStatus.conflict' : status ? 'saveStatus.error' : 'saveStatus.unknown'));
+    } finally { if (open.current) setIsSaveInFlight(false); }
 
   }, [
     formRef,
@@ -363,7 +457,8 @@ export function useExamSave({
     navigate,
     onSave,
     queryClient,
+    readDraft,
   ]);
 
-  return { handleSave, saveState: controller.state };
+  return { handleSave, readDraft, saveState: controller.state };
 }

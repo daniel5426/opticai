@@ -18,6 +18,9 @@ vi.mock('@tanstack/react-router', async importOriginal => ({
 }));
 vi.mock('@/contexts/UserContext', () => ({ useUser: () => ({ currentClinic: { id: 1 } }) }));
 vi.mock('@/components/site-header', () => ({ SiteHeader: () => null }));
+vi.mock('@/hooks/shared/useUnsavedChanges', () => ({ useUnsavedChanges: () => ({
+  showUnsavedDialog: false, setBaseline: vi.fn(), handleNavigationAttempt: (leave: () => void) => leave(), allowNavigationRef: { current: false },
+}) }));
 vi.mock('@/components/exam/ExamCardRenderer', () => ({
   ExamCardRenderer: () => <div>Card preview</div>,
   getColumnCount: () => 4,

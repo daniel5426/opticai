@@ -22,6 +22,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ReportChart } from "@/components/agent/ReportChart";
 import { apiClient } from "@/lib/api-client";
+import { expectData } from "@/lib/api-error";
+import { LoadError } from "@/components/LoadError";
 import { useAppLocale } from "@/localization/use-app-locale";
 import { cn } from "@/utils/tailwind";
 import {
@@ -103,7 +105,7 @@ export default function ControlCenterReportsPage() {
   });
   const savedQuery = useQuery({
     queryKey: ['clinic-reports', 'saved', clinicId],
-    queryFn: async () => (await apiClient.clinicReportRequest<{ items: SavedReport[] }>(`/saved?clinic_id=${clinicId}`)).data?.items ?? [],
+    queryFn: async () => expectData(await apiClient.clinicReportRequest<{ items: SavedReport[] }>(`/saved?clinic_id=${clinicId}`)).items ?? [],
     enabled: catalogQuery.isSuccess,
   });
   const catalog = catalogQuery.data;
@@ -194,7 +196,9 @@ export default function ControlCenterReportsPage() {
       <SiteHeader title={t('clinicReports.title')} />
       <div className="h-full overflow-auto bg-muted/30" dir={dir}><div className="mx-auto max-w-[1400px] space-y-6 p-6">
         {header}
-        <Card><CardContent className="py-16 text-center text-muted-foreground">{t('clinicReports.noAccess')}</CardContent></Card>
+        {(catalogQuery.error as { status?: number }).status === 403
+          ? <Card><CardContent className="py-16 text-center text-muted-foreground">{t('clinicReports.noAccess')}</CardContent></Card>
+          : <LoadError className="py-16" onRetry={() => void catalogQuery.refetch()} />}
       </div></div>
     </>;
   }
@@ -221,7 +225,9 @@ export default function ControlCenterReportsPage() {
                 <button type="button" aria-label={t('clinicReports.deleteSaved')} title={t('clinicReports.deleteSaved')}
                   className="me-1 rounded-full p-0.5 text-muted-foreground opacity-60 hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
                   onClick={() => deleteSaved(report)}><X className="size-3" /></button>
-              </span>) : <span className="text-xs text-muted-foreground">{t('clinicReports.noSaved')}</span>}
+              </span>) : savedQuery.isError
+                ? <button type="button" className="text-xs text-destructive underline" onClick={() => void savedQuery.refetch()}>{t('saveStatus.loadError')} {t('saveStatus.retry')}</button>
+                : <span className="text-xs text-muted-foreground">{t('clinicReports.noSaved')}</span>}
             </div>
           </CardContent>
         </Card>

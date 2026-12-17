@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { LoadError } from "@/components/LoadError";
 import { useTranslation } from "react-i18next";
 import { useUser } from "@/contexts/UserContext";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,7 @@ export function TerminalPaymentsTab({ clinicId, direction }: Props) {
   const path = `/settings/${clinicId}`;
   const status = useQuery({ queryKey: ["terminal-settings", currentUser?.id, clinicId], queryFn: () => terminalRequest<TerminalSettings>(path) });
   if (status.isLoading) return <p role="status">{t("loading")}</p>;
-  if (status.isError) return <p role="alert">{t(terminalErrorKey(status.error))}</p>;
+  if (status.isError) return <LoadError message={t(terminalErrorKey(status.error))} onRetry={() => void status.refetch()} />;
   if (!status.data?.available) return <p className="text-sm text-muted-foreground">{t("terminal.unavailable")}</p>;
   return <SetupForm key={clinicId} path={path} status={status.data} refresh={() => void status.refetch()} direction={direction} />;
 }

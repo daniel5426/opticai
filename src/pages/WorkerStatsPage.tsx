@@ -1,6 +1,7 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SiteHeader } from "@/components/site-header";
+import { LoadError } from "@/components/LoadError";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiClient } from "@/lib/api-client";
@@ -61,6 +62,8 @@ export default function WorkerStatsPage() {
 
           {usersQuery.isLoading ? (
             <Skeleton className="h-64 w-full rounded-xl" />
+          ) : usersQuery.isError && !usersQuery.data ? (
+            <LoadError className="h-64" onRetry={() => void usersQuery.refetch()} />
           ) : users.length === 0 ? (
             <Card className="">
               <CardContent className="flex h-64 items-center justify-center">

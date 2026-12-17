@@ -6,6 +6,9 @@ import { useUser } from '@/contexts/UserContext';
 import { apiClient, type SubscriptionSummary } from '@/lib/api-client';
 import BaseLayout from '@/layouts/BaseLayout';
 import i18n from '@/localization/i18n';
+import { toast } from 'sonner';
+import { getSettings } from '@/lib/db/settings-db';
+import { applyCompanyThemeColors } from '@/helpers/theme_helpers';
 vi.mock('@/lib/auth/sign-in-navigation', () => ({ replaceBrowserSignInRoute: () => false }));
 
 const route = vi.hoisted(() => ({ pathname: '/inventory', latestPathname: '/inventory', navigate: vi.fn() }));
@@ -52,6 +55,27 @@ it('waits for workspace access and then renders the authenticated clinic shell',
   expect(await screen.findByTestId('shell')).toContainElement(screen.getByText('Protected page'));
   expect(screen.getByRole('navigation')).toHaveTextContent('Clinic navigation');
   expect(document.getElementById('header-container')).toBeInTheDocument();
+});
+it('says when the clinic settings could not be loaded, and drops the answer for a clinic that is no longer open', async () => {
+  const notify = vi.spyOn(toast, 'error').mockReturnValue('clinic-settings');
+  const applied = vi.mocked(applyCompanyThemeColors);
+  let late!: (value: any) => void;
+  vi.mocked(getSettings).mockReturnValueOnce(new Promise(resolve => { late = resolve; })).mockRejectedValueOnce(new Error('offline'));
+  const view = render(app());
+  await waitFor(() => expect(getSettings).toHaveBeenLastCalledWith(33));
+  session({ ...staff, currentClinic: { id: 34 } });
+  view.rerender(app());
+  await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+  applied.mockClear();
+  late({ id: 1, clinic_id: 33 });
+  await Promise.resolve();
+  expect(applied).not.toHaveBeenCalled();
+  // Retry loads the settings of the clinic that is open now.
+  vi.mocked(getSettings).mockResolvedValueOnce({ id: 2, clinic_id: 34 } as any);
+  (notify.mock.calls[0][1]!.action as any).onClick();
+  await waitFor(() => expect(applied).toHaveBeenCalled());
+  expect(getSettings).toHaveBeenLastCalledWith(34);
+  notify.mockRestore();
 });
 it.each(['/dashboard', '/inventory', '/clients/7', '/control-center/dashboard'])('does not expose a bare %s page after staff sign-out', async pathname => {
   route.pathname = pathname;

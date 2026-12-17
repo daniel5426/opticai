@@ -10,6 +10,10 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { NewClientAppointmentModal } from "@/components/appointments/new-client-appointment-modal";
+import { ClientWarningModal } from "@/components/ClientWarningModal";
+import { LoadError } from "@/components/LoadError";
+import { useNewClientAppointment } from "@/hooks/client/useNewClientAppointment";
+import { useRequestKey } from "@/hooks/shared/useRequestKey";
 import { flattenActiveExamLayouts } from "@/components/appointments/exam-layouts";
 import {
   Loader2,
@@ -23,14 +27,16 @@ import {
   Users,
 } from "lucide-react";
 import {
+  appointmentFormChanges,
   appointmentSaveErrorMessage,
   saveAppointmentStatusField,
   createAppointment,
   updateAppointment,
   deleteAppointment,
 } from "@/lib/db/appointments-db";
-import { createClient, getClientById } from "@/lib/db/clients-db";
+import { getClientById } from "@/lib/db/clients-db";
 import { getAllExamLayouts } from "@/lib/db/exam-layouts-db";
+import { requireValidDates, saveErrorMessage } from "@/lib/save-error-message";
 import { getDashboardHome } from "@/lib/db/dashboard-db";
 import { deleteCalendarEvent, saveCalendarEvent } from "@/lib/db/calendar-events-db";
 import {
@@ -112,6 +118,7 @@ export default function HomePage() {
     [],
   );
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const { currentUser, currentClinic } = useUser();
   const { settings } = useSettings();
   const navigate = useNavigate();
@@ -151,7 +158,7 @@ export default function HomePage() {
         setActiveExamLayouts(flattenActiveExamLayouts(layouts));
       } catch (error) {
         console.error("Error loading exam layouts:", error);
-        setActiveExamLayouts([]);
+        toast.error(t("saveStatus.loadError"), { id: "form-lists-load" });
       }
     };
     loadExamLayouts();
@@ -181,10 +188,16 @@ export default function HomePage() {
     appointment: Appointment;
   } | null>(null);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const appointmentKey = useRequestKey();
+  useEffect(() => {
+    if (isCreateModalOpen) appointmentKey.renew();
+  }, [appointmentKey.renew, isCreateModalOpen]);
+  const pasteRef = useRef({ slot: "", key: "" });
+  // The edit form as it opened, so only what the user changed is saved.
+  const openedFormRef = useRef<Partial<Appointment>>({});
   // Status saves in flight; live refreshes wait for them so an older copy cannot flash back.
   const [statusSaves, setStatusSaves] = useState(0);
-  const [isSavingNewClientAppointment, setIsSavingNewClientAppointment] =
-    useState(false);
   const [newClientFormData, setNewClientFormData] = useState({
     first_name: "",
     last_name: "",
@@ -200,6 +213,15 @@ export default function HomePage() {
     confirmed: null as boolean | null,
     arrived: null as boolean | null,
   });
+  const newClientAppointment = useNewClientAppointment({
+    open: isNewClientAppointmentOpen,
+    clinicId: currentClinic?.id,
+    onSaved: ({ client, appointment }) => {
+      setClients((prev) => (prev.some((item) => item.id === client.id) ? prev : [...prev, client]));
+      setAppointments((prev) => [...prev.filter((item) => item.id !== appointment.id), appointment]);
+      closeAllDialogs();
+    },
+  });
 
   const calendarRef = useRef<HTMLDivElement | null>(null);
   const [hourHeight, setHourHeight] = useState(readStoredHourHeight);
@@ -209,6 +231,7 @@ export default function HomePage() {
   const loadedEndRef = useRef<Date | null>(null);
   const loadedClinicIdRef = useRef<number | null>(null);
   const calendarRevisionRef = useRef<number | undefined>(undefined);
+  const loadRequestRef = useRef(0);
 
   const calendarHolidayMap = useMemo(
     () => holidaysByDate(calendarHolidays),
@@ -247,14 +270,20 @@ export default function HomePage() {
 
   const loadData = useCallback(
     async (startDate: Date, endDate: Date, shouldApply?: () => boolean) => {
+      const request = shouldApply ? loadRequestRef.current : ++loadRequestRef.current;
       try {
-        if (!shouldApply) setLoading(true);
+        if (!shouldApply) {
+          setLoading(true);
+          setLoadFailed(false);
+        }
 
         if (currentClinic?.id) {
           const s = format(startDate, "yyyy-MM-dd");
           const e = format(endDate, "yyyy-MM-dd");
 
           const data = await getDashboardHome(currentClinic.id, s, e);
+          // Another branch or period was opened while this one was loading.
+          if (request !== loadRequestRef.current) return;
           if (shouldApply && (!shouldApply() || data.calendar_revision === undefined)) return;
           calendarRevisionRef.current = data.calendar_revision;
           setAppointments(data.appointments);
@@ -275,8 +304,10 @@ export default function HomePage() {
         }
       } catch (error) {
         console.error("Error loading dashboard data:", error);
+        // A failed background check keeps the calendar on screen; a failed load must not look like free days.
+        if (!shouldApply && request === loadRequestRef.current) setLoadFailed(true);
       } finally {
-        if (!shouldApply) setLoading(false);
+        if (!shouldApply && request === loadRequestRef.current) setLoading(false);
       }
     },
     [currentClinic?.id, currentUser],
@@ -297,6 +328,8 @@ export default function HomePage() {
 
     if (needsLoad) {
       loadData(desiredStart, desiredEnd);
+    } else {
+      setLoadFailed(false);
     }
   }, [currentClinic?.id, currentDate, loadData]);
 
@@ -320,7 +353,8 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    if (!isClientSelectOpen && selectedClient) {
+    // An existing appointment keeps its own examiner.
+    if (!isClientSelectOpen && selectedClient && !editingAppointment) {
       // Ensure default examiner is current user when opening create modal
       setFormData((prev) => ({
         ...prev,
@@ -328,7 +362,7 @@ export default function HomePage() {
       }));
       setIsCreateModalOpen(true);
     }
-  }, [isClientSelectOpen, selectedClient, currentUser?.id]);
+  }, [isClientSelectOpen, selectedClient, currentUser?.id, editingAppointment]);
 
   // Ensure the default examiner in the modal is the current user when modal opens without client selection path (e.g., editing or direct open)
   useEffect(() => {
@@ -558,7 +592,7 @@ export default function HomePage() {
 
   useEffect(() => {
     const clinicId = currentClinic?.id;
-    if (!clinicId || loading || saving || statusSaves || isSavingNewClientAppointment || editingAppointment || movingAppointment || draggedData || resizeData) return;
+    if (!clinicId || loading || saving || statusSaves || newClientAppointment.saving || editingAppointment || movingAppointment || draggedData || resizeData) return;
     let cancelled = false;
     let checking = false;
     const refresh = async () => {
@@ -588,7 +622,7 @@ export default function HomePage() {
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [currentClinic?.id, loading, saving, statusSaves, isSavingNewClientAppointment, editingAppointment, movingAppointment, draggedData, resizeData, loadData]);
+  }, [currentClinic?.id, loading, saving, statusSaves, newClientAppointment.saving, editingAppointment, movingAppointment, draggedData, resizeData, loadData]);
 
   // Get dynamic appointment time range for resizing (must be after useDragAndResize)
   const getDynamicTimeRange = useCallback(
@@ -684,7 +718,6 @@ export default function HomePage() {
       const dateStr = format(date, "yyyy-MM-dd");
       const movedAppointment = {
         ...appointment,
-        clinic_id: appointment.clinic_id || currentClinic?.id,
         date: dateStr,
         time,
       };
@@ -706,7 +739,7 @@ export default function HomePage() {
           return;
         }
 
-        const result = await updateAppointment(movedAppointment);
+        const result = await updateAppointment(appointment, { date: dateStr, time });
         if (result) {
           setAppointments((prev) =>
             prev.map((apt) =>
@@ -732,7 +765,7 @@ export default function HomePage() {
         );
       }
     },
-    [currentClinic?.id, isUserOnVacation],
+    [isUserOnVacation],
   );
 
   // The board only holds the clients loaded with the visible range; add the one a new or
@@ -764,8 +797,12 @@ export default function HomePage() {
         note: copiedAppointment.note,
       };
       try {
-        const result = await createAppointment(appointmentData);
+        // The same paste tried again is one appointment, also when the first answer was lost.
+        const slot = `${copiedAppointment.id} ${appointmentData.date} ${time}`;
+        if (pasteRef.current.slot !== slot) pasteRef.current = { slot, key: crypto.randomUUID() };
+        const result = await createAppointment(appointmentData, pasteRef.current.key);
         if (result) {
+          pasteRef.current = { slot: "", key: "" };
           await ensureBoardClient(result.client_id);
           setAppointments((prev) => [...prev, result]);
           toast.success("התור הודבק בהצלחה");
@@ -847,7 +884,7 @@ export default function HomePage() {
       try {
         setEditingAppointment(appointment);
         // Set form immediately and open modal without waiting for network
-        setFormData({
+        const form = {
           client_id: appointment.client_id,
           user_id: appointment.user_id || currentUser?.id,
           date: appointment.date || "",
@@ -858,7 +895,9 @@ export default function HomePage() {
           note: appointment.note || "",
           confirmed: appointment.confirmed ?? null,
           arrived: appointment.arrived ?? null,
-        });
+        };
+        openedFormRef.current = form;
+        setFormData(form);
         // Try to resolve client from local map first
         const localClient = clientsMap.get(appointment.client_id);
         if (localClient) {
@@ -908,8 +947,11 @@ export default function HomePage() {
   );
 
   const handleSaveAppointment = useCallback(async () => {
+    if (savingRef.current) return;
     try {
+      savingRef.current = true;
       setSaving(true);
+      requireValidDates();
       if (formData.date && isUserOnVacation(formData.user_id, formData.date)) {
         toast.error("לא ניתן לקבוע תור ביום חופשה של המשתמש");
         return;
@@ -920,16 +962,15 @@ export default function HomePage() {
       }
 
       if (editingAppointment) {
-        const { confirmed: _confirmed, arrived: _arrived, ...details } = formData;
-        const updatedAppointment = { ...details, id: editingAppointment.id };
-        const result = await updateAppointment(updatedAppointment);
+        // The status switches in this dialog save by themselves.
+        const { confirmed: _confirmed, arrived: _arrived, ...changes } = appointmentFormChanges(openedFormRef.current, formData);
+        const result = await updateAppointment(editingAppointment, changes);
         if (result) {
           toast.success("התור עודכן בהצלחה");
-          await ensureBoardClient(updatedAppointment.client_id, selectedClient);
+          await ensureBoardClient(result.client_id, selectedClient);
           setAppointments((prev) =>
             prev.map((apt) =>
-              // Keep what the form doesn't carry, such as the status saved by its switches.
-              apt.id === updatedAppointment.id ? { ...apt, ...updatedAppointment } : apt,
+              apt.id === result.id ? { ...apt, ...result } : apt,
             ),
           );
           closeAllDialogs();
@@ -952,9 +993,7 @@ export default function HomePage() {
           arrived: formData.arrived ?? null,
         };
 
-        console.log("Sending appointment data from HomePage:", appointmentData);
-
-        const result = await createAppointment(appointmentData);
+        const result = await createAppointment(appointmentData, appointmentKey.current());
         if (result) {
           toast.success("התור נוצר בהצלחה");
           await ensureBoardClient(result.client_id ?? formData.client_id, selectedClient);
@@ -966,8 +1005,9 @@ export default function HomePage() {
       }
     } catch (error) {
       console.error("Error saving appointment:", error);
-      toast.error("שגיאה בשמירת התור");
+      toast.error(saveErrorMessage(error, "שגיאה בשמירת התור"));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }, [
@@ -1140,56 +1180,14 @@ export default function HomePage() {
     selectedTimeSlot,
   ]);
 
-  const handleSaveNewClientAndAppointment = useCallback(async () => {
-    if (
-      !newClientFormData.first_name.trim() ||
-      !newClientFormData.last_name.trim()
-    ) {
-      toast.error("שם פרטי ושם משפחה הם שדות חובה");
+  const handleSaveNewClientAndAppointment = () => {
+    if (isUserOnVacation(newClientFormData.user_id, newClientFormData.date)) {
+      toast.error(t("mobile.examinerOnVacation"));
       return;
     }
-    try {
-      setIsSavingNewClientAppointment(true);
-      const newClient = await createClient({
-        first_name: newClientFormData.first_name,
-        last_name: newClientFormData.last_name,
-        phone_mobile: newClientFormData.phone_mobile,
-        email: newClientFormData.email,
-        clinic_id: currentClinic?.id,
-      });
-      if (!newClient?.id) {
-        toast.error("שגיאה ביצירת הלקוח");
-        return;
-      }
-
-      const result = await createAppointment({
-        client_id: newClient.id,
-        clinic_id: currentClinic?.id,
-        user_id: newClientFormData.user_id,
-        date: newClientFormData.date,
-        time: newClientFormData.time,
-        duration: newClientFormData.duration,
-        exam_name: newClientFormData.exam_name,
-        exam_layout_id: newClientFormData.exam_layout_id,
-        note: newClientFormData.note,
-        confirmed: newClientFormData.confirmed,
-        arrived: newClientFormData.arrived,
-      });
-      if (result) {
-        setClients((prev) => [...prev, newClient]);
-        setAppointments((prev) => [...prev, result]);
-        toast.success("לקוח חדש ותור נוצרו בהצלחה");
-        closeAllDialogs();
-      } else {
-        toast.error(appointmentSaveErrorMessage("שגיאה ביצירת התור"));
-      }
-    } catch (error) {
-      console.error("Error creating client appointment from calendar:", error);
-      toast.error("שגיאה ביצירת לקוח ותור");
-    } finally {
-      setIsSavingNewClientAppointment(false);
-    }
-  }, [closeAllDialogs, currentClinic?.id, newClientFormData]);
+    const { first_name, last_name, phone_mobile, email, ...appointment } = newClientFormData;
+    void newClientAppointment.save({ first_name, last_name, phone_mobile, email }, appointment);
+  };
 
   const handleCopyAppointment = useCallback((appointment: Appointment) => {
     setCopiedAppointment(appointment);
@@ -1277,6 +1275,19 @@ export default function HomePage() {
     return () =>
       document.removeEventListener("mousedown", handleDocumentMouseDown);
   }, [appointmentMenu, movingAppointment, slotMenu]);
+
+  if (loadFailed && currentClinic?.id) {
+    return (
+      <>
+        <SiteHeader title={t("schedule")} />
+        <LoadError
+          className="flex-1"
+          message={t("mobile.calendarFailed")}
+          onRetry={() => void loadData(startOfMonth(subMonths(currentDate, 6)), endOfMonth(addMonths(currentDate, 6)))}
+        />
+      </>
+    );
+  }
 
   if (loading) {
     return (
@@ -1583,12 +1594,14 @@ export default function HomePage() {
 
         <NewClientAppointmentModal
           isOpen={isNewClientAppointmentOpen}
-          onClose={closeAllDialogs}
+          onClose={() => {
+            if (!newClientAppointment.saving) closeAllDialogs();
+          }}
           formData={newClientFormData}
           conflict={isNewClientAppointmentOpen ? newClientConflict : null}
           users={users}
           examLayouts={activeExamLayouts}
-          saving={isSavingNewClientAppointment}
+          saving={newClientAppointment.saving}
           onChange={(field, value) => {
             if (field === "exam_layout_id") {
               handleNewClientExamLayoutChange(value as number | null);
@@ -1599,6 +1612,7 @@ export default function HomePage() {
           onSave={handleSaveNewClientAndAppointment}
           idPrefix="calendar-new-client-appointment"
         />
+        <ClientWarningModal question={newClientAppointment.question} />
       </div>
     </>
   );

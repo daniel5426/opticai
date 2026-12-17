@@ -12,7 +12,8 @@ interface LookupItem {
 interface UseLookupDataResult {
   data: LookupItem[]
   loading: boolean
-  error: string | null
+  /** The list could not be loaded. Never true while there is a list to show. */
+  error: boolean
   refresh: () => void
   createItem: (name: string) => Promise<LookupItem | null>
   isCreating: boolean
@@ -25,8 +26,8 @@ export function useLookupData(tableName: string): UseLookupDataResult {
   const table = lookupTables[tableName as keyof typeof lookupTables]
 
   const {
-    data = [],
-    isLoading,
+    data,
+    isFetching,
     isError,
     refetch
   } = useQuery({
@@ -53,9 +54,9 @@ export function useLookupData(tableName: string): UseLookupDataResult {
   })
 
   return {
-    data,
-    loading: isLoading,
-    error: isError ? 'שגיאה בטעינת הנתונים' : null,
+    data: data ?? [],
+    loading: isFetching && !data,
+    error: isError && !data,
     refresh: () => refetch(),
     createItem: (name: string) => mutation.mutateAsync(name),
     isCreating: mutation.isPending

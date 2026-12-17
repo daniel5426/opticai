@@ -12,6 +12,7 @@
     "simulateFailure": "Simulate save failure",
     "loadError": "Could not load the data.",
     "unknown": "No answer from the server. Press Save again; nothing will be saved twice.",
+    "keptWhileOffline": "Your unsaved changes are still open. They will be here when the connection returns.",
     "staleCopy": "Could not check for a newer version. You are seeing the last loaded copy.",
     "merged": "Saved together with changes made on another computer.",
     "missingTarget": "Could not save \"{{card}}\": this exam has no place to store it. Your changes are still in the form.",
@@ -23,6 +24,18 @@
       "blank": "(empty)",
       "confirm": "Save my choices",
       "cancel": "Back to editing"
+    },
+    "layoutRemoved": "(layout closed)",
+    "examFields": {
+      "exam_date": "Exam date",
+      "test_name": "Exam name",
+      "dominant_eye": "Dominant eye",
+      "user_id": "Examiner"
+    },
+    "signInAgain": {
+      "title": "Sign in again",
+      "description": "{{name}}'s sign-in has ended. The unsaved changes are still open behind this window. Sign in again to continue and save them.",
+      "signOut": "Sign out without saving"
     }
   },
   "he": {
@@ -38,6 +51,7 @@
     "simulateFailure": "הדמיית כשל בשמירה",
     "loadError": "לא הצלחנו לטעון את הנתונים.",
     "unknown": "לא התקבלה תשובה מהשרת. לחצו שוב על שמירה; שום דבר לא יישמר פעמיים.",
+    "keptWhileOffline": "השינויים שלא נשמרו עדיין פתוחים. הם יחכו לכם כאן כשהחיבור יחזור.",
     "staleCopy": "לא הצלחנו לבדוק אם יש גרסה חדשה יותר. מוצג העותק האחרון שנטען.",
     "merged": "נשמר יחד עם שינויים שבוצעו במחשב אחר.",
     "missingTarget": "לא ניתן לשמור את \"{{card}}\": אין לו מקום שמירה בבדיקה הזו. השינויים שלך עדיין בטופס.",
@@ -49,6 +63,18 @@
       "blank": "(ריק)",
       "confirm": "שמירת הבחירה",
       "cancel": "חזרה לעריכה"
+    },
+    "layoutRemoved": "(הפריסה נסגרה)",
+    "examFields": {
+      "exam_date": "תאריך הבדיקה",
+      "test_name": "שם הבדיקה",
+      "dominant_eye": "עין דומיננטית",
+      "user_id": "הבודק"
+    },
+    "signInAgain": {
+      "title": "צריך להתחבר שוב",
+      "description": "ההתחברות של {{name}} הסתיימה. השינויים שלא נשמרו עדיין פתוחים מאחורי החלון הזה. התחברו שוב כדי להמשיך ולשמור אותם.",
+      "signOut": "התנתקות ללא שמירה"
     }
   },
   "fr": {
@@ -64,6 +90,7 @@
     "simulateFailure": "Simuler un échec",
     "loadError": "Impossible de charger les données.",
     "unknown": "Le serveur n’a pas répondu. Cliquez à nouveau sur Enregistrer ; rien ne sera enregistré en double.",
+    "keptWhileOffline": "Vos modifications non enregistrées sont toujours ouvertes. Vous les retrouverez dès le retour de la connexion.",
     "staleCopy": "Impossible de vérifier s’il existe une version plus récente. La dernière copie chargée est affichée.",
     "merged": "Enregistré avec les modifications faites sur un autre poste.",
     "missingTarget": "Impossible d’enregistrer « {{card}} » : cet examen n’a pas d’emplacement pour cette donnée. Vos modifications sont toujours dans le formulaire.",
@@ -75,6 +102,18 @@
       "blank": "(vide)",
       "confirm": "Enregistrer mes choix",
       "cancel": "Revenir à la saisie"
+    },
+    "layoutRemoved": "(modèle fermé)",
+    "examFields": {
+      "exam_date": "Date de l’examen",
+      "test_name": "Nom de l’examen",
+      "dominant_eye": "Œil directeur",
+      "user_id": "Examinateur"
+    },
+    "signInAgain": {
+      "title": "Reconnectez-vous",
+      "description": "La session de {{name}} est terminée. Les modifications non enregistrées sont toujours ouvertes derrière cette fenêtre. Reconnectez-vous pour continuer et les enregistrer.",
+      "signOut": "Se déconnecter sans enregistrer"
     }
   }
 }

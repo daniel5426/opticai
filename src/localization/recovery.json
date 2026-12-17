@@ -1,0 +1,113 @@
+{
+  "he": {
+    "title": "שחזור עבודה שלא נשמרה",
+    "button": "שחזור עבודה שלא נשמרה",
+    "listDescription": "עותקים שנשמרו במחשב הזה ב-7 הימים האחרונים. שחזור מציג את הערכים בבדיקה; הם נשמרים רק אחרי לחיצה על שמירה.",
+    "empty": "אין עותקים לשחזור.",
+    "found": "נמצאו שינויים שלא נשמרו מ-{{time}}",
+    "view": "הצגה",
+    "restore": "שחזור",
+    "open": "פתיחה ושחזור",
+    "discard": "התעלמות",
+    "delete": "מחיקה",
+    "close": "סגירה",
+    "newExam": "בדיקה חדשה שלא נשמרה",
+    "previewTitle": "שינויים מ-{{time}}",
+    "previewEmpty": "אין ערכים להצגה.",
+    "restored": "השינויים שוחזרו. לחצו על שמירה כדי לשמור אותם.",
+    "nothing": "הבדיקה כבר מכילה את הערכים האלה.",
+    "failed": "לא ניתן לקרוא את העותק.",
+    "state": {
+      "open": "לא נשמר",
+      "saved": "נשמר",
+      "discarded": "עזיבה ללא שמירה"
+    },
+    "columns": {
+      "client": "לקוח",
+      "record": "בדיקה",
+      "time": "מועד",
+      "user": "משתמש",
+      "state": "מצב"
+    },
+    "conflict": {
+      "title": "הבדיקה השתנתה מאז",
+      "description": "לשדות האלה יש היום ערך אחר בבדיקה. בחרו איזה ערך להשאיר.",
+      "mine": "ערך משוחזר",
+      "theirs": "הערך הנוכחי"
+    }
+  },
+  "en": {
+    "title": "Recover unsaved work",
+    "button": "Recover unsaved work",
+    "listDescription": "Copies kept on this computer for the last 7 days. Restoring shows the values in the exam; they are stored only after you press Save.",
+    "empty": "There are no copies to recover.",
+    "found": "Unsaved changes from {{time}}",
+    "view": "View",
+    "restore": "Restore",
+    "open": "Open and restore",
+    "discard": "Dismiss",
+    "delete": "Delete",
+    "close": "Close",
+    "newExam": "New exam, never saved",
+    "previewTitle": "Changes from {{time}}",
+    "previewEmpty": "There are no values to show.",
+    "restored": "Changes restored. Press Save to store them.",
+    "nothing": "The exam already contains these values.",
+    "failed": "This copy could not be read.",
+    "state": {
+      "open": "Not saved",
+      "saved": "Saved",
+      "discarded": "Left without saving"
+    },
+    "columns": {
+      "client": "Client",
+      "record": "Exam",
+      "time": "Time",
+      "user": "User",
+      "state": "Status"
+    },
+    "conflict": {
+      "title": "The exam has changed since",
+      "description": "These fields have a different value in the exam today. Choose which value to keep.",
+      "mine": "Recovered value",
+      "theirs": "Current value"
+    }
+  },
+  "fr": {
+    "title": "Récupérer le travail non enregistré",
+    "button": "Récupérer le travail non enregistré",
+    "listDescription": "Copies conservées sur cet ordinateur pendant 7 jours. La restauration affiche les valeurs dans l'examen ; elles ne sont enregistrées qu'après un clic sur Enregistrer.",
+    "empty": "Aucune copie à récupérer.",
+    "found": "Modifications non enregistrées du {{time}}",
+    "view": "Afficher",
+    "restore": "Restaurer",
+    "open": "Ouvrir et restaurer",
+    "discard": "Ignorer",
+    "delete": "Supprimer",
+    "close": "Fermer",
+    "newExam": "Nouvel examen, jamais enregistré",
+    "previewTitle": "Modifications du {{time}}",
+    "previewEmpty": "Aucune valeur à afficher.",
+    "restored": "Modifications restaurées. Cliquez sur Enregistrer pour les conserver.",
+    "nothing": "L'examen contient déjà ces valeurs.",
+    "failed": "Cette copie n'a pas pu être lue.",
+    "state": {
+      "open": "Non enregistré",
+      "saved": "Enregistré",
+      "discarded": "Quitté sans enregistrer"
+    },
+    "columns": {
+      "client": "Client",
+      "record": "Examen",
+      "time": "Date",
+      "user": "Utilisateur",
+      "state": "État"
+    },
+    "conflict": {
+      "title": "L'examen a changé depuis",
+      "description": "Ces champs ont une autre valeur dans l'examen aujourd'hui. Choisissez la valeur à garder.",
+      "mine": "Valeur récupérée",
+      "theirs": "Valeur actuelle"
+    }
+  }
+}

@@ -210,6 +210,8 @@ export function AboutTab() {
 
       console.log('AboutTab: Calling window.electronAPI.installUpdate()');
       const result = await window.electronAPI.installUpdate();
+      // The user stayed to save open work.
+      if (result?.canceled) return;
       console.log('AboutTab: installUpdate result:', result);
 
       if (result && result.success) {

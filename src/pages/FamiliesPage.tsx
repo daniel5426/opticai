@@ -20,6 +20,7 @@ export default function FamiliesPage() {
   const clinicId = currentClinic?.id
   const [families, setFamilies] = useState<Family[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [pageSize] = useState(25)
   const [total, setTotal] = useState<number | null>(null)
   const [hasMore, setHasMore] = useState(false)
@@ -70,6 +71,7 @@ export default function FamiliesPage() {
       const { items, hasMore: nextHasMore } = await getPaginatedFamilies(clinicId, paginationOptions)
       if (!canCommit()) return
       setFamilies(items)
+      setLoadFailed(false)
       setHasMore(nextHasMore)
       deferPaginationTotal(
         () => getPaginatedFamilies(clinicId, { ...paginationOptions, countOnly: true }),
@@ -78,6 +80,12 @@ export default function FamiliesPage() {
       )
     } catch (error) {
       console.error("Error loading families:", error)
+      // Rows of an earlier search must not stand in for this one. A failed background refresh keeps what is shown.
+      if (canCommit()) {
+        setFamilies([])
+        setHasMore(false)
+        setLoadFailed(true)
+      }
     } finally {
       if (canCommit()) setLoading(false)
     }
@@ -147,6 +155,7 @@ export default function FamiliesPage() {
             hideSearch={false}
             serverFiltered={true}
             loading={loading}
+            onRetryLoad={loadFailed ? () => void loadFamilies() : undefined}
             fillHeight
             sort={activeSort}
             onSortChange={(sort) =>

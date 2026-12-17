@@ -2,28 +2,17 @@ import type { ClientSearchFields } from "@/lib/client-search-fields";
 /// <reference path="../../types/electron.d.ts" />
 import { OpticalExam } from "./schema-interface";
 import { apiClient } from '../api-client';
+import { expectData, expectRecord } from '../api-error';
 import { optitechExamKind } from '@/lib/optitech-exam-tabs';
 
 // Optical Exam functions
 export async function getExamsByClientId(clientId: number, type?: string): Promise<OpticalExam[]> {
-  try {
-    const response = await apiClient.getExamsByClient(clientId);
-    if (response.error) {
-      console.error('Error getting exams by client:', response.error);
-      return [];
-    }
-    // Imported contact-lens entries also appear in the exam history, OptiTech's contact-lens exams included.
-    if (type && response.data) {
-      return response.data.filter(exam => exam.type === type || (type === "exam" && (
-        ["contact_fit", "softoptic_contact_check", "softoptic_contact_order"].includes(exam.type || "") ||
-        optitechExamKind(exam) === "contact"
-      )));
-    }
-    return response.data || [];
-  } catch (error) {
-    console.error('Error getting exams by client:', error);
-    return [];
-  }
+  const exams = expectData(await apiClient.getExamsByClient(clientId)) || [];
+  // Imported contact-lens entries also appear in the exam history, OptiTech's contact-lens exams included.
+  return type ? exams.filter(exam => exam.type === type || (type === "exam" && (
+    ["contact_fit", "softoptic_contact_check", "softoptic_contact_order"].includes(exam.type || "") ||
+    optitechExamKind(exam) === "contact"
+  ))) : exams;
 }
 
 export async function getLatestExamByClientId(clientId: number): Promise<OpticalExam | undefined> {
@@ -39,45 +28,14 @@ export async function getLatestExamByClientId(clientId: number): Promise<Optical
 }
 
 export async function getAllExams(type?: string, clinicId?: number): Promise<OpticalExam[]> {
-  try {
-    const response = await apiClient.getExams(type, clinicId);
-    if (response.error) {
-      console.error('Error getting all exams:', response.error);
-      return [];
-    }
-    let exams = response.data || [];
-    
-    // Filter by type if specified
-    if (type) {
-      exams = exams.filter(exam => exam.type === type);
-    }
-    
-    // Filter by clinic if specified (API should handle this automatically)
-    if (clinicId) {
-      exams = exams.filter(exam => exam.clinic_id === clinicId);
-    }
-    
-    return exams;
-  } catch (error) {
-    console.error('Error getting all exams:', error);
-    return [];
-  }
+  const exams = expectData(await apiClient.getExams(type, clinicId)) || [];
+  // Filter by clinic if specified (API should handle this automatically)
+  return exams.filter(exam => (!type || exam.type === type) && (!clinicId || exam.clinic_id === clinicId));
 }
 
 export async function getAllEnrichedExams(type?: string, clinicId?: number, options?: { limit?: number; offset?: number; order?: string }): Promise<any[]> {
-  try {
-    const effectiveOptions = options ?? { limit: 100, offset: 0, order: 'exam_date_desc' as const };
-    const response = await apiClient.getEnrichedExams(type, clinicId, effectiveOptions);
-    if (response.error) {
-      console.error('Error getting enriched exams:', response.error);
-      return [];
-    }
-    const payload = response.data as { items: any[]; total: number } | undefined;
-    return payload?.items || [];
-  } catch (error) {
-    console.error('Error getting enriched exams:', error);
-    return [];
-  }
+  const payload = expectData(await apiClient.getEnrichedExams(type, clinicId, options ?? { limit: 100, offset: 0, order: 'exam_date_desc' }));
+  return (payload as { items?: any[] } | undefined)?.items || [];
 }
 
 export async function getPaginatedEnrichedExams(
@@ -85,64 +43,25 @@ export async function getPaginatedEnrichedExams(
   clinicId?: number,
   options?: { limit?: number; offset?: number; order?: string; q?: string; testName?: string; columnFilters?: string; includeTotal?: boolean; countOnly?: boolean; clientFields?: ClientSearchFields }
 ): Promise<{ items: any[]; total: number | null; hasMore: boolean }> {
-  try {
-    const effectiveOptions = options ?? { limit: 25, offset: 0, order: 'exam_date_desc' as const };
-    const response = await apiClient.getEnrichedExams(type, clinicId, effectiveOptions);
-    if (response.error) {
-      console.error('Error getting enriched exams (paginated):', response.error);
-      return { items: [], total: null, hasMore: false };
-    }
-    const payload = response.data as { items: any[]; total: number | null; has_more: boolean } | undefined;
-    return { items: payload?.items || [], total: payload?.total ?? null, hasMore: payload?.has_more ?? false };
-  } catch (error) {
-    console.error('Error getting enriched exams (paginated):', error);
-    return { items: [], total: null, hasMore: false };
-  }
+  const payload = expectData(await apiClient.getEnrichedExams(type, clinicId, options ?? { limit: 25, offset: 0, order: 'exam_date_desc' })) as
+    { items: any[]; total: number | null; has_more: boolean } | undefined;
+  return { items: payload?.items || [], total: payload?.total ?? null, hasMore: payload?.has_more ?? false };
 }
 
 export async function getExamById(examId: number): Promise<OpticalExam | undefined> {
-  try {
-    const response = await apiClient.getExam(examId);
-    if (response.error) {
-      console.error('Error getting exam:', response.error);
-      return undefined;
-    }
-    return response.data || undefined;
-  } catch (error) {
-    console.error('Error getting exam:', error);
-    return undefined;
-  }
+  return expectRecord(await apiClient.getExam(examId));
 }
 
 export async function getExamWithLayouts(examId: number): Promise<any> {
-  try {
-    const response = await apiClient.getExamWithLayouts(examId);
-    if (response.error) {
-      console.error('Error getting exam with layouts:', response.error);
-      return undefined;
-    }
-    return response.data || undefined;
-  } catch (error) {
-    console.error('Error getting exam with layouts:', error);
-    return undefined;
-  }
+  return expectRecord<any>(await apiClient.getExamWithLayouts(examId));
 }
 
 /** Page data prefetched for an exam the user is likely to open next (e.g. a sibling OptiTech tab). */
 export const examPageDataQueryKey = (examId: number) => ["exam-page-data", examId] as const
 
+/** Undefined only when the exam does not exist. A failed request throws, so it is never mistaken for an empty exam. */
 export async function getExamPageData(examId: number): Promise<any> {
-  try {
-    const response = await apiClient.getExamPageData(examId);
-    if (response.error) {
-      console.error('Error getting exam page data:', response.error);
-      return undefined;
-    }
-    return response.data || undefined;
-  } catch (error) {
-    console.error('Error getting exam page data:', error);
-    return undefined;
-  }
+  return expectRecord<any>(await apiClient.getExamPageData(examId));
 }
 
 export async function createExam(exam: Omit<OpticalExam, 'id'>): Promise<OpticalExam | null> {

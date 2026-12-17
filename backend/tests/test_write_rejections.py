@@ -12,6 +12,8 @@ def clean():
     write_rejections._recent.clear()
     write_rejections._last_alert[0] = float("-inf")
     write_rejections._last_email[0] = float("-inf")
+    # Alembic's logging setup, run by migration tests, switches off loggers that already exist.
+    write_rejections.logger.disabled = False
 
 
 def request(method="PATCH"):

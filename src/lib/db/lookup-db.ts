@@ -23,22 +23,14 @@ import {
   LookupVADecimal
 } from './schema-interface';
 import { apiClient } from '../api-client';
+import { expectData } from '../api-error';
 import { isAdditionGlassesTypeName } from '../glasses-type-options';
 
 // Generic lookup functions
+/** A failed read throws, so menus show an error instead of an empty list. */
 async function getLookupItems<T>(tableName: string, clinicId?: number): Promise<T[]> {
   if (!clinicId) return [];
-  try {
-    const response = await apiClient.getLookupTable(tableName, clinicId);
-    if (response.error) {
-      console.error(`Error getting ${tableName}:`, response.error);
-      return [];
-    }
-    return (response.data as T[]) || [];
-  } catch (error) {
-    console.error(`Error getting ${tableName}:`, error);
-    return [];
-  }
+  return (expectData(await apiClient.getLookupTable(tableName, clinicId)) as T[]) || [];
 }
 
 async function createLookupItem<T>(tableName: string, data: any): Promise<T | null> {
@@ -458,13 +450,10 @@ function makeSplitLookupTable<T>(tableName: string, displayName: string, sharedT
     ...makeLookupTable<T>(tableName, displayName),
     getAll: async (clinicId?: number) => {
       if (!clinicId) return [];
-      try {
-        const response = await apiClient.getLookupTable(tableName, clinicId);
-        if (!response.error) return (response.data as T[]) || [];
-      } catch {
-        // Fall through to the shared list.
-      }
-      return getLookupItems<T>(sharedTableName, clinicId);
+      const response = await apiClient.getLookupTable(tableName, clinicId);
+      // 400 is the server's answer for a list it does not have.
+      if (response.status === 400) return getLookupItems<T>(sharedTableName, clinicId);
+      return (expectData(response) as T[]) || [];
     },
   };
 }
@@ -479,18 +468,12 @@ function makeLookupTable<T>(tableName: string, displayName: string) {
   }
 }
 
-/** The order card's glasses types. Unlike the generic lists, a failed load throws, so the card can tell
- * an empty list from one it could not read and keep offering the built-in types. */
+/** The order card's glasses types. A failed load throws, so the card can tell an empty list from one it
+ * could not read and keep offering the built-in types. */
 function makeGlassesTypeTable() {
   const table = makeLookupTable<LookupGlassesType>('glasses-types', 'סוגי משקפיים');
   return {
     ...table,
-    getAll: async (clinicId?: number): Promise<LookupGlassesType[]> => {
-      if (!clinicId) return [];
-      const response = await apiClient.getLookupTable('glasses-types', clinicId);
-      if (response.error) throw new Error(response.error);
-      return (response.data as LookupGlassesType[]) || [];
-    },
     labelKey: 'lookupGlassesTypes',
     itemLabelKey: 'lookupGlassesTypeItem',
     // The types the exam's Addition card fills an ADD for stay in the list as they are (the API refuses too).

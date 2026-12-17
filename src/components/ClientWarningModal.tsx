@@ -1,94 +1,68 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { CustomModal } from '@/components/ui/custom-modal'
-import { Client } from '@/lib/db/schema-interface'
+import { recordFieldText } from '@/lib/client-records'
+import type { ClientDuplicate } from '@/lib/client-identity'
+import type { DuplicateClientQuestion } from '@/hooks/client/useDuplicateClientQuestion'
 import { clientFullName } from "@/lib/client-name";
 
-interface ClientWarningModalProps {
-  isOpen: boolean
-  onClose: () => void
-  clients: Client[]
-  warningType: 'name' | 'phone' | 'email' | 'multiple'
-  onUseExistingClient: (client: Client) => void
-  onCreateNewAnyway: () => void
+/** What the existing file has in common with the typed details, and enough of it to recognise the person. */
+export function DuplicateClientSummary({ client }: { client: ClientDuplicate }) {
+  const { t } = useTranslation()
+  const phones = [client.phone_mobile, client.phone_home, client.phone_work, client.additional_phone].filter(Boolean)
+  return (
+    <div className="min-w-0 text-start">
+      <div className="truncate font-medium"><bdi>{clientFullName(client)}</bdi></div>
+      <div className="text-xs text-orange-800 dark:text-orange-200">
+        {client.matched_on.map(reason => t(`clientRecords.duplicates.reason.${reason}`)).join(' · ')}
+      </div>
+      <div className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
+        {phones.length > 0 && <bdi dir="ltr">{phones.join(', ')}</bdi>}
+        {client.national_id && <span>{t('clientRecords.fields.national_id')}: <bdi dir="ltr">{client.national_id}</bdi></span>}
+        {client.date_of_birth && <span>{t('clientRecords.fields.date_of_birth')}: <bdi dir="ltr">{recordFieldText('date_of_birth', client.date_of_birth)}</bdi></span>}
+      </div>
+    </div>
+  )
 }
 
-export function ClientWarningModal({
-  isOpen,
-  onClose,
-  clients,
-  warningType,
-  onUseExistingClient,
-  onCreateNewAnyway
-}: ClientWarningModalProps) {
-  const getWarningMessage = () => {
-    switch (warningType) {
-      case 'name':
-        return 'נמצא לקוח עם שם דומה'
-      case 'phone':
-        return 'נמצא לקוח עם מספר טלפון זהה'
-      case 'email':
-        return 'נמצא לקוח עם כתובת אימייל זהה'
-      case 'multiple':
-        return 'נמצא לקוח עם פרטים דומים (שם, טלפון או אימייל)'
-      default:
-        return 'נמצא לקוח עם פרטים דומים'
-    }
-  }
-
+/** Asks whether a client about to be created is one of the files that already exist. Answering closes it. */
+export function ClientWarningModal({ question, existingLabel }: {
+  question: DuplicateClientQuestion | null
+  /** What choosing an existing file does; by default it continues with that client. */
+  existingLabel?: string
+}) {
+  const { t } = useTranslation()
+  const cancel = React.useCallback(() => question?.answer(null), [question])
   return (
     <CustomModal
-      isOpen={isOpen}
-      onClose={onClose}
-      title="לקוח קיים נמצא"
+      isOpen={Boolean(question)}
+      onClose={cancel}
+      title={t('clientRecords.duplicates.title')}
+      description={t('clientRecords.duplicates.description')}
       className="sm:max-w-[500px]"
     >
-      <div className="space-y-4" dir="rtl">
-        <div className="text-orange-800 dark:text-orange-200 font-medium text-sm">
-          {getWarningMessage()}
-        </div>
-        
-        <div className="space-y-2">
-          {clients.map((client) => (
-            <div key={client.id} className="flex justify-between items-center p-3 bg-slate-50 dark:bg-slate-800 rounded border text-sm">
-              <div className="text-right">
-                <div className="font-medium">{clientFullName(client)}</div>
-                <div className="text-muted-foreground text-xs">
-                  {client.phone_mobile && <div>טלפון: {client.phone_mobile}</div>}
-                  {client.email && <div>אימייל: {client.email}</div>}
-                </div>
-              </div>
-              
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => onUseExistingClient(client)}
-                  className="text-xs"
-                >
-                  השתמש בלקוח זה
-                </Button>
-              </div>
+      <div className="space-y-4">
+        <div className="no-scrollbar max-h-[45vh] space-y-2 overflow-y-auto">
+          {question?.clients.map((client) => (
+            <div key={client.id} className="bg-muted/50 flex items-center justify-between gap-3 rounded-lg p-3 text-sm">
+              <DuplicateClientSummary client={client} />
+              <Button size="sm" variant="outline" className="shrink-0 text-xs" onClick={() => question.answer(client)}>
+                {existingLabel ?? t('clientRecords.duplicates.use')}
+              </Button>
             </div>
           ))}
         </div>
-        
-        <div className="flex gap-3 pt-4 border-t">
-          <Button
-            variant="outline"
-            onClick={onClose}
-            className="flex-1"
-          >
-            ביטול
+
+        <div className="flex gap-3 pt-2">
+          <Button variant="outline" onClick={cancel} className="flex-1">
+            {t('clientRecords.duplicates.cancel')}
           </Button>
-          <Button
-            onClick={onCreateNewAnyway}
-            className="flex-1"
-          >
-            צור לקוח חדש בכל זאת
+          <Button onClick={() => question?.answer('new')} className="flex-1">
+            {t('clientRecords.duplicates.createAnyway')}
           </Button>
         </div>
       </div>
     </CustomModal>
   )
-} 
+}

@@ -14,11 +14,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { NotesCard } from "@/components/ui/notes-card";
 import { CustomModal } from "@/components/ui/custom-modal";
+import { LoadError } from "@/components/LoadError";
+import { useRequestKey } from "@/hooks/shared/useRequestKey";
 import { History, Loader2, Plus, Trash2 } from "lucide-react";
 import { Billing, BillingPayment, OrderLineItem } from "@/lib/db/schema-interface";
 import { BillingPaymentMenu } from "@/components/billing/BillingPaymentMenu";
 import { editBillingLineTotal, editBillingSummary } from "@/lib/billing-summary";
-import { applyBillingLinePrice, billingLineDisplayPrice, groupLineTotal } from "@/lib/order-groups";
+import { applyBillingLinePrice, billingLineDisplayPrice, groupLineTotal, hasCode, maybeStored } from "@/lib/order-groups";
 import { DiscountPicker } from "@/components/billing/DiscountPicker";
 import { discountLine, type DiscountDefinition } from "@/lib/discounts";
 import { CompactBillingView } from "@/components/billing/CompactBillingView";
@@ -96,7 +98,7 @@ interface BillingTabProps {
   canPay?: boolean;
   terminalChargeDisabled?: boolean;
   onTerminalPaymentChange?: () => void;
-  paymentAdapter?: { create: (payment: {amount: number; paid_at: string; kind: "payment"}) => Promise<BillingPayment>; remove: (paymentId: number) => Promise<boolean> };
+  paymentAdapter?: { create: (payment: {amount: number; paid_at: string; kind: "payment"}, requestKey: string) => Promise<BillingPayment>; remove: (paymentId: number) => Promise<boolean> };
   billingFormData: Billing;
   setBillingFormData: React.Dispatch<React.SetStateAction<Billing>>;
   orderLineItems: OrderLineItem[];
@@ -139,12 +141,16 @@ export function BillingTab({
   const [isPaymentHistoryOpen, setIsPaymentHistoryOpen] = React.useState(false);
   const [paymentHistory, setPaymentHistory] = React.useState<BillingPayment[]>([]);
   const [paymentHistoryLoading, setPaymentHistoryLoading] = React.useState(false);
+  const [paymentHistoryFailed, setPaymentHistoryFailed] = React.useState(false);
   const [deletingPaymentIds, setDeletingPaymentIds] = React.useState<Record<number, boolean>>({});
   const [newPaymentAmount, setNewPaymentAmount] = React.useState("");
   const [newPaymentDate, setNewPaymentDate] = React.useState(getLocalDateInputValue);
   const [savingNewPayment, setSavingNewPayment] = React.useState(false);
   const [isPaymentDropdownOpen, setIsPaymentDropdownOpen] = React.useState(false);
   const paymentRefreshRequestRef = React.useRef(0);
+  // Kept until the payment is confirmed, so adding it again after a lost reply never records a second one.
+  const paymentKey = useRequestKey();
+  React.useEffect(() => paymentKey.renew, [billingFormData.id, paymentKey.renew]);
 
   // While a group is being edited, its workspace keeps the draft's paid amount in sync.
   const draftOwnsPaidAmount = isEditing && Boolean(paymentAdapter);
@@ -157,6 +163,7 @@ export function BillingTab({
     }
     const requestId = ++paymentRefreshRequestRef.current;
     setPaymentHistoryLoading(true);
+    setPaymentHistoryFailed(false);
     try {
       const [payments, latestBilling] = await Promise.all([
         getBillingPayments(billingId),
@@ -175,6 +182,9 @@ export function BillingTab({
         );
       }
       return { payments, prepaymentAmount };
+    } catch {
+      if (requestId === paymentRefreshRequestRef.current) setPaymentHistoryFailed(true);
+      return null;
     } finally {
       if (requestId === paymentRefreshRequestRef.current) {
         setPaymentHistoryLoading(false);
@@ -267,12 +277,14 @@ export function BillingTab({
 
     setSavingNewPayment(true);
     try {
-      const savedPayment = await (paymentAdapter ? paymentAdapter.create : (payment: {amount: number; paid_at: string; kind: "payment"}) => createBillingPayment(billingId, payment))({
+      const payment = {
         amount: roundToTwoDecimals(amount),
         paid_at: newPaymentDate || getLocalDateInputValue(),
-        kind: "payment",
-      });
-      if (!savedPayment) throw new Error("payment save failed");
+        kind: "payment" as const,
+      };
+      if (paymentAdapter) await paymentAdapter.create(payment, paymentKey.current());
+      else await createBillingPayment(billingId, payment, paymentKey.current());
+      paymentKey.renew();
 
       const refreshed = await refreshPaymentState();
       if (refreshed) {
@@ -288,7 +300,11 @@ export function BillingTab({
       setNewPaymentDate(getLocalDateInputValue());
       toast.success(t("orderGroupPaymentSaved"));
     } catch (error) {
-      toast.error(t("orderGroupPaymentError"));
+      const alreadyRecorded = hasCode(error, "request_key_reused");
+      if (alreadyRecorded || hasCode(error, "payment_removed")) paymentKey.renew();
+      toast.error(t(alreadyRecorded ? "orderGroupPaymentAlreadyRecorded" : maybeStored(error) ? "orderGroupPaymentUnknown" : "orderGroupPaymentError"));
+      // Show what is stored before another attempt.
+      await refreshPaymentState();
     } finally {
       setSavingNewPayment(false);
     }
@@ -452,6 +468,8 @@ export function BillingTab({
     field: keyof OrderLineItem,
     value: string,
   ) => {
+    // A minus sign alone is the start of an amount, not an empty one.
+    if (value.trim() === "-" && field !== "description" && field !== "sku" && field !== "supplied_by") return;
     setOrderLineItems((prev) =>
       prev.map((item) => {
         if (item.id === id) {
@@ -464,7 +482,8 @@ export function BillingTab({
           const updatedItem = { ...item, manually_edited: true };
           const numericFields = ["price", "quantity", "discount", "discount_percent"];
           if (numericFields.includes(field)) {
-            (updatedItem as any)[field] = parseNumberInput(value);
+            // A cleared amount is saved as zero; left out, the stored one would come back.
+            (updatedItem as any)[field] = parseNumberInput(value) ?? (field === "discount_percent" ? null : 0);
           } else if (field === "supplied") {
             (updatedItem as any)[field] = value === "true";
           } else {
@@ -481,7 +500,8 @@ export function BillingTab({
             if (field === "discount") updatedItem.discount_percent = null;
             if (updatedItem.discount_percent) {
               updatedItem.discount_percent = Math.min(100, Math.max(0, updatedItem.discount_percent));
-              updatedItem.discount = roundToTwoDecimals(price * quantity * updatedItem.discount_percent / 100);
+              // A negative price is money off by itself; no percentage applies to it.
+              updatedItem.discount = Math.max(0, roundToTwoDecimals(price * quantity * updatedItem.discount_percent / 100));
             } else if (field === "discount_percent") updatedItem.discount = 0;
             const discount = toSafeNumber(updatedItem.discount);
             updatedItem.line_total = roundToTwoDecimals(
@@ -568,6 +588,7 @@ export function BillingTab({
       recentPayments={paymentHistory}
       formatCurrency={formatCurrency}
       formatDate={formatPaymentDate}
+      status={paymentHistoryFailed ? <LoadError message={t("orderGroupPaymentHistoryError")} onRetry={() => void refreshPaymentState()} /> : undefined}
       terminal={isPaymentDropdownOpen && billingFormData.id && billingCurrency === "ILS" ? <TerminalPaymentPanel
         key={billingFormData.id} billingId={billingFormData.id} amount={newPaymentAmount}
         chargeDisabled={!canPay || terminalChargeDisabled || savingNewPayment} formatCurrency={formatCurrency}
@@ -590,6 +611,8 @@ export function BillingTab({
           <div className="flex items-center justify-center py-8">
             <Loader2 className="h-5 w-5 animate-spin" />
           </div>
+        ) : paymentHistoryFailed ? (
+          <LoadError message={t("orderGroupPaymentHistoryError")} onRetry={() => void refreshPaymentState()} />
         ) : paymentHistory.length > 0 ? (
           <div className="overflow-hidden rounded-md border">
             <table className="w-full text-sm">

@@ -1,4 +1,5 @@
 import { Client } from "@/lib/db/schema-interface"
+import { SaveStopped } from "@/lib/save-error-message"
 import type { AppLocale } from "@/localization/locale"
 
 export const CLIENT_HEALTH_FUNDS: Record<string, string[]> = {
@@ -63,14 +64,34 @@ export function normalizeClientForDraft(client: Client): Client {
   })
 }
 
-export function buildClientUpdatePayload(serverClient: Client, draftClient: Client): Client {
-  return trimClientStrings({
-    ...serverClient,
-    ...draftClient,
-    gender: normalizeGender(draftClient.gender),
-    health_fund: normalizeHealthFund(draftClient.health_fund),
-    status: normalizeFreeText(draftClient.status),
-  })
+/** The client fields a form can change. */
+const CLIENT_FIELDS = [
+  "first_name", "last_name", "gender", "national_id", "date_of_birth", "health_fund", "status",
+  "address_city", "address_street", "address_number", "postal_code",
+  "phone_home", "phone_work", "phone_mobile", "additional_phone", "fax", "email",
+  "service_center", "file_creation_date", "membership_end", "service_end", "price_list", "discount_percent",
+  "blocked_checks", "blocked_credit", "send_notifications", "sorting_group", "referring_party", "file_location",
+  "occupation", "notes", "hidden_note", "profile_picture", "family_id", "family_role",
+] as const
+
+/** The client form as it is sent: trimmed, with stored option values and a numeric discount, or null when empty. */
+export function clientFormValues(client: Client): Client {
+  const values = normalizeClientForDraft(client) as Record<string, unknown>
+  for (const field of CLIENT_FIELDS) if (values[field] === "") values[field] = null
+  if (typeof values.discount_percent === "string") values.discount_percent = Number(values.discount_percent)
+  return values as Client
+}
+
+/** What the user changed. Old spellings of a gender or health fund, shown in their current form, are not an edit. */
+export function changedClientFields(loaded: Client, draft: Client) {
+  const before = clientFormValues(loaded)
+  const after = clientFormValues(draft)
+  return { draft: after, fields: CLIENT_FIELDS.filter(field => (before[field] ?? null) !== (after[field] ?? null)) }
+}
+
+/** The client discount is stored as a whole number. Anything else is named, so it never blocks the form unexplained. */
+export function requireWholeDiscount(client: Client) {
+  if (client.discount_percent != null && !Number.isInteger(client.discount_percent)) throw new SaveStopped("clientRecords.wholeDiscount")
 }
 
 export function shouldClearStatusForHealthFund(status: unknown, healthFund: unknown) {

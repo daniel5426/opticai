@@ -1,7 +1,7 @@
 from security.scope import record_filter
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy.orm import Session
-from typing import List, Optional
+from typing import Annotated, List, Optional
 from database import get_db
 from models import MedicalLog, Client, User, Clinic
 from sqlalchemy import func
@@ -12,7 +12,10 @@ from security.scope import (
     get_record_clinic_ids,
     get_scoped_client,
     get_scoped_medical_log,
+    resolve_company_id,
 )
+from services.field_changes import changed_fields, lock_record
+from services.request_keys import claim_request
 from services.trash_service import move_to_trash
 
 router = APIRouter(prefix="/medical-logs", tags=["medical-logs"])
@@ -22,10 +25,16 @@ def create_medical_log(
     medical_log: MedicalLogCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    idempotency_key: Annotated[Optional[str], Header(alias="Idempotency-Key")] = None,
 ):
+    claim = claim_request(db, resolve_company_id(db, current_user), "medical_log", idempotency_key, medical_log)
+    if claim.record_id:
+        return get_scoped_medical_log(db, current_user, claim.record_id)
     payload = apply_clinic_user_scope(db, current_user, medical_log.dict())
     db_medical_log = MedicalLog(**payload)
     db.add(db_medical_log)
+    db.flush()
+    claim.record_id = db_medical_log.id
     db.commit()
     db.refresh(db_medical_log)
     # bump client_updated_date and clear ai_medical_state to avoid stale AI
@@ -81,8 +90,8 @@ def update_medical_log(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    db_medical_log = get_scoped_medical_log(db, current_user, medical_log_id)
-    update_fields = medical_log.dict(exclude_unset=True)
+    db_medical_log = lock_record(db, get_scoped_medical_log(db, current_user, medical_log_id))
+    update_fields = changed_fields(db_medical_log, medical_log)
     if update_fields:
         candidate = {
             "client_id": db_medical_log.client_id,
@@ -90,7 +99,7 @@ def update_medical_log(
             "user_id": db_medical_log.user_id,
         }
         candidate.update({k: update_fields[k] for k in candidate.keys() & update_fields.keys()})
-        scoped = apply_clinic_user_scope(db, current_user, candidate)
+        scoped = apply_clinic_user_scope(db, current_user, candidate, current_client_id=db_medical_log.client_id)
         for key in ("client_id", "clinic_id", "user_id"):
             if key in update_fields:
                 update_fields[key] = scoped[key]

@@ -36,3 +36,26 @@ it('keeps old restore notifications functional and does not invalidate unrelated
   expect(affectedQuery(['exam-page-data',9],change)).toBe(true);
   expect(affectedQuery(['exam-page-data',10],change)).toBe(false);
 });
+
+it('refreshes every section of both files after a merge, and nothing after a duplicate check', () => {
+  vi.useFakeTimers();
+  const events: CustomEvent[] = [];
+  const handler = (event: Event) => events.push(event as CustomEvent);
+  window.addEventListener(RECORDS_CHANGED, handler);
+  notifyRecordWrite('/clients/duplicates', { method: 'POST', body: '{}' }, { items: [] });
+  vi.runAllTimers();
+  expect(events).toHaveLength(0);
+
+  notifyRecordWrite('/clients/merge', { method: 'POST', body: JSON.stringify({ canonical_client_id: 2, duplicate_client_ids: [1] }) },
+    { canonical_client_id: 2, merged_client_ids: [1] });
+  vi.runAllTimers();
+  window.removeEventListener(RECORDS_CHANGED, handler);
+  const change = events[0].detail;
+  for (const id of [1, 2]) {
+    for (const section of [[], ['exams', 'exam'], ['orders'], ['appointments'], ['medical-logs'], ['files'], ['referrals']]) {
+      expect(affectedQuery(['client', id, 9, ...section], change, 9)).toBe(true);
+    }
+  }
+  expect(affectedQuery(['client', 3, 9, 'orders'], change, 9)).toBe(false);
+  for (const family of ['appointments', 'referrals', 'files', 'exams'] as const) expect(affectsFamily(events[0], family)).toBe(true);
+});

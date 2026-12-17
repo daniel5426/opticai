@@ -6,11 +6,14 @@ import { IconPlus, IconEdit, IconTrash } from "@tabler/icons-react"
 import { User } from "@/lib/db/schema-interface"
 import { getRoleBadgeVariant, getRoleLabel } from "@/lib/role-levels"
 import { useAppLocale } from "@/localization/use-app-locale"
+import { LoadError } from "@/components/LoadError"
 
 interface UsersTabProps {
   users: User[]
   currentUser: User | null
   usersLoading: boolean
+  loadFailed?: boolean
+  onRetry?: () => void
   onCreateUser: () => void
   onEditUser: (user: User) => void
   onDeleteUser: (userId: number) => void
@@ -21,6 +24,8 @@ export function UsersTab({
   users, 
   currentUser, 
   usersLoading, 
+  loadFailed,
+  onRetry,
   onCreateUser, 
   onEditUser, 
   onDeleteUser 
@@ -53,7 +58,7 @@ export function UsersTab({
             <div className="flex justify-center py-8">
               <div className="w-6 h-6 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
             </div>
-          ) : (
+          ) : loadFailed ? <LoadError onRetry={onRetry} /> : (
             <div className="space-y-4">
               {users.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">

@@ -1,10 +1,11 @@
 from security.scope import record_filter
 import base64
+from hashlib import sha256
 from pathlib import Path
-from typing import List, Optional
+from typing import Annotated, List, Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File as FastAPIFile, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File as FastAPIFile, Form, Header, HTTPException, Query, UploadFile
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
@@ -18,8 +19,11 @@ from security.scope import (
     normalize_record_clinic,
     get_scoped_client,
     get_scoped_file,
+    get_writable_client,
 )
+from services.field_changes import changed_fields, lock_record
 from services.file_storage_service import FileStorageService, get_file_storage_service
+from services.request_keys import claim_request
 from services.trash_service import move_to_trash
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions
 from utils.client_field_search import ClientFieldSearch, client_field_conditions, client_field_params
@@ -258,8 +262,9 @@ async def create_file(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     storage: FileStorageService = Depends(get_file_storage_service),
+    idempotency_key: Annotated[Optional[str], Header(alias="Idempotency-Key")] = None,
 ):
-    scoped_client = get_scoped_client(db, current_user, client_id)
+    scoped_client = get_writable_client(db, current_user, client_id)
     if clinic_id is None:
         clinic_id = current_user.clinic_id or scoped_client.clinic_id
     clinic_id = normalize_record_clinic(db, current_user, clinic_id)
@@ -270,6 +275,11 @@ async def create_file(
     if not file_bytes:
         raise HTTPException(status_code=422, detail="File is empty")
 
+    claim = claim_request(db, scoped_client.company_id, "file", idempotency_key, {
+        "client_id": client_id, "clinic_id": clinic_id, "file_name": display_name, "notes": notes or "",
+        "content": sha256(file_bytes).hexdigest()})
+    if claim.record_id:
+        return get_scoped_file(db, current_user, claim.record_id)
     bucket = config.settings.SUPABASE_BUCKET or "opticai"
     storage_key = f"clinics/{clinic_id}/clients/{scoped_client.id}/files/{uuid4().hex}.{object_extension}"
     storage.upload(bucket, storage_key, file_bytes, content_type)
@@ -289,6 +299,8 @@ async def create_file(
     )
     try:
         db.add(db_file)
+        db.flush()
+        claim.record_id = db_file.id
         db.commit()
         db.refresh(db_file)
         bump_client_updated_date(db, db_file.client_id)
@@ -425,8 +437,8 @@ def update_file(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    db_file = get_scoped_file(db, current_user, file_id)
-    payload = file.model_dump(exclude_unset=True)
+    db_file = lock_record(db, get_scoped_file(db, current_user, file_id))
+    payload = changed_fields(db_file, file)
     if "file_name" in payload:
         db_file.file_name = normalize_file_name(payload["file_name"])
     if "notes" in payload:

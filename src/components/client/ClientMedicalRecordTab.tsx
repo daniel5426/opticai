@@ -15,7 +15,13 @@ import {
   createMedicalLog as createMedicalLogApi,
   updateMedicalLog as updateMedicalLogApi,
   deleteMedicalLog as deleteMedicalLogApi,
+  getMedicalLogsByClientId,
 } from "@/lib/db/medical-logs-db";
+import { LoadError } from "@/components/LoadError";
+import { ClientMergedNotice } from "@/components/client/ClientMergedNotice";
+import { changedFields } from "@/lib/field-changes";
+import { saveRecordChanges } from "@/lib/client-records";
+import { mergedIntoClient, requireValidDates, saveErrorMessage } from "@/lib/save-error-message";
 import { MedicalLog } from "@/lib/db/schema-interface";
 import { useUser } from "@/contexts/UserContext";
 import { DateInput } from "@/components/ui/date";
@@ -31,10 +37,15 @@ import { CustomModal } from "@/components/ui/custom-modal";
 import { useTranslation } from "react-i18next";
 
 const EMPTY_MEDICAL_LOGS: MedicalLog[] = [];
+const NOTE_FIELDS = ["log", "log_date"] as const;
 
 type MedicalRecord = MedicalLog & {
   isEditing?: boolean;
   uiKey?: number;
+  /** The note as it was when it was opened for editing. */
+  loaded?: MedicalLog;
+  /** Sent with a new note, so a repeated save never stores it twice. */
+  requestKey?: string;
 };
 
 interface ClientMedicalRecordTabProps {
@@ -48,8 +59,8 @@ export const hasUnsavedMedicalRecords = (records: MedicalRecord[], saved: Medica
   return records.some((record) => {
     if (!record.isEditing || record.id === undefined) return false;
     if (record.id < 0) return Boolean(record.log?.trim());
-    const original = savedById.get(record.id);
-    return !original || (original.log || "") !== (record.log || "") || (original.log_date || "") !== (record.log_date || "");
+    const original = record.loaded ?? savedById.get(record.id);
+    return !original || Boolean(changedFields(original, record, NOTE_FIELDS));
   });
 };
 
@@ -92,6 +103,9 @@ export const ClientMedicalRecordTab = ({
   const [records, setRecords] = useState<MedicalRecord[]>([]);
   const [tempIdCounter, setTempIdCounter] = useState(-1);
   const [recordToDelete, setRecordToDelete] = useState<MedicalRecord | null>(null);
+  const [mergedInto, setMergedInto] = useState<number | null>(null);
+  const recordsRef = useRef(records);
+  recordsRef.current = records;
 
   const recordsClientRef = useRef(clientIdNum);
   const savingRecords = useRef(new Set<number>());
@@ -101,6 +115,7 @@ export const ClientMedicalRecordTab = ({
 
   useEffect(() => {
     const sameClient = recordsClientRef.current === clientIdNum;
+    if (!sameClient) setMergedInto(null);
     recordsClientRef.current = clientIdNum;
     const sortedLogs = [...medicalLogs].sort((a, b) => {
       const dateA = new Date(a.log_date || "").getTime();
@@ -145,6 +160,7 @@ export const ClientMedicalRecordTab = ({
       log_date: new Date().toISOString().split("T")[0],
       log: "",
       isEditing: true,
+      requestKey: crypto.randomUUID(),
     };
     setRecords((prev) => {
       const updatedRecords = [newRecord, ...prev];
@@ -161,74 +177,53 @@ export const ClientMedicalRecordTab = ({
   };
 
   const saveRecord = async (id: number) => {
-    const record = records.find((r) => r.id === id);
-    if (!record || savingRecords.current.has(id) || saveController.busy.current) return;
-    const original = medicalLogs.find(row => row.id === id);
-    if (id > 0 && original?.log === record.log && original?.log_date === record.log_date) return;
+    if (savingRecords.current.has(id) || saveController.busy.current) return;
     setStatusRecordId(id);
     savingRecords.current.add(id);
     setSavingRecordIds([...savingRecords.current]);
 
     try {
       await saveController.run(async () => {
-      if (id < 0) {
-        const newLog = await createMedicalLogApi({
-          client_id: Number(clientId),
-          clinic_id: currentClinic?.id,
-          log_date: record.log_date || new Date().toISOString().split("T")[0],
-          log: record.log || "",
-        });
-
-        if (newLog) {
-          setRecords((prev) => {
-            const replaced = prev.map((r) =>
-              r.id === id ? { ...newLog, uiKey: record.uiKey ?? id, isEditing: true } : r,
-            );
-            return replaced;
-          });
+        // Read here: saving first commits a date that is still being typed.
+        const record = recordsRef.current.find((r) => r.id === id);
+        if (!record) return;
+        requireValidDates();
+        const showSaved = (saved: MedicalLog) => setRecords((prev) =>
+          prev.map((r) => r.id === id ? { ...saved, uiKey: record.uiKey ?? id, isEditing: true, loaded: saved } : r),
+        );
+        if (id < 0) {
+          const newLog = await createMedicalLogApi({
+            client_id: clientIdNum,
+            clinic_id: currentClinic?.id,
+            log_date: record.log_date || new Date().toISOString().split("T")[0],
+            log: record.log || "",
+          }, record.requestKey);
+          showSaved(newLog);
           queryClient.setQueryData<MedicalLog[]>(queryKey, (current) =>
             upsertQueryItemById(current, newLog),
           );
-          setStatusRecordId(newLog.id!);
+          if (recordsClientRef.current === clientIdNum) setStatusRecordId(newLog.id!);
           toast.success("הרשומה נשמרה בהצלחה");
-        } else {
-          setRecords((prev) =>
-            prev.map((r) => (r.id === id ? { ...r, isEditing: true } : r)),
-          );
-          throw new Error('save_failed');
+          return;
         }
-      } else {
-        const updatedLog = await updateMedicalLogApi({
-          id: record.id,
-          client_id: record.client_id,
-          log_date: record.log_date,
-          log: record.log,
+        const loaded = record.loaded ?? medicalLogs.find((log) => log.id === id)!;
+        if (!changedFields(loaded, record, NOTE_FIELDS)) return;
+        const updatedLog = await saveRecordChanges<MedicalLog>({
+          base: loaded,
+          draft: record,
+          fields: NOTE_FIELDS,
+          send: (body) => updateMedicalLogApi(id, body),
+          load: async () => (await getMedicalLogsByClientId(clientIdNum)).find((log) => log.id === id),
         });
-
-        if (updatedLog) {
-          setRecords((prev) => {
-            const updatedList = prev.map((r) =>
-              r.id === id ? { ...updatedLog, uiKey: record.uiKey, isEditing: true } : r,
-            );
-            return updatedList;
-          });
-          queryClient.setQueryData<MedicalLog[]>(queryKey, (current) =>
-            replaceQueryItemById(current, updatedLog),
-          );
-          toast.success("הרשומה עודכנה בהצלחה");
-        } else {
-          setRecords((prev) =>
-            prev.map((r) => (r.id === id ? { ...r, isEditing: true } : r)),
-          );
-          throw new Error('save_failed');
-        }
-      }
+        showSaved(updatedLog);
+        queryClient.setQueryData<MedicalLog[]>(queryKey, (current) =>
+          replaceQueryItemById(current, updatedLog),
+        );
+        toast.success("הרשומה עודכנה בהצלחה");
       });
     } catch (error) {
-      setRecords((prev) =>
-        prev.map((r) => (r.id === id ? { ...r, isEditing: true } : r)),
-      );
-      toast.error("שגיאה בשמירת הרשומה");
+      if (recordsClientRef.current === clientIdNum) setMergedInto(mergedIntoClient(error));
+      toast.error(saveErrorMessage(error, "שגיאה בשמירת הרשומה"));
     } finally {
       savingRecords.current.delete(id);
       setSavingRecordIds([...savingRecords.current]);
@@ -247,7 +242,7 @@ export const ClientMedicalRecordTab = ({
   const editRecord = (id: number) => {
     setRecords(
       records.map((record) =>
-        record.id === id ? { ...record, isEditing: true } : record,
+        record.id === id ? { ...record, isEditing: true, loaded: record } : record,
       ),
     );
   };
@@ -258,15 +253,14 @@ export const ClientMedicalRecordTab = ({
         setRecords((prev) => prev.filter((record) => record.id !== id));
         toast.success(t("trashDraftRemoved"));
       } else {
-        const previous = records;
-        setRecords((prev) => prev.filter((record) => record.id !== id));
+        // Other notes may be typed in meanwhile, so the list is not put back after a refusal.
         const success = await deleteMedicalLogApi(id);
         if (success) {
+          setRecords((prev) => prev.filter((record) => record.id !== id));
           queryClient.setQueryData<MedicalLog[]>(queryKey, (current) =>
             removeQueryItemById(current, id),
           );
         } else {
-          setRecords(previous);
           toast.error("שגיאה במחיקת הרשומה");
         }
       }
@@ -310,9 +304,11 @@ export const ClientMedicalRecordTab = ({
         </Button>}
       />
 
+      {mergedInto && <ClientMergedNotice clientId={mergedInto} />}
+      {medicalLogsQuery.isError && !medicalLogsQuery.data && <LoadError onRetry={() => void medicalLogsQuery.refetch()} />}
       {medicalLogsQuery.isLoading ? (
         <MedicalRecordsSkeleton direction={direction} />
-      ) : records.length === 0 ? (
+      ) : records.length === 0 ? (medicalLogsQuery.isError ? null :
         <div className="text-muted-foreground py-10 text-center" dir={direction}>
           אין רשומות רפואיות להצגה. לחץ על "הוספת רשומה חדשה" כדי להתחיל.
         </div>

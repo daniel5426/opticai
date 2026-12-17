@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useUser } from "@/contexts/UserContext"
 import { SiteHeader } from "@/components/site-header"
+import { LoadError } from "@/components/LoadError"
 import { ExamLayoutsTable } from "@/components/exam-layouts-table"
 import { getAllExamLayouts } from "@/lib/db/exam-layouts-db"
 import type { ExamLayout, ExamLayoutActivations } from "@/lib/db/schema-interface"
@@ -26,6 +27,7 @@ export default function ExamLayoutsPage() {
   const navigate = useNavigate()
   const [catalog, setCatalog] = useState<{ clinicId?: number; layouts: ExamLayout[] }>()
   const [refreshCounter, setRefreshCounter] = useState(0)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [searchInput, setSearchInput] = useState(search.q)
   const columnFilters = useMemo(() => parseColumnFilters(search.filters), [search.filters])
   const clinicFilter = useCompanyClinicFilter(false, columnFilters.clinic)
@@ -82,8 +84,11 @@ export default function ExamLayoutsPage() {
 
   useEffect(() => {
     let cancelled = false
+    setLoadFailed(false)
     void getAllExamLayouts(clinicId).then((layouts) => {
       if (!cancelled) setCatalog({ clinicId, layouts })
+    }, () => {
+      if (!cancelled) setLoadFailed(true)
     })
     return () => { cancelled = true }
   }, [clinicId, refreshCounter])
@@ -118,7 +123,8 @@ export default function ExamLayoutsPage() {
           </div>
         )}
         <ClinicFilterDefault clinicId={clinicFilter.currentClinicId}>
-        {catalog && catalog.clinicId === clinicId && <ExamLayoutsTable
+        {loadFailed ? <LoadError onRetry={() => setRefreshCounter((count) => count + 1)} /> :
+        catalog && catalog.clinicId === clinicId && <ExamLayoutsTable
           key={clinicId}
           data={catalog.layouts}
           clinicId={clinicId}

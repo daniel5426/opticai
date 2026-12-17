@@ -1,4 +1,5 @@
 import * as React from "react";
+import { flushSync } from "react-dom";
 
 import { Input } from "@/components/ui/input";
 import {
@@ -10,6 +11,8 @@ import { Calendar } from "@/components/ui/calendar";
 import { useAppLocale } from "@/localization/use-app-locale";
 import { getDateLocale } from "@/localization/date-locale";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { inputSyncManager } from "@/lib/input-sync-manager";
 
 /**
  * Puts in the slashes of DD/MM/YYYY as the user types digits ("230226" shows "23/02/26").
@@ -43,6 +46,10 @@ interface DateInputProps {
   disabled?: boolean;
   dir?: "rtl" | "ltr";
   "aria-label"?: string;
+  /** The field may be emptied. Otherwise an emptied field returns to its saved date. */
+  clearable?: boolean;
+  /** For a date of birth: a two-digit year never lands in the future. */
+  past?: boolean;
 }
 
 export function DateInput({
@@ -53,11 +60,14 @@ export function DateInput({
   disabled = false,
   dir,
   "aria-label": ariaLabel,
+  clearable = false,
+  past = false,
 }: DateInputProps) {
   const { locale, direction } = useAppLocale();
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = React.useState(false);
   const [textValue, setTextValue] = React.useState<string>("");
+  const [isInvalid, setIsInvalid] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   const formatDateToString = (date: Date): string => {
@@ -110,18 +120,14 @@ export function DateInput({
     return parsed;
   };
 
+  const savedDate = value ? parseKnownDateString(value) : null;
+  const savedText = savedDate ? formatDateToString(savedDate) : "";
+
+  // Turning editing off drops text that was never a date.
   React.useEffect(() => {
-    if (value) {
-      const parsedDate = parseKnownDateString(value);
-      if (parsedDate) {
-        setTextValue(formatDateToString(parsedDate));
-      } else {
-        setTextValue("");
-      }
-    } else {
-      setTextValue("");
-    }
-  }, [value]);
+    setTextValue(savedText);
+    setIsInvalid(false);
+  }, [value, disabled]);
 
   const parseDateFromText = (
     text: string,
@@ -156,6 +162,7 @@ export function DateInput({
 
       if (year < 100) {
         year += 2000;
+        if (past && new Date(year, month - 1, day) > new Date()) year -= 100;
       }
 
       if (
@@ -181,37 +188,53 @@ export function DateInput({
     return null;
   };
 
+  const textRef = React.useRef(textValue);
+  textRef.current = textValue;
+
+  const emit = (next: string) => {
+    onChange({ target: { name, value: next } } as React.ChangeEvent<HTMLInputElement>);
+  };
+
+  /** Hands the typed text to the form. Text that is not a date stays in the field and is reported. */
+  const commit = (report: boolean) => {
+    const text = textRef.current;
+    const parsed = parseDateFromText(text);
+    if (!parsed && text.trim()) {
+      setIsInvalid(true);
+      if (report || !isInvalid) toast.error(t("clientRecords.invalidDate", { text: `\u2066${text}\u2069` }), { id: "invalid-date" });
+      return;
+    }
+    inputSyncManager.unregister(sync);
+    setIsInvalid(false);
+    if (!parsed) {
+      if (clearable && savedText) emit("");
+      else setTextValue(savedText);
+      return;
+    }
+    setTextValue(formatDateToString(parsed.date));
+    emit(parsed.isoString);
+  };
+  const commitRef = React.useRef(commit);
+  commitRef.current = commit;
+  const isDirtyRef = React.useRef((): boolean => false);
+  isDirtyRef.current = () => textRef.current !== savedText;
+  // Saving with the keyboard leaves the cursor in the field, so the typed text is handed over on request as well,
+  // before the save reads the form.
+  const sync = React.useRef(() => flushSync(() => commitRef.current(true))).current;
+  React.useEffect(() => () => inputSyncManager.unregister(sync), [sync]);
+  React.useEffect(() => {
+    if (textValue === savedText || disabled) inputSyncManager.unregister(sync);
+    else inputSyncManager.register(sync, () => isDirtyRef.current());
+  }, [disabled, savedText, sync, textValue]);
+
   const handleTextChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newText = e.target.value;
+    setIsInvalid(false);
     // While deleting, keep what is left so a slash can be erased.
     setTextValue(newText.length < textValue.length ? newText : formatTypedDate(newText));
   };
 
-  const handleTextBlur = () => {
-    const parsed = parseDateFromText(textValue);
-    if (parsed) {
-      const formattedString = formatDateToString(parsed.date);
-      setTextValue(formattedString);
-      const syntheticEvent = {
-        target: {
-          name,
-          value: parsed.isoString,
-        },
-      } as React.ChangeEvent<HTMLInputElement>;
-      onChange(syntheticEvent);
-    } else {
-      if (value) {
-        const parsedDate = parseKnownDateString(value);
-        if (parsedDate) {
-          setTextValue(formatDateToString(parsedDate));
-        } else {
-          setTextValue("");
-        }
-      } else {
-        setTextValue("");
-      }
-    }
-  };
+  const handleTextBlur = () => commit(false);
 
   const handleCalendarSelect = (date: Date | undefined) => {
     if (date) {
@@ -219,23 +242,12 @@ export function DateInput({
       const month = date.getMonth() + 1;
       const day = date.getDate();
       const isoString = `${year}-${month.toString().padStart(2, "0")}-${day.toString().padStart(2, "0")}`;
-      const syntheticEvent = {
-        target: {
-          name,
-          value: isoString,
-        },
-      } as React.ChangeEvent<HTMLInputElement>;
-      onChange(syntheticEvent);
+      emit(isoString);
       setIsOpen(false);
     }
   };
 
-  const selectedDate = value
-    ? (() => {
-        const parsedDate = parseKnownDateString(value);
-        return parsedDate || undefined;
-      })()
-    : undefined;
+  const selectedDate = savedDate || undefined;
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -246,6 +258,7 @@ export function DateInput({
           id={name}
           name={name}
           aria-label={ariaLabel}
+          aria-invalid={isInvalid || undefined}
           dir={dir ?? "ltr"}
           center
           inputMode="numeric"

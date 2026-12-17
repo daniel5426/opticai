@@ -44,11 +44,14 @@ export function ExamLoadingState({
 }
 
 interface ExamNotFoundStateProps {
+  /** Shown instead when the exam exists but could not be loaded. */
+  error?: React.ReactNode;
   activeTab: string;
   onTabChange: (value: string) => void;
 }
 
 export function ExamNotFoundState({
+  error,
   activeTab,
   onTabChange,
 }: ExamNotFoundStateProps) {
@@ -62,7 +65,7 @@ export function ExamNotFoundState({
       />
       <ClientSpaceLayout>
         <div className="flex h-full flex-col items-center justify-center">
-          <h1 className="text-2xl">{t("examNotFound")}</h1>
+          {error ?? <h1 className="text-2xl">{t("examNotFound")}</h1>}
         </div>
       </ClientSpaceLayout>
     </>

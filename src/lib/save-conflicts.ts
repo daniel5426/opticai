@@ -8,7 +8,10 @@ export interface SaveConflict {
 export type ConflictChoice = 'mine' | 'theirs';
 export type ConflictChoices = Record<string, ConflictChoice>;
 
-type Asker = (conflicts: SaveConflict[]) => Promise<ConflictChoices | null>;
+/** Why the values differ: another computer saved the record, or an older copy is being restored over it. */
+export type ConflictCause = 'saved' | 'restore';
+
+type Asker = (conflicts: SaveConflict[], cause: ConflictCause) => Promise<ConflictChoices | null>;
 let asker: Asker | null = null;
 
 export function registerConflictDialog(next: Asker): () => void {
@@ -16,7 +19,7 @@ export function registerConflictDialog(next: Asker): () => void {
   return () => { if (asker === next) asker = null; };
 }
 
-/** Two people changed the same field. Shows both values and returns the choice per key, or null when cancelled. */
-export function askSaveConflicts(conflicts: SaveConflict[]): Promise<ConflictChoices | null> {
-  return asker ? asker(conflicts) : Promise.resolve(null);
+/** The same field has two values. Shows both and returns the choice per key, or null when cancelled. */
+export function askSaveConflicts(conflicts: SaveConflict[], cause: ConflictCause = 'saved'): Promise<ConflictChoices | null> {
+  return asker ? asker(conflicts, cause) : Promise.resolve(null);
 }

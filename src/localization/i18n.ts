@@ -11,6 +11,8 @@ import scannerTranslations from "./scanner.json";
 import campaignTranslations from "./campaigns.json";
 import clientMessageTranslations from "./client-messages.json";
 import saveStatusTranslations from "./save-status.json";
+import recoveryTranslations from "./recovery.json";
+import settingsSaveTranslations from "./settings-save.json";
 import contactLensDetailsTranslations from "./contact-lens-details.json";
 import clientContactTranslations from "./client-contact.json";
 import examPreviewTranslations from "./exam-preview.json";
@@ -18,6 +20,7 @@ import discountTranslations from "./discounts.json";
 import barcodeTranslations from "./barcode.json";
 import tableExportTranslations from "../../backend/services/table_export_copy.json";
 import companyClientTranslations from "./company-clients.json";
+import clientRecordTranslations from "./client-records.json";
 import supplyTranslations from "./supply.json";
 import billingTranslations from "./billing.json";
 import examListTranslations from "./exam-list.json";
@@ -1471,8 +1474,19 @@ for (const [language, translations] of Object.entries(contactLensDetailsTranslat
   i18n.addResourceBundle(language, "translation", { contactLensDetails: translations }, true, true);
 }
 
+for (const [language, translations] of Object.entries(recoveryTranslations)) {
+  i18n.addResourceBundle(language, "translation", { recovery: translations }, true, true);
+}
 for (const [language, translations] of Object.entries(saveStatusTranslations)) {
   i18n.addResourceBundle(language, "translation", { saveStatus: translations }, true, true);
+}
+
+for (const [language, translations] of Object.entries(clientRecordTranslations)) {
+  i18n.addResourceBundle(language, "translation", { clientRecords: translations }, true, true);
+}
+
+for (const [language, translations] of Object.entries(settingsSaveTranslations)) {
+  i18n.addResourceBundle(language, "translation", { settingsSave: translations }, true, true);
 }
 
 for (const [language, translations] of Object.entries(campaignTranslations)) {

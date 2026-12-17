@@ -52,6 +52,7 @@ const FULL_DATA_NAME = "כל הנתונים";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LoadError } from "@/components/LoadError";
 
 export function ExamPreviewModal({
   isOpen,
@@ -64,6 +65,7 @@ export function ExamPreviewModal({
 }: ExamPreviewModalProps) {
   const { t, i18n } = useTranslation();
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [examData, setExamData] = useState<any>(null);
   const [activeInstanceId, setActiveInstanceId] = useState<number | null>(null);
   const [layoutTabs, setLayoutTabs] = useState<LayoutTab[]>([]);
@@ -173,6 +175,7 @@ export function ExamPreviewModal({
 
   const loadData = async (id: number) => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const pageData = await getExamPageData(id);
       if (pageData) {
@@ -218,6 +221,7 @@ export function ExamPreviewModal({
       }
     } catch (error) {
       console.error("Error loading preview data:", error);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -341,6 +345,8 @@ export function ExamPreviewModal({
           <Loader2 className="text-primary h-8 w-8 animate-spin" />
           <p className="text-muted-foreground">טוען נתונים...</p>
         </div>
+      ) : loadFailed ? (
+        <LoadError className="py-20" onRetry={() => { if (examId) void loadData(examId); }} />
       ) : (
         <div className="space-y-6 pb-6" dir="ltr">
           {/* Cards Container */}

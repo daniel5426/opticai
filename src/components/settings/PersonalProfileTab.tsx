@@ -34,7 +34,8 @@ const PRESET_COLORS = [
 interface PersonalProfileTabProps {
   personalProfile: Partial<User>
   currentUser: User | null
-  emailError: string | null
+  nameError?: string
+  emailError?: string
   onProfileChange: (field: keyof User, value: any) => void
   onProfilePictureRemove: () => void
 }
@@ -42,6 +43,7 @@ interface PersonalProfileTabProps {
 export function PersonalProfileTab({
   personalProfile,
   currentUser,
+  nameError,
   emailError,
   onProfileChange,
   onProfilePictureRemove,
@@ -174,9 +176,13 @@ export function PersonalProfileTab({
                     value={personalProfile.full_name || ''}
                     onChange={(e) => onProfileChange('full_name', e.target.value)}
                     placeholder="הזן שם מלא"
-                    className="text-right h-9"
+                    className={`text-right h-9 ${nameError ? 'border-red-500' : ''}`}
+                    aria-invalid={Boolean(nameError)}
                     dir="rtl"
                   />
+                  {nameError && (
+                    <div className="text-xs text-red-600 text-start">{nameError}</div>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="personal_email" className="text-right block text-sm">אימייל</Label>

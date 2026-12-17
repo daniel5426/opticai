@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAppLocale } from '@/localization/use-app-locale';
 import type { CampaignDraft, CampaignInsights } from '@/lib/campaigns';
 
-export function CampaignCardsGrid({items,insights,loading,emptyMessage,onOpen}:{items:CampaignDraft[];insights:Record<number,CampaignInsights>;loading:boolean;emptyMessage:string;onOpen:(campaign:CampaignDraft)=>void}) {
+export function CampaignCardsGrid({items,insights,loading,emptyMessage,onOpen}:{items:CampaignDraft[];insights:Record<number,CampaignInsights>;loading:boolean;emptyMessage:React.ReactNode;onOpen:(campaign:CampaignDraft)=>void}) {
   const {t}=useTranslation();
   const {direction,locale}=useAppLocale();
   const tr=(key:string)=>t(`campaign.${key}`);
@@ -31,6 +31,6 @@ export function CampaignCardsGrid({items,insights,loading,emptyMessage,onOpen}:{
         </span>
       </button>)}
     </div>
-    {!loading&&!items.length&&<p className="rounded-xl bg-card p-6 text-center text-sm text-muted-foreground shadow-sm">{emptyMessage}</p>}
+    {!loading&&!items.length&&<div className="rounded-xl bg-card p-6 text-center text-sm text-muted-foreground shadow-sm">{emptyMessage}</div>}
   </div>;
 }

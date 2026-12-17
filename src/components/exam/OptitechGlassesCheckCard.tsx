@@ -252,6 +252,7 @@ export function OptitechGlassesCheckCard({ isEditing, readField, writeField, rea
               {label("recheckDate")}
               <DateInput
                 name="optitech_recheck_date"
+                clearable
                 value={read(OPTITECH_GLASSES_SINGLE_FIELDS.recheckDate) || undefined}
                 onChange={(event) => write(OPTITECH_GLASSES_SINGLE_FIELDS.recheckDate, event.target.value)}
                 disabled={!isEditing}

@@ -11,7 +11,7 @@ const lists: Record<string, string[]> = { suppliers: ["Hoya"], "frame-suppliers"
 beforeEach(() => {
   api.getLookupTable.mockReset();
   api.getLookupTable.mockImplementation(async (table: string) =>
-    lists[table] ? { data: lists[table].map((name) => ({ name })) } : { error: "Not found" },
+    lists[table] ? { data: lists[table].map((name) => ({ name })) } : { error: "Invalid lookup type", status: 400 },
   );
 });
 

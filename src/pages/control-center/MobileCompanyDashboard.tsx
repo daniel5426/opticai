@@ -7,6 +7,7 @@ import {
 import { Bar, BarChart, ResponsiveContainer, Tooltip } from "recharts";
 import { useTranslation } from "react-i18next";
 
+import { LoadError } from "@/components/LoadError";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -41,7 +42,8 @@ type MobileCompanyDashboardProps = {
   weeklyData: CompanyAnalyticsResponse | null;
   loading: boolean;
   weeklyLoading: boolean;
-  error: string | null;
+  error: boolean;
+  onRetry: () => void;
   formatCurrency: (value: number) => string;
 };
 
@@ -126,6 +128,7 @@ export function MobileCompanyDashboard({
   loading,
   weeklyLoading,
   error,
+  onRetry,
   formatCurrency,
 }: MobileCompanyDashboardProps) {
   const { t } = useTranslation();
@@ -235,40 +238,42 @@ export function MobileCompanyDashboard({
         </div>
 
         {error ? (
-          <div className="border-destructive/25 bg-destructive/5 text-destructive rounded-xl border p-3 text-sm">
-            {t("mobileDashboardLoadError")}
-          </div>
+          <LoadError
+            className="border-destructive/25 bg-destructive/5 rounded-xl border"
+            message={t("mobileDashboardLoadError")}
+            onRetry={onRetry}
+          />
         ) : null}
 
         <section className="grid grid-cols-2 gap-3" aria-label={t("mobileDashboardKeyMetrics")}>
           <MetricCard
             featured
             label={t("mobileDashboardSales")}
-            value={formatCurrency(metrics.get("sales")?.value || 0)}
+            value={data ? formatCurrency(metrics.get("sales")?.value || 0) : "—"}
             metric={metrics.get("sales")}
             loading={loading}
           />
           <MetricCard
             label={t("mobileDashboardCollected")}
-            value={formatCurrency(metrics.get("collected")?.value || 0)}
+            value={data ? formatCurrency(metrics.get("collected")?.value || 0) : "—"}
             metric={metrics.get("collected")}
             loading={loading}
           />
           <MetricCard
             label={t("mobileDashboardOrders")}
-            value={compactNumber.format(metrics.get("orders")?.value || 0)}
+            value={data ? compactNumber.format(metrics.get("orders")?.value || 0) : "—"}
             metric={metrics.get("orders")}
             loading={loading}
           />
           <MetricCard
             label={t("mobileDashboardAppointmentsWeek")}
-            value={compactNumber.format(weeklyData?.activity.appointments || 0)}
+            value={weeklyData ? compactNumber.format(weeklyData.activity.appointments || 0) : "—"}
             metric={appointmentsMetric}
             loading={weeklyLoading}
           />
           <MetricCard
             label={t("mobileDashboardNewClientsWeek")}
-            value={compactNumber.format(weeklyData?.activity.new_clients || 0)}
+            value={weeklyData ? compactNumber.format(weeklyData.activity.new_clients || 0) : "—"}
             metric={newClientsMetric}
             loading={weeklyLoading}
           />
@@ -283,7 +288,7 @@ export function MobileCompanyDashboard({
               </div>
               {!weeklyLoading && (
                 <span className="bg-primary/8 text-primary rounded-md px-2 py-1 text-xs font-semibold tabular-nums">
-                  {weeklyData?.activity.appointments || 0}
+                  {weeklyData ? weeklyData.activity.appointments || 0 : "—"}
                 </span>
               )}
             </div>
@@ -314,7 +319,7 @@ export function MobileCompanyDashboard({
               </div>
             ) : (
               <div className="text-muted-foreground grid h-36 place-items-center text-sm">
-                {t("mobileDashboardNoActivity")}
+                {t(weeklyData ? "mobileDashboardNoActivity" : "saveStatus.loadError")}
               </div>
             )}
           </CardContent>
@@ -327,12 +332,12 @@ export function MobileCompanyDashboard({
                 <h2 className="text-sm font-semibold">{t("mobileDashboardCollectionRate")}</h2>
                 <p className="text-muted-foreground mt-0.5 text-xs">{t("mobileDashboardOfSales")}</p>
               </div>
-              <strong className="text-xl tabular-nums" dir="ltr">{collectionRate}%</strong>
+              <strong className="text-xl tabular-nums" dir="ltr">{data ? `${collectionRate}%` : "—"}</strong>
             </div>
             <Progress value={collectionRate} className="mt-4 h-2" />
             <div className="text-muted-foreground mt-2 flex justify-between text-xs tabular-nums">
-              <span>{formatCurrency(collected)}</span>
-              <span>{formatCurrency(sales)}</span>
+              <span>{data ? formatCurrency(collected) : "—"}</span>
+              <span>{data ? formatCurrency(sales) : "—"}</span>
             </div>
           </CardContent>
         </Card>

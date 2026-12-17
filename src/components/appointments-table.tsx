@@ -5,6 +5,7 @@ import { stableSaveJson } from "@/lib/exam-workspace";
 import { tableLoadingRowCount } from "@/lib/table-loading";
 import { ClinicTableHead, ClinicTableCell } from "@/components/RecordClinicColumn"
 import React, { useRef, useState } from "react";
+import { LoadError } from "@/components/LoadError";
 import {
   Table,
   TableBody,
@@ -39,17 +40,16 @@ import { toast } from "sonner";
 import { ClientSelectModal } from "@/components/ClientSelectModal";
 import { cleanupModalArtifacts } from "@/lib/utils";
 import { ClientWarningModal } from "@/components/ClientWarningModal";
+import { useNewClientAppointment } from "@/hooks/client/useNewClientAppointment";
+import { useRequestKey } from "@/hooks/shared/useRequestKey";
+import { requireValidDates, SaveStopped } from "@/lib/save-error-message";
 import { useUser } from "@/contexts/UserContext";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  getClientById,
-  getAllClients,
-  createClient,
-} from "@/lib/db/clients-db";
+import { getClientById } from "@/lib/db/clients-db";
 import { getAllUsers } from "@/lib/db/users-db";
 import {
+  appointmentFormChanges,
   appointmentSaveErrorMessage,
-  changedAppointmentStatus,
   createAppointment,
   updateAppointment,
   deleteAppointment,
@@ -86,6 +86,8 @@ interface AppointmentsTableProps {
   onAppointmentDeleted: (appointmentId: number) => void;
   onAppointmentDeleteFailed: () => void;
   loading: boolean;
+  /** Set when the rows could not be read: shown instead of the empty message. */
+  onRetryLoad?: () => void;
   pagination?: {
     page: number;
     pageSize: number;
@@ -207,6 +209,7 @@ export function AppointmentsTable({
   onAppointmentDeleted,
   onAppointmentDeleteFailed,
   loading,
+  onRetryLoad,
   pagination,
   searchQuery: externalSearch,
   onSearchChange,
@@ -252,12 +255,23 @@ export function AppointmentsTable({
     useState<string>(ALL_FILTER_VALUE);
   const [selectedDateScope, setSelectedDateScope] =
     useState<string>(ALL_FILTER_VALUE);
-  const [isSavingNewClientAppointment, setIsSavingNewClientAppointment] =
-    useState(false);
+  const newClientAppointment = useNewClientAppointment({
+    open: isNewClientDialogOpen,
+    clinicId: currentClinic?.id,
+    onSaved: ({ appointment }) => {
+      closeAllDialogs();
+      onAppointmentChange(appointment);
+    },
+  });
   const [isSavingAppointment, setIsSavingAppointment] = useState(false);
   const isSavingAppointmentRef = useRef(false);
   const appointmentSave = useSaveController({identity: isAppointmentDialogOpen ? editingAppointment?.id || 'new' : 'closed'});
   const savedAppointment = useRef('');
+  const openedForm = useRef<Partial<Appointment>>({});
+  const appointmentKey = useRequestKey();
+  React.useEffect(() => {
+    if (isAppointmentDialogOpen) appointmentKey.renew();
+  }, [appointmentKey.renew, isAppointmentDialogOpen]);
   const examTypeFilter = externalExamTypeFilter ?? selectedExamType;
   const dateScopeFilter = externalDateScopeFilter ?? selectedDateScope;
   const activeSort = sort ?? localSort;
@@ -348,16 +362,6 @@ export function AppointmentsTable({
     undefined,
     APPOINTMENT_DURATION,
   );
-
-  const [existingClientWarning, setExistingClientWarning] = useState<{
-    show: boolean;
-    clients: Client[];
-    type: "name" | "phone" | "email" | "multiple";
-  }>({
-    show: false,
-    clients: [],
-    type: "name",
-  });
 
   const allAppointments = React.useMemo(() => {
     const combined = [...optimisticAppointments, ...data];
@@ -527,7 +531,6 @@ export function AppointmentsTable({
     });
     setSelectedClient(null);
     setEditingAppointment(null);
-    setExistingClientWarning({ show: false, clients: [], type: "name" });
   };
 
   const closeAllDialogs = () => {
@@ -562,7 +565,9 @@ export function AppointmentsTable({
       try {
         const data = await getAllUsers(undefined, true);
         setUsers(data || []);
-      } catch {}
+      } catch {
+        toast.error(t("saveStatus.loadError"), { id: "form-lists-load" });
+      }
     };
     loadUsersOnce();
   }, []);
@@ -574,7 +579,7 @@ export function AppointmentsTable({
     }
     void getAllExamLayouts(currentClinic.id).then((layouts) =>
       setActiveExamLayouts(flattenActiveExamLayouts(layouts)),
-    );
+    ).catch(() => toast.error(t("saveStatus.loadError"), { id: "form-lists-load" }));
   }, [currentClinic?.id]);
 
   React.useEffect(() => {
@@ -602,7 +607,6 @@ export function AppointmentsTable({
   }, [data]);
 
   const isVacation = (userId?: number, dateStr?: string) => {
-    console.log("isVacation", userId, dateStr);
     if (!userId || !dateStr) return false;
     const u = users.find((x) => x.id === userId);
     if (!u) return false;
@@ -610,7 +614,6 @@ export function AppointmentsTable({
       ...(u.system_vacation_dates || []),
       ...(u.added_vacation_dates || []),
     ];
-    console.log("vacations", vacations, vacations.includes(dateStr));
     return vacations.includes(dateStr);
   };
 
@@ -626,6 +629,12 @@ export function AppointmentsTable({
 
   const openEditDialog = (appointment: Appointment) => {
     setEditingAppointment(appointment);
+    openForm(appointment);
+    setIsAppointmentDialogOpen(true);
+  };
+
+  /** Fills the form from the stored appointment and remembers it, so only what the user changes is saved. */
+  const openForm = (appointment: Appointment) => {
     const draft = {
       client_id: appointment.client_id,
       user_id: appointment.user_id || currentUser?.id,
@@ -638,9 +647,9 @@ export function AppointmentsTable({
       confirmed: appointment.confirmed ?? null,
       arrived: appointment.arrived ?? null,
     };
+    openedForm.current = draft;
     savedAppointment.current = stableSaveJson(draft);
     setAppointmentFormData(draft);
-    setIsAppointmentDialogOpen(true);
   };
 
   const handleClientSelect = async (selectedClientId: number) => {
@@ -669,6 +678,7 @@ export function AppointmentsTable({
     let optimisticAppointmentId: number | null = null;
     try {
       await appointmentSave.run(async () => {
+      requireValidDates();
       const dateStr = appointmentFormData.date;
       const userId = appointmentFormData.user_id;
       if (isVacation(userId, dateStr)) {
@@ -680,18 +690,12 @@ export function AppointmentsTable({
       setIsSavingAppointment(true);
 
       if (editingAppointment) {
-        const result = await updateAppointment({
-          ...appointmentFormData,
-          id: editingAppointment.id,
-          client_id: appointmentFormData.client_id,
-        }, changedAppointmentStatus(editingAppointment, appointmentFormData));
+        const result = await updateAppointment(editingAppointment, appointmentFormChanges(openedForm.current, appointmentFormData));
         if (result) {
           onAppointmentChange(result);
           toast.success("התור עודכן בהצלחה");
           setEditingAppointment(result);
-          const savedForm = { ...appointmentFormData, confirmed: result.confirmed ?? null, arrived: result.arrived ?? null };
-          setAppointmentFormData(savedForm);
-          savedAppointment.current = stableSaveJson(savedForm);
+          openForm(result);
         } else {
           throw new Error('save_failed');
         }
@@ -755,7 +759,7 @@ export function AppointmentsTable({
         const result = await createAppointment({
           ...appointmentFormData,
           clinic_id: currentClinic?.id,
-        });
+        }, appointmentKey.current());
         if (result) {
           toast.success("התור נוצר בהצלחה");
           const merged: Appointment = {
@@ -785,7 +789,7 @@ export function AppointmentsTable({
         );
       }
       console.error("Error saving appointment:", error);
-      toast.error(appointmentSaveErrorMessage("שגיאה בשמירת התור"));
+      toast.error(appointmentSaveErrorMessage("שגיאה בשמירת התור", error instanceof SaveStopped ? error : undefined));
     } finally {
       isSavingAppointmentRef.current = false;
       setIsSavingAppointment(false);
@@ -794,176 +798,13 @@ export function AppointmentsTable({
 
   useKeyboardSave({enabled:isAppointmentDialogOpen, isSaving:isSavingAppointment, onSave:handleSaveAppointment});
 
-  const checkForExistingClients = async () => {
-    if (
-      !newClientFormData.first_name.trim() ||
-      !newClientFormData.last_name.trim()
-    ) {
-      toast.error("שם פרטי ושם משפחה הם שדות חובה");
-      return false;
+  const handleSaveNewClientAndAppointment = () => {
+    if (isVacation(newClientFormData.user_id, newClientFormData.date)) {
+      toast.error(t("mobile.examinerOnVacation"));
+      return;
     }
-
-    try {
-      const allClients = await getAllClients(currentClinic?.id);
-      const existingClients: Client[] = [];
-      let warningType: "name" | "phone" | "email" | "multiple" = "name";
-
-      const nameMatches = allClients.filter(
-        (client) =>
-          client.first_name?.toLowerCase().trim() ===
-            newClientFormData.first_name.toLowerCase().trim() &&
-          client.last_name?.toLowerCase().trim() ===
-            newClientFormData.last_name.toLowerCase().trim(),
-      );
-
-      const phoneMatches = newClientFormData.phone_mobile.trim()
-        ? allClients.filter(
-            (client) =>
-              client.phone_mobile?.trim() ===
-              newClientFormData.phone_mobile.trim(),
-          )
-        : [];
-
-      const emailMatches = newClientFormData.email.trim()
-        ? allClients.filter(
-            (client) =>
-              client.email?.toLowerCase().trim() ===
-              newClientFormData.email.toLowerCase().trim(),
-          )
-        : [];
-
-      const matchTypes = [];
-      if (nameMatches.length > 0) {
-        existingClients.push(...nameMatches);
-        matchTypes.push("name");
-      }
-      if (phoneMatches.length > 0) {
-        existingClients.push(...phoneMatches);
-        matchTypes.push("phone");
-      }
-      if (emailMatches.length > 0) {
-        existingClients.push(...emailMatches);
-        matchTypes.push("email");
-      }
-
-      if (matchTypes.length > 1) {
-        warningType = "multiple";
-      } else if (matchTypes.length === 1) {
-        warningType = matchTypes[0] as "name" | "phone" | "email";
-      }
-
-      if (existingClients.length > 0) {
-        const uniqueClients = existingClients.filter(
-          (client, index, self) =>
-            index === self.findIndex((c) => c.id === client.id),
-        );
-        setExistingClientWarning({
-          show: true,
-          clients: uniqueClients,
-          type: warningType,
-        });
-        return false;
-      }
-
-      return true;
-    } catch (error) {
-      console.error("Error checking for existing clients:", error);
-      toast.error("שגיאה בבדיקת לקוחות קיימים");
-      return false;
-    }
-  };
-
-  const handleSaveNewClientAndAppointment = async (forceCreate = false) => {
-    try {
-      setIsSavingNewClientAppointment(true);
-      if (!forceCreate) {
-        const canProceed = await checkForExistingClients();
-        if (!canProceed) {
-          setIsSavingNewClientAppointment(false);
-          return;
-        }
-      }
-
-      if (isVacation(newClientFormData.user_id, newClientFormData.date)) {
-        toast.error("לא ניתן לקבוע תור ביום חופשה של המשתמש");
-        setIsSavingNewClientAppointment(false);
-        return;
-      }
-
-      const newClient = await createClient({
-        first_name: newClientFormData.first_name,
-        last_name: newClientFormData.last_name,
-        phone_mobile: newClientFormData.phone_mobile,
-        email: newClientFormData.email,
-        clinic_id: currentClinic?.id,
-      });
-
-      if (newClient && newClient.id) {
-        const appointmentData = {
-          client_id: newClient.id,
-          clinic_id: currentClinic?.id,
-          user_id: newClientFormData.user_id,
-          date: newClientFormData.date,
-          time: newClientFormData.time,
-          duration: newClientFormData.duration,
-          exam_name: newClientFormData.exam_name,
-          exam_layout_id: newClientFormData.exam_layout_id,
-          note: newClientFormData.note,
-          confirmed: newClientFormData.confirmed ?? null,
-          arrived: newClientFormData.arrived ?? null,
-        };
-
-        const result = await createAppointment(appointmentData);
-        if (result) {
-          toast.success("לקוח חדש ותור נוצרו בהצלחה");
-          closeAllDialogs();
-          onAppointmentChange(result);
-        } else {
-          toast.error(appointmentSaveErrorMessage("שגיאה ביצירת התור"));
-        }
-      } else {
-        toast.error("שגיאה ביצירת הלקוח");
-      }
-    } catch (error) {
-      console.error("Error creating client and appointment:", error);
-      toast.error("שגיאה ביצירת לקוח ותור");
-    } finally {
-      setIsSavingNewClientAppointment(false);
-    }
-  };
-
-  const handleUseExistingClient = async (existingClient: Client) => {
-    try {
-      if (isVacation(newClientFormData.user_id, newClientFormData.date)) {
-        toast.error("לא ניתן לקבוע תור ביום חופשה של המשתמש");
-        return;
-      }
-      const appointmentData = {
-        client_id: existingClient.id!,
-        clinic_id: currentClinic?.id,
-        user_id: newClientFormData.user_id,
-        date: newClientFormData.date,
-        time: newClientFormData.time,
-        duration: newClientFormData.duration,
-        exam_name: newClientFormData.exam_name,
-        exam_layout_id: newClientFormData.exam_layout_id,
-        note: newClientFormData.note,
-        confirmed: newClientFormData.confirmed ?? null,
-        arrived: newClientFormData.arrived ?? null,
-      };
-
-      const result = await createAppointment(appointmentData);
-      if (result) {
-        toast.success("תור נוצר עם לקוח קיים בהצלחה");
-        closeAllDialogs();
-        onAppointmentChange(result);
-      } else {
-        toast.error(appointmentSaveErrorMessage("שגיאה ביצירת התור"));
-      }
-    } catch (error) {
-      console.error("Error creating appointment with existing client:", error);
-      toast.error("שגיאה ביצירת תור עם לקוח קיים");
-    }
+    const { first_name, last_name, phone_mobile, email, ...appointment } = newClientFormData;
+    void newClientAppointment.save({ first_name, last_name, phone_mobile, email }, appointment);
   };
 
   const handleDelete = (appointment: Appointment) => {
@@ -1081,12 +922,12 @@ export function AppointmentsTable({
 
       <NewClientAppointmentModal
         isOpen={isNewClientDialogOpen}
-        onClose={closeAllDialogs}
+        onClose={() => !newClientAppointment.saving && closeAllDialogs()}
         formData={newClientFormData}
         conflict={newClientConflict}
         users={users}
         examLayouts={activeExamLayouts}
-        saving={isSavingNewClientAppointment}
+        saving={newClientAppointment.saving}
         onChange={(field, value) => {
           if (field === "exam_layout_id") {
             const layout = activeExamLayouts.find((item) => item.id === value);
@@ -1106,7 +947,7 @@ export function AppointmentsTable({
           }
           setNewClientFormData((current) => ({ ...current, [field]: value }));
         }}
-        onSave={() => handleSaveNewClientAndAppointment(false)}
+        onSave={handleSaveNewClientAndAppointment}
         idPrefix="appointments-new-client-appointment"
       />
 
@@ -1200,17 +1041,7 @@ export function AppointmentsTable({
         </div>
       </CustomModal>
 
-      {/* Client Warning Modal */}
-      <ClientWarningModal
-        isOpen={existingClientWarning.show}
-        onClose={() =>
-          setExistingClientWarning({ show: false, clients: [], type: "name" })
-        }
-        clients={existingClientWarning.clients}
-        warningType={existingClientWarning.type}
-        onUseExistingClient={handleUseExistingClient}
-        onCreateNewAnyway={() => handleSaveNewClientAndAppointment(true)}
-      />
+      <ClientWarningModal question={newClientAppointment.question} />
 
       <CustomModal
         isOpen={isDeleteModalOpen}
@@ -1238,7 +1069,7 @@ export function AppointmentsTable({
           }
           containerStyle={{ scrollbarWidth: "none" }}
           emptyState={
-            !loading && dataToRender.length === 0 ? "לא נמצאו תורים" : undefined
+            !loading && dataToRender.length === 0 ? (onRetryLoad ? <LoadError onRetry={onRetryLoad} /> : "לא נמצאו תורים") : undefined
           }
           showTrailingRowBorder={fillHeight}
         >

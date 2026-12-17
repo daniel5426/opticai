@@ -141,24 +141,37 @@ function BaseLayoutContent({ children }: { children: React.ReactNode }) {
 
   // Load settings when clinic context is available
   useEffect(() => {
+    // A trusted clinic session is intentionally unauthenticated until a
+    // staff member signs in. Settings require staff authorization.
+    const clinicId = currentClinic?.id;
+    if (!canLoadWorkspace || !clinicId || !currentUser?.id) return;
+    let active = true;
+    // The previous clinic's hours and logo must not stay while this clinic's settings load.
+    setSettings((current) => (current?.clinic_id === clinicId ? current : null));
     const loadSettings = async () => {
-      // A trusted clinic session is intentionally unauthenticated until a
-      // staff member signs in. Settings require staff authorization.
-      if (!canLoadWorkspace || !currentClinic?.id || !currentUser?.id) return;
-
       try {
-        const dbSettings = await getSettings(currentClinic.id);
-        if (dbSettings) {
+        const dbSettings = await getSettings(clinicId);
+        if (active && dbSettings) {
           setSettings(dbSettings);
           // Apply company theme colors (they're already cached from UserContext)
           applyCompanyThemeColors();
         }
       } catch (error) {
+        if (!active) return;
         console.error("[BaseLayout] Error loading settings:", error);
+        toast.error(`${t("clinicSettings")}: ${t("saveStatus.loadError")}`, {
+          id: "clinic-settings",
+          duration: Infinity,
+          action: { label: t("saveStatus.retry"), onClick: () => void loadSettings() },
+        });
       }
     };
 
-    loadSettings();
+    void loadSettings();
+    return () => {
+      active = false;
+      toast.dismiss("clinic-settings");
+    };
   }, [canLoadWorkspace, currentClinic?.id, currentUser?.id]);
 
   // Load company data

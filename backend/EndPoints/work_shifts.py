@@ -125,6 +125,13 @@ def get_team_work_summary(
     return [{**entry, "active_days": len(entry["active_days"])} for entry in summary.values()]
 
 
+def _open_shift(db: Session, user_id: int) -> Optional[WorkShift]:
+    return db.query(WorkShift).filter(
+        WorkShift.user_id == user_id,
+        WorkShift.status == "active"
+    ).order_by(WorkShift.id).first()
+
+
 @router.post("/", response_model=WorkShiftSchema)
 def create_work_shift(
     work_shift: WorkShiftCreate,
@@ -140,6 +147,12 @@ def create_work_shift(
     if not is_clock_in and (current_user.role_level or 1) < MANAGER_LEVEL:
         raise HTTPException(status_code=403, detail="Only a manager or CEO can add a manual shift")
     get_scoped_user(db, current_user, work_shift.user_id)
+    if work_shift.status == "active" and work_shift.end_time is None:
+        # A repeated clock-in, or one whose reply was lost, continues the open shift instead of opening a second one.
+        db.query(User.id).filter(User.id == work_shift.user_id).with_for_update(key_share=True).one()
+        open_shift = _open_shift(db, work_shift.user_id)
+        if open_shift:
+            return open_shift
     db_work_shift = WorkShift(**work_shift.dict())
     db.add(db_work_shift)
     db.commit()
@@ -205,11 +218,7 @@ def get_active_work_shift_by_user(
     current_user: User = Depends(get_current_user),
 ):
     get_scoped_user(db, current_user, user_id)
-    work_shift = db.query(WorkShift).filter(
-        WorkShift.user_id == user_id,
-        WorkShift.status == "active"
-    ).first()
-    return work_shift
+    return _open_shift(db, user_id)
 
 @router.get("/user/{user_id}/month/{year}/{month}", response_model=List[WorkShiftSchema])
 def get_work_shifts_by_user_and_month(

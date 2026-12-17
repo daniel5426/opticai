@@ -1,13 +1,14 @@
 from zoneinfo import ZoneInfo
 from services.appointment_calendar_owner import reconcile as reconcile_calendar_owner
 from security.scope import record_filter
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy.orm import Session
-from typing import List, Optional
+from typing import Annotated, List, Optional
 from datetime import date, datetime
 from database import get_db
 from models import Appointment, Client, User, Clinic
-from schemas import AppointmentCreate, AppointmentUpdate, AppointmentStatusUpdate, Appointment as AppointmentSchema
+from pydantic import BaseModel
+from schemas import AppointmentCreate, AppointmentUpdate, AppointmentStatusUpdate, AppointmentWithClientCreate, Appointment as AppointmentSchema, Client as ClientSchema
 from auth import get_current_user
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions
 from utils.client_field_search import ClientFieldSearch, client_field_conditions, client_field_params
@@ -24,6 +25,8 @@ from security.scope import (
     resolve_company_id,
 )
 from services.exam_layout_catalog import usable_layout
+from services.field_changes import changed_fields, lock_record
+from services.request_keys import claim_request
 from services.trash_service import move_to_trash
 
 
@@ -31,62 +34,97 @@ CEO_LEVEL = 4
 
 router = APIRouter(prefix="/appointments", tags=["appointments"])
 
+def new_appointment(db: Session, current_user: User, data: dict) -> Appointment:
+    """Add an appointment inside the caller's transaction, or raise when the time is taken."""
+    # apply_clinic_user_scope already validates and normalizes the clinic, client,
+    # and assigned user. Re-running those checks here adds remote DB round trips.
+    payload = apply_clinic_user_scope(db, current_user, data)
+    payload.pop("google_calendar_event_id", None)  # Mapping is server-owned.
+    if payload.get("exam_layout_id"):
+        payload["exam_layout_id"] = usable_layout(
+            db, payload["company_id"], payload["clinic_id"], payload["exam_layout_id"],
+        ).id
+    db_appointment = Appointment(**payload)
+    from agent.config import enabled
+    if enabled() and db_appointment.date and db_appointment.time:
+        from services.appointment_schedule import find_conflict, overlap_error
+        conflict = find_conflict(db, db_appointment.clinic_id, db_appointment.user_id, db_appointment.date, db_appointment.time, db_appointment.duration or 30, lock=True)
+        if conflict:
+            raise overlap_error(db, conflict)
+    db.add(db_appointment)
+    db.flush()
+
+    # Keep the appointment write and client AI invalidation atomic. This avoids a
+    # second commit on the critical save path and prevents stale client AI state.
+    client = db.query(Client).filter(Client.id == db_appointment.client_id).first()
+    if client:
+        client.client_updated_date = func.now()
+        client.ai_appointment_state = None
+
+    reconcile_calendar_owner(db, db_appointment, current_user)
+    return db_appointment
+
+
 @router.post("/", response_model=AppointmentSchema)
 def create_appointment(
     appointment: AppointmentCreate, 
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
+    idempotency_key: Annotated[Optional[str], Header(alias="Idempotency-Key")] = None,
 ):
     try:
-        print(f"Received appointment data: {appointment.dict()}")
-        print(f"Date field: {appointment.date} (type: {type(appointment.date)})")
-        print(f"Current user: {current_user.username} (role_level: {current_user.role_level})")
-        
         if not appointment.client_id:
             raise HTTPException(status_code=422, detail="client_id is required")
-        
-        # apply_clinic_user_scope already validates and normalizes the clinic, client,
-        # and assigned user. Re-running those checks here adds remote DB round trips.
-        payload = apply_clinic_user_scope(db, current_user, appointment.dict())
-        payload.pop("google_calendar_event_id", None)  # Mapping is server-owned.
-        if payload.get("exam_layout_id"):
-            payload["exam_layout_id"] = usable_layout(
-                db, payload["company_id"], payload["clinic_id"], payload["exam_layout_id"],
-            ).id
-        
-        print(f"Creating appointment with final data: {payload}")
-        db_appointment = Appointment(**payload)
-        from agent.config import enabled
-        if enabled() and db_appointment.date and db_appointment.time:
-            from services.appointment_schedule import find_conflict, overlap_error
-            conflict = find_conflict(db, db_appointment.clinic_id, db_appointment.user_id, db_appointment.date, db_appointment.time, db_appointment.duration or 30, lock=True)
-            if conflict:
-                raise overlap_error(db, conflict)
-        db.add(db_appointment)
-        db.flush()
-
-        # Keep the appointment write and client AI invalidation atomic. This avoids a
-        # second commit on the critical save path and prevents stale client AI state.
-        client = db.query(Client).filter(Client.id == db_appointment.client_id).first()
-        if client:
-            client.client_updated_date = func.now()
-            client.ai_appointment_state = None
-
-        reconcile_calendar_owner(db, db_appointment, current_user)
+        if idempotency_key:
+            claim = claim_request(db, resolve_company_id(db, current_user), "appointment", idempotency_key, appointment)
+            if claim.record_id:
+                return get_scoped_appointment(db, current_user, claim.record_id)
+        db_appointment = new_appointment(db, current_user, appointment.dict())
+        if idempotency_key:
+            claim.record_id = db_appointment.id
         db.commit()
         db.refresh(db_appointment)
-        print(f"Successfully created appointment with ID: {db_appointment.id}")
         db_appointment.calendar_sync_owned = True
         return db_appointment
     except HTTPException:
         raise
     except Exception as e:
         db.rollback()
-        print(f"Error creating appointment: {str(e)}")
-        print(f"Error type: {type(e)}")
-        import traceback
-        print(f"Traceback: {traceback.format_exc()}")
-        raise HTTPException(status_code=422, detail=f"Error creating appointment: {str(e)}")
+        # The message of a database error quotes the appointment, so only its type is logged.
+        print(f"Error creating appointment: {type(e).__name__}")
+        raise HTTPException(status_code=422, detail="Error creating appointment")
+
+
+class AppointmentWithClient(BaseModel):
+    client: ClientSchema
+    appointment: AppointmentSchema
+
+
+@router.post("/with-client", response_model=AppointmentWithClient)
+def create_appointment_with_client(
+    payload: AppointmentWithClientCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    idempotency_key: Annotated[Optional[str], Header(alias="Idempotency-Key")] = None,
+):
+    """A new client and their first appointment, together or not at all: a refused time leaves no client file behind."""
+    from EndPoints.clients import new_client
+    try:
+        claim = claim_request(db, resolve_company_id(db, current_user), "client_appointment", idempotency_key, payload)
+        if claim.record_id:
+            appointment = get_scoped_appointment(db, current_user, claim.record_id)
+            return {"client": get_scoped_client(db, current_user, appointment.client_id), "appointment": appointment}
+        client = new_client(db, current_user, payload.client.model_dump())
+        appointment = new_appointment(db, current_user, {**payload.appointment.model_dump(), "client_id": client.id})
+        claim.record_id = appointment.id
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(client)
+    db.refresh(appointment)
+    appointment.calendar_sync_owned = True
+    return {"client": client, "appointment": appointment}
 
 def appointment_list_query(db, current_user, clinic_id, search, exam_name, date_scope, order, filters=None, client_fields: ClientFieldSearch | None = None):
     # Build base query with joins to include client and user names
@@ -292,9 +330,13 @@ def update_appointment(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    db_appointment = get_scoped_appointment(db, current_user, appointment_id)
+    db_appointment = lock_record(db, get_scoped_appointment(db, current_user, appointment_id))
     previous_owner_id, previous_event_id = db_appointment.user_id, db_appointment.google_calendar_event_id
-    update_fields = appointment.dict(exclude_unset=True)
+    # The column holds a day. Single reads return it as midnight and lists as a plain day.
+    midnight = lambda day: f"{str(day)[:10]}T00:00:00" if day else None
+    if appointment.base_values and "date" in appointment.base_values:
+        appointment.base_values["date"] = midnight(appointment.base_values["date"])
+    update_fields = changed_fields(db_appointment, appointment, current={"date": midnight(db_appointment.date)})
     update_fields.pop("google_calendar_event_id", None)
     if update_fields:
         candidate = {
@@ -303,7 +345,7 @@ def update_appointment(
             "user_id": db_appointment.user_id,
         }
         candidate.update({k: update_fields[k] for k in candidate.keys() & update_fields.keys()})
-        scoped = apply_clinic_user_scope(db, current_user, candidate)
+        scoped = apply_clinic_user_scope(db, current_user, candidate, current_client_id=db_appointment.client_id)
         for key in ("client_id", "clinic_id", "user_id"):
             if key in update_fields:
                 update_fields[key] = scoped[key]

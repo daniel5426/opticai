@@ -1,4 +1,5 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { LoadError } from "@/components/LoadError";
 import { SaveStatus } from "@/components/SaveStatus";
 import { useLayoutWidth } from "@/hooks/exam/useLayoutWidth";
 import { useExamContentZoom } from "@/hooks/exam/useExamContentZoom";
@@ -76,11 +77,18 @@ import { useLayoutTabs } from "@/hooks/exam/useLayoutTabs";
 import { IMPORTED_COPY_FLAG, seedLayoutFromImportedData } from "@/lib/imported-exam-seed";
 import { inheritedDominantEye } from "@/lib/inherited-dominant-eye";
 import { normalizeDominantEye } from "@/hooks/client/useClientDominantEye";
-import { withOptitechNotesUnlabeled } from "@/lib/optitech-exam-notes";
+import { examPageView } from "@/lib/optitech-exam-notes";
 import { useCoverTestTabs } from "@/hooks/exam/useCoverTestTabs";
 import { useOldRefractionTabs } from "@/hooks/exam/useOldRefractionTabs";
 import { useExamClipboard } from "@/hooks/exam/useExamClipboard";
-import { useExamSave } from "@/hooks/exam/useExamSave";
+import { useExamSave, type ExamSession } from "@/hooks/exam/useExamSave";
+import { useExamRecovery, type ExamCopy } from "@/hooks/exam/useExamRecovery";
+import { ExamRecoveryNotice } from "@/components/recovery/ExamRecoveryNotice";
+import { diffExamDraft, draftAsPage, hasExamChanges, mergeExamChanges, type ExamPage } from "@/lib/exam-draft";
+import { clashToConflict } from "@/lib/exam-draft-labels";
+import { askSaveConflicts } from "@/lib/save-conflicts";
+import { clientFullName } from "@/lib/client-name";
+import { isRoleAtLeast, ROLE_LEVELS } from "@/lib/role-levels";
 
 // Import new components
 import {
@@ -122,19 +130,26 @@ function makeImportedExamView(data: Record<string, any>, instanceId: number, sof
   return { sources, bucket, layout };
 }
 
-export default function ExamDetailPage({
-  mode = "view",
-  clientId: propClientId,
-  examId: propExamId,
-  pageType: propPageType,
-  onSave,
-  onCancel,
-}: ExamDetailPageProps = {}) {
-  const { direction } = useAppLocale();
-  const { t } = useTranslation();
-  const pageType = propPageType || "exam";
-  const config = pageConfig[pageType];
+// A copy this recent is opened as is; an older one is shown while the stored exam is checked.
+const FRESH_COPY_MS = 5_000;
 
+/**
+ * One form per exam. Opening another client, another exam or a new exam mounts a new form, so nothing of the previous
+ * one can be shown under it or saved into it. Only the exam a new form has just created keeps that form.
+ */
+export default function ExamDetailPage(props: ExamDetailPageProps = {}) {
+  const { clientId, examId } = useExamRoute(props);
+  const { layoutId } = useSearch({ strict: false }) as { layoutId?: string };
+  const record = `${clientId}:${examId ?? `new:${layoutId ?? ""}`}`;
+  const form = useRef({ record, created: "", key: 0 });
+  if (form.current.record !== record) {
+    form.current = { record, created: "", key: form.current.created === record ? form.current.key : form.current.key + 1 };
+  }
+  return <ExamForm key={form.current.key} {...props} clientId={clientId} examId={examId}
+    onCreated={id => { form.current.created = `${clientId}:${id}`; }} />;
+}
+
+function useExamRoute({ clientId: propClientId, examId: propExamId }: ExamDetailPageProps) {
   // Move all useParams calls to the top level, outside of any conditionals
   let routeClientId: string | undefined, routeExamId: string | undefined;
   try {
@@ -151,13 +166,35 @@ export default function ExamDetailPage({
     }
   }
 
-  const clientId = propClientId || routeClientId;
+  return { clientId: propClientId || routeClientId, examId: propExamId || (routeExamId === 'new' ? undefined : routeExamId) };
+}
+
+function ExamForm({
+  mode = "view",
+  clientId,
+  examId: openedExamId,
+  pageType: propPageType,
+  onSave,
+  onCancel,
+  onCreated,
+}: ExamDetailPageProps & { onCreated: (id: number) => void }) {
+  const { direction, locale } = useAppLocale();
+  const { t } = useTranslation();
+  const pageType = propPageType || "exam";
+  const config = pageConfig[pageType];
+
   const [createdExamId, setCreatedExamId] = useState<number | null>(null);
-  const examId = propExamId || (routeExamId === 'new' ? undefined : routeExamId) || createdExamId?.toString();
+  const examId = openedExamId || createdExamId?.toString();
   const isNewMode = (mode === "new" && !createdExamId) || !examId;
   const reconciledExamId = useRef<number | null>(null);
   const preserveSaveScroll = useRef(false);
   const [reloadVersion, setReloadVersion] = useState(0);
+  const session = useRef<ExamSession>({});
+  // Set when a save stored this user's work together with somebody else's, to show the combined exam.
+  const mergedPage = useRef<ExamPage | null>(null);
+  // Set to show recovered work. The stored exam stays in the session, so the work still counts as unsaved.
+  const restoredPage = useRef<ExamPage | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const search = useSearch({ strict: false }) as { layoutId?: string };
   const layoutIdFromSearch = isNewMode ? search.layoutId : undefined;
@@ -326,6 +363,9 @@ export default function ExamDetailPage({
     isEditing,
     isNewMode,
   });
+
+  const dirtyRef = useRef(checkDirty);
+  dirtyRef.current = checkDirty;
 
   const formRef = useRef<HTMLFormElement>(null);
   const navigate = useNavigate();
@@ -651,6 +691,15 @@ export default function ExamDetailPage({
     () => Object.keys(examFormData).filter((key) => /^optitech-prescription-optitech-prescription-previous-\d+$/.test(key)).join("|"),
     [examFormData],
   );
+  // Every stored card needs a handler for its own key: composite cards (OptiTech, OpticPlus) read and write cards that
+  // are not on screen. Without one, the edit went to the card's type and the value read back was the old one.
+  const storedCardKeys = useMemo(
+    () => Object.keys(examFormData).filter((key) => {
+      const type = examComponentRegistry.matchExamComponentType(key);
+      return type && type !== key && type !== "cover-test" && !type.startsWith("old-refraction");
+    }).join("|"),
+    [examFormData],
+  );
   const fieldHandlers = useMemo(() => {
     const handlers: Record<string, (field: string, value: string) => void> = {};
 
@@ -863,11 +912,16 @@ export default function ExamDetailPage({
       });
     }
 
+    storedCardKeys.split("|").filter(Boolean).forEach((key) => {
+      handlers[key] ??= generateHandler(key, examComponentRegistry.matchExamComponentType(key)!);
+    });
+
     return handlers;
   }, [
     currentUser,
     syncManager,
     cardRows,
+    storedCardKeys,
     optitechPreviousSlotKeys,
     computedCoverTestTabs,
     computedOldRefractionTabs,
@@ -938,11 +992,16 @@ export default function ExamDetailPage({
   });
 
   // Save hook
-  const { handleSave, saveState } = useExamSave({
+  const recoveryRef = useRef<ReturnType<typeof useExamRecovery> | null>(null);
+  const { handleSave, readDraft, saveState } = useExamSave({
     hasUnsavedChanges,
     checkDirty,
-    onCreated: id => { reconciledExamId.current = id; setCreatedExamId(id); },
+    session,
+    onMerged: page => { mergedPage.current = page; reconciledExamId.current = null; setReloadVersion(version => version + 1); },
+    onCreated: id => { reconciledExamId.current = id; setCreatedExamId(id); onCreated(id); },
     onReconcile: () => { preserveSaveScroll.current = true; },
+    onAttempt: () => recoveryRef.current?.write(),
+    onStored: () => recoveryRef.current?.close("saved"),
     formRef,
     isSaveInFlight,
     setIsSaveInFlight,
@@ -980,6 +1039,48 @@ export default function ExamDetailPage({
 
   const { currentClient, setActiveTab: setSidebarActiveTab } =
     useClientSidebar();
+
+  const restoreCopy = async (copy: ExamCopy) => {
+    const stored = session.current.page;
+    const { draft } = readDraft();
+    const current = draftAsPage(stored, draft, activeInstanceId);
+    // A new exam's copy brings its own layout tabs, so they replace the empty ones this page opened with.
+    const untouched = isNewMode && !hasUnsavedChanges ? undefined : current;
+    let result = mergeExamChanges(untouched, copy.changes);
+    if (result.clashes.length) {
+      const choices = await askSaveConflicts(result.clashes.map((clash) => clashToConflict(clash, t, locale)), "restore");
+      if (!choices) return false;
+      result = mergeExamChanges(untouched, copy.changes, choices);
+    }
+    if (!hasExamChanges(diffExamDraft(stored, result.draft))) {
+      toast.info(t("recovery.nothing"));
+      return true;
+    }
+    if (isNewMode) session.current.creation ??= copy.creation;
+    restoredPage.current = draftAsPage(stored, result.draft, copy.changes.components[0]?.instanceId ?? result.draft.tabs[0]?.id);
+    reconciledExamId.current = null;
+    setReloadVersion((version) => version + 1);
+    toast.success(t("recovery.restored"));
+    return true;
+  };
+  const mayRecover = !loading && !loadFailed && Boolean(currentClinic?.id && clientId && (isNewMode || exam?.id)) &&
+    isRoleAtLeast(currentUser?.role_level, ROLE_LEVELS.worker);
+  const recovery = useExamRecovery({
+    details: mayRecover ? {
+      clinicId: currentClinic!.id!,
+      clientId: Number(clientId),
+      clientName: clientFullName(currentClient),
+      recordId: isNewMode ? null : exam!.id!,
+      title: importedExamName(t, formDraft.test_name) || "",
+      userName: currentUser?.full_name?.trim() || currentUser?.username || "",
+    } : null,
+    session,
+    readDraft,
+    dirty: hasUnsavedChanges && !isSaveInFlight,
+    revision: [formDraft, examFormData, examFormDataByInstance, layoutTabs],
+    onRestore: restoreCopy,
+  });
+  recoveryRef.current = recovery;
 
   // Auto-import order data to old refraction
   useEffect(() => {
@@ -1131,7 +1232,8 @@ export default function ExamDetailPage({
     setSidebarActiveTab(config.sidebarTab);
   }, [setSidebarActiveTab, config.sidebarTab]);
 
-  useEffect(() => {
+  // Before paint, so an exam this computer already has replaces the previous one without a blank frame.
+  useLayoutEffect(() => {
     if (reconciledExamId.current && Number(examId) === reconciledExamId.current) return;
     let cancelled = false;
     baselineInitializedRef.current = false;
@@ -1140,241 +1242,279 @@ export default function ExamDetailPage({
     setContactEntry(null);
     setShowEmptySoftopticSections(false);
     setImportedLayoutWidth({});
+    // The stored exam, when it turned out to be newer than the copy shown first.
+    let refreshed: any;
+    const checkStoredExam = async () => {
+      try {
+        const stored = await getExamPageData(Number(examId));
+        if (cancelled || (!stored && dirtyRef.current())) return;
+        if (stored && stored.save_token === session.current.page?.save_token) {
+          queryClient.setQueryData(examPageDataQueryKey(Number(examId)), session.current.page);
+          return;
+        }
+        // Work already typed stays; saving it will combine it with the newer exam.
+        if (dirtyRef.current()) return;
+        const onScreen = activeInstanceIdRef.current;
+        refreshed = stored?.instances?.some((row: any) => row.instance.id === onScreen)
+          ? { ...stored, chosen_active_instance_id: onScreen } : stored;
+        // Deleted on another computer.
+        if (!stored) queryClient.removeQueries({ queryKey: examPageDataQueryKey(Number(examId)) });
+        baselineInitializedRef.current = false;
+        await loadData();
+      } catch {
+        if (!cancelled) toast.warning(t("saveStatus.staleCopy"));
+      }
+    };
+    /** Puts an exam on screen: the stored one, or recovered work on top of it. */
+    const showPage = async (pageData: any, restored = false) => {
+      const {
+        exam: examData,
+        instances,
+        chosen_active_instance_id,
+        available_layouts,
+      } = pageData;
+      if (!restored) setExam(examData || null);
+      if (examData) setFormData({ ...examData });
+      setContactEntry(pageData.softoptic_contact_entry ?? null);
+      if (Array.isArray(available_layouts)) {
+        setAvailableLayouts(available_layouts as any);
+      }
+      const regularInstances = (instances || []).filter(
+        (e: any) => e?.instance?.layout_id != null || hasOpticPlusLayout(e),
+      );
+      const noLayoutInstances = (instances || []).filter(
+        (e: any) => e?.instance?.layout_id == null && !hasOpticPlusLayout(e),
+      );
+      const hasData = (entry: any) =>
+        Boolean(entry?.exam_data) &&
+        Object.entries(entry.exam_data).some(([key, value]) => isNonEmptyComponent(key, value));
+      const preferredSource = noLayoutInstances.find(
+        entry => entry.instance.id === chosen_active_instance_id && hasData(entry),
+      ) ?? noLayoutInstances.find(hasData);
+      session.current.importedInstanceId =
+        (preferredSource ?? noLayoutInstances[0] ?? regularInstances[0])?.instance.id;
+      if (preferredSource?.instance.id && !optitechExamKind(examData) && examData?.type !== "softoptic_contact_check") {
+        const { layoutWidthPx, sideInsetPx } = parseLayoutData(preferredSource.instance.layout_data);
+        setSoftopticSourceId(preferredSource.instance.id);
+        setImportedLayoutWidth({ layoutWidthPx, sideInsetPx });
+      }
+      const layoutInstances = regularInstances.map(
+        (e: any) => e.instance,
+      );
+      const layoutMapLocal: Record<number, any> = Object.fromEntries(
+        regularInstances.map((e: any) => [
+          e.instance.layout_id,
+          e.layout,
+        ]),
+      );
+      if (layoutInstances && layoutInstances.length > 0) {
+        const tabs = layoutInstances.map((instance: any) => {
+          const layout = layoutMapLocal[instance.layout_id];
+          const layoutDataStr =
+            layout?.layout_data || instance?.layout_data || "";
+          const name = layout?.name || importedExamName(t, examData?.test_name) || "OpticPlus";
+          return {
+            id: instance.id || 0,
+            layout_id: instance.layout_id,
+            name,
+            layout_data: layoutDataStr,
+            isActive: instance.id === chosen_active_instance_id,
+            instance_layout: hasOpticPlusLayout(regularInstances.find((entry: any) => entry.instance.id === instance.id) || {}),
+          };
+        });
+        const chosenInstId = chosen_active_instance_id as
+          | number
+          | undefined;
+        const chosen =
+          regularInstances.find(
+            (e: any) => e?.instance?.id === chosenInstId,
+          ) || regularInstances[0];
+        if (
+          chosen &&
+          chosen.instance &&
+          (chosen.layout || chosen.instance?.layout_data)
+        ) {
+          setLayoutTabs(
+            tabs.map((tab) => ({
+              ...tab,
+              isActive: tab.id === chosen.instance.id,
+            })),
+          );
+          setActiveInstanceId(chosen.instance.id || 0);
+          const layoutDataStr =
+            chosen.layout?.layout_data ||
+            chosen.instance?.layout_data ||
+            "[]";
+          const parsedLayout = parseLayoutData(layoutDataStr);
+          setCardRows(parsedLayout.rows);
+          setCustomWidths(parsedLayout.customWidths);
+          setGridItems(parsedLayout.items);
+
+          const initialFormDataByInstance: Record<number, any> = {};
+          regularInstances.forEach((instanceData: any) => {
+            if (
+              instanceData.exam_data &&
+              typeof instanceData.exam_data === "object"
+            ) {
+              const instanceLayoutData =
+                instanceData.layout?.layout_data ||
+                instanceData.instance?.layout_data ||
+                "[]";
+              const instanceRows =
+                parseLayoutData(instanceLayoutData).rows;
+              const normalized = ensureLayoutDataForRows(
+                instanceData.exam_data,
+                instanceRows,
+                instanceData.instance.id,
+              );
+              initialFormDataByInstance[instanceData.instance.id] =
+                normalized.examData;
+            }
+          });
+          noLayoutInstances.forEach((instanceData: any) => {
+            if (
+              instanceData?.instance?.id &&
+              instanceData.exam_data &&
+              typeof instanceData.exam_data === "object" &&
+              Object.keys(instanceData.exam_data).length > 0
+            ) {
+              const sourceLayoutRows = parseLayoutData(
+                instanceData.instance?.layout_data || "[]",
+              ).rows;
+              const normalized = ensureLayoutDataForRows(
+                instanceData.exam_data,
+                sourceLayoutRows,
+                instanceData.instance.id,
+              );
+              initialFormDataByInstance[instanceData.instance.id] =
+                normalized.examData;
+            }
+          });
+          // Layout tabs added to an imported exam start empty; show the imported values in them.
+          const hasComponents = (bucket: any) =>
+            Boolean(bucket) && Object.entries(bucket).some(([key, value]) => isNonEmptyComponent(key, value));
+          const importedData = preferredSource && initialFormDataByInstance[preferredSource.instance.id];
+          if (importedData) {
+            regularInstances.forEach((instanceData: any) => {
+              const instanceId = instanceData.instance.id;
+              if (hasComponents(initialFormDataByInstance[instanceId])) return;
+              const rows = parseLayoutData(
+                instanceData.layout?.layout_data || instanceData.instance?.layout_data || "[]",
+              ).rows;
+              const cards = rows.flatMap((row: any) => row.cards || []);
+              initialFormDataByInstance[instanceId] = ensureLayoutDataForRows(
+                seedLayoutFromImportedData(importedData, cards, instanceId),
+                rows,
+                instanceId,
+              ).examData;
+            });
+          }
+          setExamFormDataByInstance(initialFormDataByInstance);
+          // OptiTech exams show their source tabs instead of layout tabs, so they always open on the imported data.
+          openImportedDataOnLoadRef.current =
+            (Boolean(optitechExamKind(examData)) || !regularInstances.some(hasData)) &&
+            noLayoutInstances.some(hasData);
+          if (openImportedDataOnLoadRef.current) {
+            // Don't paint the default layout for a frame before the imported view replaces it.
+            setCardRows([]);
+            setCustomWidths({});
+            setGridItems([]);
+          }
+
+          const activeExamData =
+            initialFormDataByInstance[chosen.instance.id];
+
+          if (activeExamData && Object.keys(activeExamData).length > 0) {
+            setExamFormData(activeExamData);
+          } else if (chosen.layout && chosen.layout.layout_data) {
+            await loadExamComponentData(
+              chosen.instance.id,
+              layoutDataStr,
+              true,
+            );
+          }
+        }
+      } else {
+        const source =
+          preferredSource ?? noLayoutInstances.find(
+            (e: any) => e?.instance?.id === chosen_active_instance_id,
+            ) ?? noLayoutInstances[0];
+        if (
+          source?.instance?.id &&
+          source.exam_data &&
+          typeof source.exam_data === "object"
+        ) {
+          const sourceInstanceId = source.instance.id;
+          const sourceLayoutDataStr = source.instance.layout_data || "[]";
+          const sourceParsedLayout = parseLayoutData(sourceLayoutDataStr);
+          setImportedLayoutWidth({
+            layoutWidthPx: sourceParsedLayout.layoutWidthPx,
+            sideInsetPx: sourceParsedLayout.sideInsetPx,
+          });
+          const normalized = ensureLayoutDataForRows(
+            source.exam_data,
+            sourceParsedLayout.rows,
+            sourceInstanceId,
+          );
+          const { sources, bucket: fullDataBucket, layout: parsedFullDataLayout } =
+            makeImportedExamView(normalized.examData, sourceInstanceId, !optitechExamKind(examData));
+          fullDataSourcesRef.current[VIRTUAL_FULL_DATA_TAB_ID] = sources;
+          setLayoutTabs([]);
+          setActiveInstanceId(VIRTUAL_FULL_DATA_TAB_ID);
+          setCardRows(parsedFullDataLayout.rows);
+          setCustomWidths(parsedFullDataLayout.customWidths);
+          setGridItems(parsedFullDataLayout.items);
+          setExamFormData(fullDataBucket);
+          setExamFormDataByInstance({
+            [sourceInstanceId]: normalized.examData,
+            [VIRTUAL_FULL_DATA_TAB_ID]: fullDataBucket,
+          });
+          return;
+        }
+        setLayoutTabs([]);
+        setActiveInstanceId(VIRTUAL_FULL_DATA_TAB_ID);
+        setCardRows([]);
+        setCustomWidths({});
+        setGridItems([]);
+        setExamFormData({});
+        setExamFormDataByInstance({});
+      }
+    };
     const loadData = async () => {
       if (!clientId) return;
+      setLoadFailed(false);
+      const merged = mergedPage.current;
+      mergedPage.current = null;
+      const restored = restoredPage.current;
+      restoredPage.current = null;
       try {
-        // A prefetched exam (e.g. the next OptiTech tab) swaps in place instead of blanking the page.
+        if (restored) {
+          await showPage(restored, true);
+          if (cancelled) return;
+          setIsEditing(true);
+          // Nothing is stored yet: the form differs from any saved state until the user saves.
+          setBaseline({ restored: true });
+          return;
+        }
+        // A copy this computer already has (e.g. the next OptiTech tab) swaps in place instead of blanking the page.
+        // It may be out of date, so the stored exam is checked right after.
         const pageDataKey = examPageDataQueryKey(Number(examId));
-        const prefetched = examId && !isNewMode && !queryClient.getQueryState(pageDataKey)?.isInvalidated ? queryClient.getQueryData(pageDataKey) : undefined;
+        const copy = examId && !isNewMode ? queryClient.getQueryState<any>(pageDataKey) : undefined;
+        const prefetched = merged ?? copy?.data;
         if (!prefetched) setLoading(true);
         setClipboardContentType(getClipboardContentType());
         if (examId && !isNewMode) {
-          const loadedPageData = prefetched ?? (await getExamPageData(Number(examId)));
-          if (cancelled) return;
-          if (loadedPageData) {
-            queryClient.setQueryData(pageDataKey, loadedPageData);
+          if (refreshed || !prefetched) {
+            refreshed ??= await getExamPageData(Number(examId));
+            if (cancelled) return;
+            if (refreshed) queryClient.setQueryData(pageDataKey, refreshed);
+          } else if (!merged && (copy!.isInvalidated || Date.now() - copy!.dataUpdatedAt > FRESH_COPY_MS)) {
+            void checkStoredExam();
           }
           // Every view of the exam (layout tabs, imported data, OptiTech cards) reads the notes without the import's label.
-          const pageData = loadedPageData && optitechExamKind((loadedPageData as any).exam)
-            ? {
-                ...loadedPageData,
-                instances: ((loadedPageData as any).instances || []).map((entry: any) => ({
-                  ...entry,
-                  exam_data: withOptitechNotesUnlabeled((loadedPageData as any).exam, entry?.exam_data),
-                })),
-              }
-            : loadedPageData;
-          if (pageData) {
-            const {
-              exam: examData,
-              instances,
-              chosen_active_instance_id,
-              available_layouts,
-            } = pageData;
-            setExam(examData || null);
-            setContactEntry(pageData.softoptic_contact_entry ?? null);
-            if (Array.isArray(available_layouts)) {
-              setAvailableLayouts(available_layouts as any);
-            }
-            const regularInstances = (instances || []).filter(
-              (e: any) => e?.instance?.layout_id != null || hasOpticPlusLayout(e),
-            );
-            const noLayoutInstances = (instances || []).filter(
-              (e: any) => e?.instance?.layout_id == null && !hasOpticPlusLayout(e),
-            );
-            const hasData = (entry: any) =>
-              Boolean(entry?.exam_data) &&
-              Object.entries(entry.exam_data).some(([key, value]) => isNonEmptyComponent(key, value));
-            const preferredSource = noLayoutInstances.find(
-              entry => entry.instance.id === chosen_active_instance_id && hasData(entry),
-            ) ?? noLayoutInstances.find(hasData);
-            if (preferredSource?.instance.id && !optitechExamKind(examData) && examData?.type !== "softoptic_contact_check") {
-              const { layoutWidthPx, sideInsetPx } = parseLayoutData(preferredSource.instance.layout_data);
-              setSoftopticSourceId(preferredSource.instance.id);
-              setImportedLayoutWidth({ layoutWidthPx, sideInsetPx });
-            }
-            const layoutInstances = regularInstances.map(
-              (e: any) => e.instance,
-            );
-            const layoutMapLocal: Record<number, any> = Object.fromEntries(
-              regularInstances.map((e: any) => [
-                e.instance.layout_id,
-                e.layout,
-              ]),
-            );
-            if (layoutInstances && layoutInstances.length > 0) {
-              const tabs = layoutInstances.map((instance: any) => {
-                const layout = layoutMapLocal[instance.layout_id];
-                const layoutDataStr =
-                  layout?.layout_data || instance?.layout_data || "";
-                const name = layout?.name || importedExamName(t, examData?.test_name) || "OpticPlus";
-                return {
-                  id: instance.id || 0,
-                  layout_id: instance.layout_id,
-                  name,
-                  layout_data: layoutDataStr,
-                  isActive: instance.id === chosen_active_instance_id,
-                  instance_layout: hasOpticPlusLayout(regularInstances.find((entry: any) => entry.instance.id === instance.id) || {}),
-                };
-              });
-              const chosenInstId = chosen_active_instance_id as
-                | number
-                | undefined;
-              const chosen =
-                regularInstances.find(
-                  (e: any) => e?.instance?.id === chosenInstId,
-                ) || regularInstances[0];
-              if (
-                chosen &&
-                chosen.instance &&
-                (chosen.layout || chosen.instance?.layout_data)
-              ) {
-                setLayoutTabs(
-                  tabs.map((tab) => ({
-                    ...tab,
-                    isActive: tab.id === chosen.instance.id,
-                  })),
-                );
-                setActiveInstanceId(chosen.instance.id || 0);
-                const layoutDataStr =
-                  chosen.layout?.layout_data ||
-                  chosen.instance?.layout_data ||
-                  "[]";
-                const parsedLayout = parseLayoutData(layoutDataStr);
-                setCardRows(parsedLayout.rows);
-                setCustomWidths(parsedLayout.customWidths);
-                setGridItems(parsedLayout.items);
-
-                const initialFormDataByInstance: Record<number, any> = {};
-                regularInstances.forEach((instanceData: any) => {
-                  if (
-                    instanceData.exam_data &&
-                    typeof instanceData.exam_data === "object"
-                  ) {
-                    const instanceLayoutData =
-                      instanceData.layout?.layout_data ||
-                      instanceData.instance?.layout_data ||
-                      "[]";
-                    const instanceRows =
-                      parseLayoutData(instanceLayoutData).rows;
-                    const normalized = ensureLayoutDataForRows(
-                      instanceData.exam_data,
-                      instanceRows,
-                      instanceData.instance.id,
-                    );
-                    initialFormDataByInstance[instanceData.instance.id] =
-                      normalized.examData;
-                  }
-                });
-                noLayoutInstances.forEach((instanceData: any) => {
-                  if (
-                    instanceData?.instance?.id &&
-                    instanceData.exam_data &&
-                    typeof instanceData.exam_data === "object" &&
-                    Object.keys(instanceData.exam_data).length > 0
-                  ) {
-                    const sourceLayoutRows = parseLayoutData(
-                      instanceData.instance?.layout_data || "[]",
-                    ).rows;
-                    const normalized = ensureLayoutDataForRows(
-                      instanceData.exam_data,
-                      sourceLayoutRows,
-                      instanceData.instance.id,
-                    );
-                    initialFormDataByInstance[instanceData.instance.id] =
-                      normalized.examData;
-                  }
-                });
-                // Layout tabs added to an imported exam start empty; show the imported values in them.
-                const hasComponents = (bucket: any) =>
-                  Boolean(bucket) && Object.entries(bucket).some(([key, value]) => isNonEmptyComponent(key, value));
-                const importedData = preferredSource && initialFormDataByInstance[preferredSource.instance.id];
-                if (importedData) {
-                  regularInstances.forEach((instanceData: any) => {
-                    const instanceId = instanceData.instance.id;
-                    if (hasComponents(initialFormDataByInstance[instanceId])) return;
-                    const rows = parseLayoutData(
-                      instanceData.layout?.layout_data || instanceData.instance?.layout_data || "[]",
-                    ).rows;
-                    const cards = rows.flatMap((row: any) => row.cards || []);
-                    initialFormDataByInstance[instanceId] = ensureLayoutDataForRows(
-                      seedLayoutFromImportedData(importedData, cards, instanceId),
-                      rows,
-                      instanceId,
-                    ).examData;
-                  });
-                }
-                setExamFormDataByInstance(initialFormDataByInstance);
-                // OptiTech exams show their source tabs instead of layout tabs, so they always open on the imported data.
-                openImportedDataOnLoadRef.current =
-                  (Boolean(optitechExamKind(examData)) || !regularInstances.some(hasData)) &&
-                  noLayoutInstances.some(hasData);
-                if (openImportedDataOnLoadRef.current) {
-                  // Don't paint the default layout for a frame before the imported view replaces it.
-                  setCardRows([]);
-                  setCustomWidths({});
-                  setGridItems([]);
-                }
-
-                const activeExamData =
-                  initialFormDataByInstance[chosen.instance.id];
-
-                if (activeExamData && Object.keys(activeExamData).length > 0) {
-                  setExamFormData(activeExamData);
-                } else if (chosen.layout && chosen.layout.layout_data) {
-                  await loadExamComponentData(
-                    chosen.instance.id,
-                    layoutDataStr,
-                    true,
-                  );
-                }
-              }
-            } else {
-              const source =
-                preferredSource ?? noLayoutInstances.find(
-                  (e: any) => e?.instance?.id === chosen_active_instance_id,
-                  ) ?? noLayoutInstances[0];
-              if (
-                source?.instance?.id &&
-                source.exam_data &&
-                typeof source.exam_data === "object"
-              ) {
-                const sourceInstanceId = source.instance.id;
-                const sourceLayoutDataStr = source.instance.layout_data || "[]";
-                const sourceParsedLayout = parseLayoutData(sourceLayoutDataStr);
-                setImportedLayoutWidth({
-                  layoutWidthPx: sourceParsedLayout.layoutWidthPx,
-                  sideInsetPx: sourceParsedLayout.sideInsetPx,
-                });
-                const normalized = ensureLayoutDataForRows(
-                  source.exam_data,
-                  sourceParsedLayout.rows,
-                  sourceInstanceId,
-                );
-                const { sources, bucket: fullDataBucket, layout: parsedFullDataLayout } =
-                  makeImportedExamView(normalized.examData, sourceInstanceId, !optitechExamKind(examData));
-                fullDataSourcesRef.current[VIRTUAL_FULL_DATA_TAB_ID] = sources;
-                setLayoutTabs([]);
-                setActiveInstanceId(VIRTUAL_FULL_DATA_TAB_ID);
-                setCardRows(parsedFullDataLayout.rows);
-                setCustomWidths(parsedFullDataLayout.customWidths);
-                setGridItems(parsedFullDataLayout.items);
-                setExamFormData(fullDataBucket);
-                setExamFormDataByInstance({
-                  [sourceInstanceId]: normalized.examData,
-                  [VIRTUAL_FULL_DATA_TAB_ID]: fullDataBucket,
-                });
-                return;
-              }
-              setLayoutTabs([]);
-              setActiveInstanceId(VIRTUAL_FULL_DATA_TAB_ID);
-              setCardRows([]);
-              setCustomWidths({});
-              setGridItems([]);
-              setExamFormData({});
-              setExamFormDataByInstance({});
-            }
-          }
+          const pageData = examPageView(refreshed ?? prefetched);
+          session.current = { page: pageData };
+          if (pageData) await showPage(pageData);
         } else {
           const layoutsTree = await getAllExamLayouts(currentClinic?.id, true);
           if (cancelled) return;
@@ -1433,7 +1573,8 @@ export default function ExamDetailPage({
           }
         }
       } catch (error) {
-        if (!cancelled) toast.error("שגיאה בטעינת נתוני הבדיקה");
+        console.error("Error loading exam:", error);
+        if (!cancelled) setLoadFailed(true);
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -1464,12 +1605,18 @@ export default function ExamDetailPage({
   }, [loading, loadVersion, softopticSourceId, activateSoftopticSource, handleActivateFullDataTab]);
 
   useEffect(() => {
-    if (!loading && !baselineInitializedRef.current) {
-      const timer = setTimeout(() => {
-        setBaseline();
-      }, 100);
-      return () => clearTimeout(timer);
-    }
+    if (loading || baselineInitializedRef.current) return;
+    const settle = () => {
+      if (!baselineInitializedRef.current) setBaseline();
+    };
+    const timer = setTimeout(settle, 100);
+    // Somebody may type sooner than that. What they type must count as a change, not as part of the loaded exam.
+    const inputs = ["keydown", "beforeinput", "pointerdown", "paste"];
+    inputs.forEach((name) => window.addEventListener(name, settle, true));
+    return () => {
+      clearTimeout(timer);
+      inputs.forEach((name) => window.removeEventListener(name, settle, true));
+    };
   }, [loading, loadVersion, setBaseline]);
 
   useEffect(() => {
@@ -1494,10 +1641,6 @@ export default function ExamDetailPage({
     };
     prefetch();
   }, []);
-
-  useEffect(() => {
-    if (exam) setFormData({ ...exam });
-  }, [exam]);
 
   useEffect(() => {
     if (activeInstanceId != null && !isVirtualFullDataTabId(activeInstanceId)) lastLayoutTabIdRef.current = Number(activeInstanceId);
@@ -1535,7 +1678,7 @@ export default function ExamDetailPage({
           componentKey,
           currentValue,
           sources,
-        );
+        ) ?? (isNonEmptyComponent(componentKey, currentValue) ? session.current.importedInstanceId : null);
         if (mappedSource == null) {
           if (sources[componentKey] != null) {
             delete sources[componentKey];
@@ -1907,7 +2050,7 @@ export default function ExamDetailPage({
           {t("cancel")}
         </Button>
       )}
-      <SaveStatus state={saveState} onRetry={() => void handleSave()} onReload={() => handleNavigationAttempt(() => { reconciledExamId.current = null; queryClient.removeQueries({queryKey: examPageDataQueryKey(Number(examId)), exact:true}); setReloadVersion(value => value + 1); })}/>
+      <SaveStatus state={saveState} onRetry={() => void handleSave()} />
       <Button
         variant={isEditing ? "outline" : "default"}
         className="h-9 px-4"
@@ -1931,6 +2074,14 @@ export default function ExamDetailPage({
   if (loading || !currentClient) {
     return (
       <ExamLoadingState activeTab={activeTab} onTabChange={handleTabChange} actions={headerActions} />
+    );
+  }
+
+  // Nothing may be typed into, or saved over, an exam that did not load.
+  if (loadFailed) {
+    return (
+      <ExamNotFoundState activeTab={activeTab} onTabChange={handleTabChange}
+        error={<LoadError onRetry={() => setReloadVersion(version => version + 1)} />} />
     );
   }
 
@@ -1974,6 +2125,7 @@ export default function ExamDetailPage({
             maxWidth: layoutMaxWidth ? `calc(${layoutMaxWidth} + 2 * var(--exam-page-padding))` : undefined,
           }}
         >
+          <ExamRecoveryNotice found={recovery.found} onRestore={recovery.restore} onDiscard={(info) => void recovery.discard(info)} />
           {/* Layout Tabs */}
           <div className="shrink-0">
             <ExamLayoutTabs
@@ -2091,7 +2243,7 @@ export default function ExamDetailPage({
       </ClientSpaceLayout>
       <UnsavedChangesDialog
         open={showUnsavedDialog}
-        onConfirm={handleUnsavedConfirm}
+        onConfirm={() => { recovery.close("discarded"); handleUnsavedConfirm(); }}
         onCancel={handleUnsavedCancel}
       />
     </>

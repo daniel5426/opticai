@@ -42,12 +42,13 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { User } from "@/lib/db/schema-interface"
+import { User, WorkShift } from "@/lib/db/schema-interface"
 import { ROLE_LEVELS, getRoleBadgeVariant, isRoleAtLeast } from "@/lib/role-levels"
 import { useUser } from "@/contexts/UserContext"
 import { useNavigationGuard } from "@/contexts/NavigationGuardContext"
 import { authService, ClinicTrustRequiredError } from "@/lib/auth/AuthService"
 import { apiClient } from "@/lib/api-client"
+import { ApiError } from "@/lib/api-error"
 import { 
   createWorkShift, 
   updateWorkShift 
@@ -206,77 +207,61 @@ export function NavUser({
         status: 'active'
       })
       
-      if (newShift) {
-        await queryClient.cancelQueries({ queryKey: activeShiftKey })
-        queryClient.setQueryData(activeShiftKey, newShift)
-        toast.success('משמרת התחילה')
-      } else {
-        toast.error('שגיאה בתחילת המשמרת')
-      }
+      await queryClient.cancelQueries({ queryKey: activeShiftKey })
+      queryClient.setQueryData(activeShiftKey, newShift)
+      toast.success(t('settingsSave.shift.started'))
     } catch (error) {
-      console.error('Error starting shift:', error)
-      toast.error('שגיאה בתחילת המשמרת')
+      // Without an answer the shift may still have been opened; the server knows.
+      const started = error instanceof ApiError && error.outcomeUnknown && (await activeShiftQuery.refetch()).data
+      if (started) toast.success(t('settingsSave.shift.started'))
+      else toast.error(t('settingsSave.shift.startFailed'))
     } finally {
       setIsStartingShift(false)
     }
   }
 
+  const closeShift = async (id: number, changes: Pick<WorkShift, 'status' | 'end_time' | 'duration_minutes'>) => {
+    try {
+      await updateWorkShift({ id, ...changes })
+    } catch (error) {
+      // Without an answer the shift may still have been closed; the server knows.
+      const current = await activeShiftQuery.refetch()
+      return error instanceof ApiError && error.outcomeUnknown && !current.isError && current.data?.id !== id
+    }
+    await queryClient.cancelQueries({ queryKey: activeShiftKey })
+    queryClient.setQueryData(activeShiftKey, null)
+    return true
+  }
+
   const handleEndShift = async () => {
     if (!activeShift?.id) return
     
-    try {
-      const now = new Date()
-      const endTime = now.toTimeString().slice(0, 8)
-      
-      const startTime = new Date(`2000-01-01 ${activeShift.start_time}`)
-      const endTimeDate = new Date(`2000-01-01 ${endTime}`)
-      let durationMinutes = (endTimeDate.getTime() - startTime.getTime()) / (1000 * 60)
-      
-      if (durationMinutes < 0) {
-        durationMinutes += 24 * 60
-      }
-      
-      const updatedShift = await updateWorkShift({
-        ...activeShift,
-        end_time: endTime,
-        duration_minutes: Math.round(durationMinutes),
-        status: 'completed'
-      })
-      
-      if (updatedShift) {
-        await queryClient.cancelQueries({ queryKey: activeShiftKey })
-        queryClient.setQueryData(activeShiftKey, null)
-        toast.success(`משמרת הסתיימה (${Math.round(durationMinutes)} דקות)`)
-      } else {
-        void activeShiftQuery.refetch()
-        toast.error('שגיאה בסיום המשמרת')
-      }
-    } catch (error) {
-      console.error('Error ending shift:', error)
-      toast.error('שגיאה בסיום המשמרת')
+    const now = new Date()
+    const endTime = now.toTimeString().slice(0, 8)
+    
+    const startTime = new Date(`2000-01-01 ${activeShift.start_time}`)
+    const endTimeDate = new Date(`2000-01-01 ${endTime}`)
+    let durationMinutes = (endTimeDate.getTime() - startTime.getTime()) / (1000 * 60)
+    
+    if (durationMinutes < 0) {
+      durationMinutes += 24 * 60
+    }
+    
+    const minutes = Math.round(durationMinutes)
+    if (await closeShift(activeShift.id, { end_time: endTime, duration_minutes: minutes, status: 'completed' })) {
+      toast.success(t('settingsSave.shift.ended', { count: minutes }))
+    } else {
+      toast.error(t('settingsSave.shift.endFailed'))
     }
   }
 
   const handleCancelShift = async () => {
     if (!activeShift?.id) return
     
-    try {
-      const cancelledShift = await updateWorkShift({
-        ...activeShift,
-        status: 'cancelled'
-      })
-      
-      if (cancelledShift) {
-        await queryClient.cancelQueries({ queryKey: activeShiftKey })
-        queryClient.setQueryData(activeShiftKey, null)
-        toast.success('המשמרת בוטלה')
-      } else {
-        void activeShiftQuery.refetch()
-        toast.error('שגיאה בביטול המשמרת')
-      }
-    } catch (error) {
-      console.error('Error cancelling shift:', error)
-      toast.error('שגיאה בביטול המשמרת')
+    if (await closeShift(activeShift.id, { status: 'cancelled' })) {
+      toast.success(t('settingsSave.shift.cancelled'))
+    } else {
+      toast.error(t('settingsSave.shift.cancelFailed'))
     }
   }
 

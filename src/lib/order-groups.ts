@@ -1,9 +1,10 @@
 import { apiClient } from './api-client';
+import { ApiError } from './api-error';
 import type { Billing, BillingPayment, Client, OrderLineItem } from './db/schema-interface';
 import type { InventorySelection, CatalogVariant, InventoryComponent } from './inventory';
 
 export type OrderKind = 'regular' | 'contact';
-export interface GroupEntry { id?: number; client_key?: string; position: number; kind: OrderKind; order: Record<string, any>; inventory_selections?: InventorySelection[] }
+export interface GroupEntry { id?: number; client_key?: string; /** The user left the suggested bag number as it was; the server gives the order its own. */ bag_number_suggested?: boolean; position: number; kind: OrderKind; order: Record<string, any>; inventory_selections?: InventorySelection[] }
 export interface OrderGroup { legacy_order?: {kind: OrderKind; id: number}; id: number; clinic_id: number; payer_client_id: number; revision: number; opened_date?: string; entries: GroupEntry[]; clients: Client[]; billing: Billing | null; line_items: GroupLineItem[]; client_keys?: Record<string, number> }
 export type GroupLineItem = OrderLineItem & { source_entry_id?: number | null; source_client_key?: string; source_slot?: string | null; manually_edited?: boolean };
 export interface EntryHandle { serialize: () => GroupEntry; setMetadata: (patch: Record<string, unknown>) => void; ready: boolean; applySaved?: (entry: GroupEntry) => void }
@@ -12,12 +13,21 @@ export interface EntryWorkspace { key: string; kind: OrderKind; client: Client; 
 
 export async function groupRequest<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await apiClient.orderGroupRequest<T>(path, options);
-  if (response.error) {
-    const detail = typeof response.error === 'string' ? response.error : JSON.stringify(response.error);
-    throw new Error(detail);
-  }
+  if (response.error) throw new ApiError(response);
   return response.data as T;
 }
+
+/** Only a server without this route is an older one. Any other failure is reported, never taken for an answer. */
+export async function loadOrderGroupCapabilities(): Promise<{ available: boolean }> {
+  const result = await apiClient.orderGroupRequest<{ available: boolean }>('/capabilities');
+  if (result.status === 404 || result.status === 405) return { available: false };
+  if (result.error || !result.data) throw new ApiError({ ...result, error: result.error || 'orderGroupLoadError' });
+  return result.data;
+}
+
+/** A write that may have been stored although it ended in an error. */
+export const maybeStored = (reason: unknown) => reason instanceof ApiError && (reason.outcomeUnknown || (reason.status ?? 0) >= 500);
+export const hasCode = (reason: unknown, code: string) => reason instanceof Error && reason.message.includes(code);
 
 export function serializeEntry(workspace: EntryWorkspace, state: Record<string, any>): GroupEntry {
   const base = workspace.kind === 'regular' ? state.formData : state.contactFormData;
@@ -31,7 +41,7 @@ export function serializeEntry(workspace: EntryWorkspace, state: Record<string, 
   } else {
     orderData = { ...original, 'contact-lens-exam': state.contactLensExamData, 'contact-lens-details': state.contactLensDetailsData, 'keratometer-contact-lens': state.keratoCLData, 'schirmer-test': state.schirmerData, 'contact-lens-diameters': state.diametersData };
   }
-  return { client_key: workspace.key, position: 0, kind: workspace.kind, order: { ...workspace.record, ...base, client_id: workspace.client.id, order_data: orderData }, ...(state.inventorySelectionsLoaded ? {inventory_selections: state.inventorySelections.map(({component,variant_id,quantity,fulfillment_source}: InventorySelection) => ({component,variant_id,quantity,fulfillment_source}))} : {}) };
+  return { client_key: workspace.key, position: 0, kind: workspace.kind, ...(state.bagNumberSuggested ? { bag_number_suggested: true } : {}), order: { ...workspace.record, ...base, client_id: workspace.client.id, order_data: orderData }, ...(state.inventorySelectionsLoaded ? {inventory_selections: state.inventorySelections.map(({component,variant_id,quantity,fulfillment_source}: InventorySelection) => ({component,variant_id,quantity,fulfillment_source}))} : {}) };
 }
 
 const nextDraftLineId = (lines: OrderLineItem[]) => -(Math.max(0, ...lines.map(item => Math.abs(item.id || 0))) + 1);
@@ -45,11 +55,68 @@ export function applySuggestion(lines: GroupLineItem[], key: string, slot: strin
   return index < 0 ? [...lines, suggestion] : lines.map((item,i) => i === index ? suggestion : item);
 }
 
-// A line without a price is a discount line: its discount lowers the deal total.
+// A line without a price is a discount line: its discount lowers the deal total. A negative price is money off too.
 export const groupLineTotal = (price: number, quantity: number, discount: number) =>
-  price * quantity ? Math.max(0, price * quantity - discount) : 0 - discount;
+  price * quantity > 0 ? Math.max(0, price * quantity - discount) : price * quantity - discount;
 
 const money = (value: number) => Math.round(value * 100) / 100;
+
+const LINE_AMOUNTS = ['price', 'quantity', 'discount', 'discount_percent'] as const;
+
+/** The lines as they are saved: a typed negative price becomes a discount line, and amounts nobody changed go back as stored. */
+export function settleLineAmounts(items: GroupLineItem[], stored: GroupLineItem[] = []): GroupLineItem[] {
+  const before = new Map(stored.map(item => [item.id, item]));
+  return items.map(item => {
+    const saved = before.get(item.id);
+    if (saved && LINE_AMOUNTS.every(field => (item[field] || 0) === (saved[field] || 0)))
+      return { ...item, ...Object.fromEntries([...LINE_AMOUNTS, 'line_total' as const].filter(field => field in saved).map(field => [field, saved[field]])) };
+    const price = item.price || 0;
+    const ownDiscount = item.discount_percent ? 0 : item.discount || 0;
+    if (price >= 0 || (item.quantity || 0) < 0 || ownDiscount < 0) return item;
+    const discount = money(ownDiscount - price * (item.quantity || 1));
+    return { ...item, price: 0, discount, discount_percent: null, line_total: -discount };
+  });
+}
+
+/**
+ * The lines a billing-only save stores. A line that an unsaved order change added or altered keeps its stored version,
+ * because that order change can still be discarded.
+ */
+export function billingOnlyLines(items: GroupLineItem[], current: GroupLineItem[], stored: GroupLineItem[], fromOrder: (item: GroupLineItem) => boolean): GroupLineItem[] {
+  const before = new Map(stored.map(item => [item.id, item]));
+  const lines = items.flatMap(item => fromOrder(item) ? before.get(item.id) ?? [] : [item]);
+  // Joining the two eyes' prices on the order drops one stored line.
+  const joined = stored.filter(item => !current.some(line => line.id === item.id) &&
+    items.some(line => line.source_slot === 'lens_both' && line.source_client_key === item.source_client_key && fromOrder(line)));
+  return [...lines, ...joined];
+}
+
+/** True when the refreshed order differs from the one on screen only by its payments. */
+export function onlyPaymentsChanged(shown: OrderGroup, latest: OrderGroup): boolean {
+  const plain = (value: unknown): unknown => Array.isArray(value) ? value.map(plain)
+    : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([, item]) => item != null).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, plain(item)]))
+    : value ?? null;
+  const content = (group: OrderGroup) => JSON.stringify(plain({
+    payer: group.payer_client_id, lines: group.line_items, billing: { ...group.billing, prepayment_amount: undefined },
+    entries: group.entries.map(({ id, kind, position, order }) => ({ id, kind, position, order })),
+  }));
+  return content(shown) === content(latest);
+}
+
+/** Which of the sent lines the server refused: its place in the list on screen, and its description. */
+export function refusedLine(reason: unknown, sent: GroupLineItem[], shown: GroupLineItem[]): { line: number; description: string } | null {
+  if (!(reason instanceof ApiError) || reason.status !== 422) return null;
+  const detail = reason.detail as { code?: string; line?: number } | { type?: string; loc?: unknown[] }[] | undefined;
+  const named = Array.isArray(detail)
+    ? detail.find(error => error.type === 'greater_than_equal' && error.loc?.includes('line_items'))?.loc
+    : undefined;
+  const line = Array.isArray(detail) ? (named ? Number(named[named.indexOf('line_items') + 1]) + 1 : 0)
+    : detail?.code === 'billing.line_amount_negative' ? detail.line ?? 0 : 0;
+  if (!(line > 0)) return null;
+  const refused = sent[line - 1];
+  const position = refused?.id ? shown.findIndex(item => item.id === refused.id) : -1;
+  return { line: position < 0 ? line : position + 1, description: refused?.description?.trim() || '' };
+}
 
 export function billingLineDisplayPrice(item: OrderLineItem) {
   return item.source_slot === 'lens_both' && item.price != null
@@ -61,7 +128,7 @@ export function applyBillingLinePrice<T extends OrderLineItem>(item: T, displayP
   const pair = item.source_slot === 'lens_both';
   const quantity = pair ? item.quantity || 2 : item.quantity ?? 1;
   const price = pair ? displayPrice / quantity : displayPrice;
-  const discount = item.discount_percent ? money(displayPrice * (pair ? 1 : quantity) * item.discount_percent / 100) : item.discount || 0;
+  const discount = item.discount_percent ? Math.max(0, money(displayPrice * (pair ? 1 : quantity) * item.discount_percent / 100)) : item.discount || 0;
   return { ...item, ...(pair ? { quantity } : {}), price, discount,
     line_total: money(groupLineTotal(price, quantity, discount)), manually_edited: true };
 }

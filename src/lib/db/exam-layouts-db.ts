@@ -1,80 +1,30 @@
 import { ExamLayout, ExamLayoutInstance } from './schema-interface';
 import { apiClient } from '../api-client';
+import { expectData, expectRecord } from '../api-error';
+
+// A failed request throws, so it never looks like "no layouts" or "saved".
 
 export async function getAllExamLayouts(clinicId?: number, activeOnly = false): Promise<ExamLayout[]> {
-  try {
-    const response = await apiClient.getExamLayouts(clinicId, activeOnly);
-      if (response.error) {
-      console.error('Error getting exam layouts:', response.error);
-        return [];
-      }
-      return response.data || [];
-  } catch (error) {
-    console.error('Error getting exam layouts:', error);
-    return [];
-  }
+  return expectData(await apiClient.getExamLayouts(clinicId, activeOnly)) || [];
 }
 
 export async function getExamLayoutsByClinicId(clinicId?: number): Promise<ExamLayout[]> {
-  try {
-    const response = await apiClient.getExamLayouts(clinicId);
-      if (response.error) {
-        console.error('Error getting exam layouts by clinic:', response.error);
-        return [];
-      }
-      return response.data || [];
-  } catch (error) {
-    console.error('Error getting exam layouts:', error);
-    return [];
-  }
+  return expectData(await apiClient.getExamLayouts(clinicId)) || [];
 }
 
 
 
 export async function getExamLayoutById(id: number): Promise<ExamLayout | null> {
-  try {
-    const response = await apiClient.getExamLayout(id);
-    if (response.error) {
-      console.error('Error getting exam layout:', response.error);
-      return null;
-    }
-    return response.data || null;
-  } catch (error) {
-    console.error('Error getting exam layout:', error);
-    return null;
-  }
+  return expectRecord(await apiClient.getExamLayout(id)) ?? null;
 }
 
-export async function createExamLayout(layout: Omit<ExamLayout, 'id'>): Promise<ExamLayout | null> {
-  try {
-    const response = await apiClient.createExamLayout(layout);
-    if (response.error) {
-      console.error('Error creating exam layout:', response.error);
-      return null;
-    }
-    return response.data || null;
-  } catch (error) {
-    console.error('Error creating exam layout:', error);
-    return null;
-  }
+export async function createExamLayout(layout: Omit<ExamLayout, 'id'>): Promise<ExamLayout> {
+  return expectData(await apiClient.createExamLayout(layout));
 }
 
-export async function updateExamLayout(layout: ExamLayout): Promise<ExamLayout | null> {
-  try {
-    if (!layout.id) {
-      console.error('Error updating exam layout: No layout ID provided');
-      return null;
-    }
-    const response = await apiClient.updateExamLayout(layout.id, layout);
-    if (response.error) {
-      console.error('Error updating exam layout:', response.error);
-      return null;
-    }
-    return response.data || null;
-  } catch (error) {
-    console.error('Error updating exam layout:', error);
-    return null;
-  }
+/** Sends only the fields it is given. */
+export async function updateExamLayout({ id, ...changes }: Partial<ExamLayout> & { id: number; base_values?: Record<string, unknown> }): Promise<ExamLayout> {
+  return expectData(await apiClient.updateExamLayout(id, changes));
 }
 
 export async function deleteExamLayout(id: number): Promise<boolean> {
@@ -92,74 +42,23 @@ export async function deleteExamLayout(id: number): Promise<boolean> {
 }
 
 export async function reorderExamLayouts(data: { clinic_id?: number; items: Array<{ id: number; sort_index: number; parent_layout_id?: number | null }> }): Promise<ExamLayout[]> {
-  try {
-    const response = await apiClient.reorderExamLayouts(data);
-    if (response.error) {
-      console.error('Error reordering exam layouts:', response.error);
-      return [];
-    }
-    return response.data || [];
-  } catch (error) {
-    console.error('Error reordering exam layouts:', error);
-    return [];
-  }
+  return expectData(await apiClient.reorderExamLayouts(data)) || [];
 }
 
 export async function createExamLayoutGroup(data: { clinic_id?: number; name: string; layout_ids: number[] }): Promise<ExamLayout | null> {
-  try {
-    const response = await apiClient.createExamLayoutGroup(data);
-    if (response.error) {
-      console.error('Error creating exam layout group:', response.error);
-      return null;
-    }
-    return response.data || null;
-  } catch (error) {
-    console.error('Error creating exam layout group:', error);
-    return null;
-  }
+  return expectData(await apiClient.createExamLayoutGroup(data)) || null;
 }
 
 export async function bulkDeleteExamLayouts(data: { clinic_id?: number; layout_ids: number[] }): Promise<ExamLayout[]> {
-  try {
-    const response = await apiClient.bulkDeleteExamLayouts(data);
-    if (response.error) {
-      console.error('Error bulk deleting exam layouts:', response.error);
-      return [];
-    }
-    return response.data || [];
-  } catch (error) {
-    console.error('Error bulk deleting exam layouts:', error);
-    return [];
-  }
+  return expectData(await apiClient.bulkDeleteExamLayouts(data)) || [];
 }
 
 export async function getDefaultExamLayout(clinicId?: number, type?: string): Promise<ExamLayout | null> {
-  try {
-    const response = await apiClient.getDefaultExamLayouts(clinicId, type);
-    if (response.error) {
-      console.error('Error getting default exam layout:', response.error);
-      return null;
-    }
-    const defaultLayout = (response.data || []).find(layout => layout.is_default);
-    return defaultLayout || null;
-  } catch (error) {
-    console.error('Error getting default exam layout:', error);
-    return null;
-  }
+  return (await getDefaultExamLayouts(clinicId, type)).find(layout => layout.is_default) || null;
 }
 
 export async function getDefaultExamLayouts(clinicId?: number, type?: string): Promise<ExamLayout[]> {
-  try {
-    const response = await apiClient.getDefaultExamLayouts(clinicId, type);
-    if (response.error) {
-      console.error('Error getting default exam layouts:', response.error);
-      return [];
-    }
-    return response.data || [];
-  } catch (error) {
-    console.error('Error getting default exam layouts:', error);
-    return [];
-  }
+  return expectData(await apiClient.getDefaultExamLayouts(clinicId, type)) || [];
 }
 
 
@@ -204,31 +103,11 @@ export async function getExamLayoutInstanceById(id: number): Promise<ExamLayoutI
 }
 
 export async function getExamLayoutInstancesByExamId(examId: number): Promise<ExamLayoutInstance[]> {
-  try {
-    const response = await apiClient.getExamLayoutInstances(examId);
-    if (response.error) {
-      console.error('Error getting exam layout instances by exam ID:', response.error);
-      return [];
-    }
-    return response.data || [];
-  } catch (error) {
-    console.error('Error getting exam layout instances by exam ID:', error);
-    return [];
-  }
+  return expectData(await apiClient.getExamLayoutInstances(examId)) || [];
 }
 
 export async function getActiveExamLayoutInstanceByExamId(examId: number): Promise<ExamLayoutInstance | null> {
-  try {
-    const response = await apiClient.getActiveExamLayoutInstance(examId);
-    if (response.error) {
-      console.error('Error getting active exam layout instance:', response.error);
-      return null;
-    }
-    return response.data || null;
-  } catch (error) {
-    console.error('Error getting active exam layout instance:', error);
-    return null;
-  }
+  return expectRecord(await apiClient.getActiveExamLayoutInstance(examId)) ?? null;
 }
 
 export async function createExamLayoutInstance(instance: Omit<ExamLayoutInstance, 'id'>): Promise<ExamLayoutInstance | null> {

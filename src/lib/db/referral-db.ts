@@ -2,101 +2,37 @@ import type { ClientSearchFields } from "@/lib/client-search-fields";
 /// <reference path="../../types/electron.d.ts" />
 import { Referral, ReferralEye } from './schema-interface';
 import { apiClient } from '../api-client';
+import { expectData, expectRecord } from '../api-error';
+import { createOnce } from '../create-once';
 
 export async function getReferralsByClientId(clientId: number): Promise<Referral[]> {
-  try {
-    const response = await apiClient.getReferralsByClient(clientId);
-    if (response.error) {
-      console.error('Error getting referrals by client:', response.error);
-      return [];
-    }
-    return response.data || [];
-  } catch (error) {
-    console.error('Error getting referrals by client:', error);
-    return [];
-  }
+  return expectData(await apiClient.getReferralsByClient(clientId)) || [];
 }
 
 export async function getAllReferrals(clinicId?: number): Promise<Referral[]> {
-  try {
-    const response = await apiClient.getReferrals(clinicId);
-    if (response.error) {
-      console.error('Error getting all referrals:', response.error);
-      return [];
-    }
-    return response.data || [];
-  } catch (error) {
-    console.error('Error getting all referrals:', error);
-    return [];
-  }
+  return expectData(await apiClient.getReferrals(clinicId)) || [];
 }
 
 export async function getPaginatedReferrals(
   clinicId?: number,
   options?: { limit?: number; offset?: number; order?: string; q?: string; urgencyLevel?: string; referralType?: string; columnFilters?: string; includeTotal?: boolean; countOnly?: boolean; clientFields?: ClientSearchFields }
 ): Promise<{ items: Referral[]; total: number | null; hasMore: boolean }> {
-  try {
-    const effectiveOptions = options ?? { limit: 25, offset: 0, order: 'date_desc' as const };
-    const response = await apiClient.getReferralsPaginated(clinicId, effectiveOptions);
-    if (response.error) {
-      console.error('Error getting paginated referrals:', response.error);
-      return { items: [], total: null, hasMore: false };
-    }
-    return {
-      items: response.data?.items || [],
-      total: response.data?.total ?? null,
-      hasMore: response.data?.has_more ?? false,
-    };
-  } catch (error) {
-    console.error('Error getting paginated referrals:', error);
-    return { items: [], total: null, hasMore: false };
-  }
+  const effectiveOptions = options ?? { limit: 25, offset: 0, order: 'date_desc' as const };
+  const payload = expectData(await apiClient.getReferralsPaginated(clinicId, effectiveOptions));
+  return { items: payload?.items || [], total: payload?.total ?? null, hasMore: payload?.has_more ?? false };
 }
 
+/** Null when the referral does not exist. A failed request throws. */
 export async function getReferralById(referralId: number): Promise<Referral | null> {
-  try {
-    const response = await apiClient.getReferral(referralId);
-    if (response.error) {
-      console.error('Error getting referral:', response.error);
-      return null;
-    }
-    return response.data || null;
-  } catch (error) {
-    console.error('Error getting referral:', error);
-    return null;
-  }
+  return expectRecord(await apiClient.getReferral(referralId)) || null;
 }
 
-export async function createReferral(referralData: Omit<Referral, 'id'>): Promise<Referral | null> {
-  try {
-    const response = await apiClient.createReferral(referralData);
-    if (response.error) {
-      console.error('Error creating referral:', response.error);
-      return null;
-    }
-    return response.data || null;
-  } catch (error) {
-    console.error('Error creating referral:', error);
-    return null;
-  }
+export async function createReferral(referral: Omit<Referral, 'id'>, requestKey?: string): Promise<Referral> {
+  return createOnce(async () => expectData(await apiClient.createReferral(referral, requestKey)), id => updateReferral(id, referral));
 }
 
-export async function updateReferral(referralData: Referral): Promise<Referral | null> {
-  try {
-    if (!referralData.id) {
-      console.error('Error updating referral: No referral ID provided');
-      return null;
-    }
-    const response = await apiClient.updateReferral(referralData.id, referralData);
-    if (response.error) {
-      console.error('Error updating referral:', response.error);
-      return null;
-    }
-    return response.data || null;
-  } catch (error) {
-    console.error('Error updating referral:', error);
-    return null;
-  }
+export async function updateReferral(id: number, changes: Partial<Referral> & { base_values?: Record<string, unknown> }): Promise<Referral> {
+  return expectData(await apiClient.updateReferral(id, changes));
 }
 
 export async function deleteReferral(referralId: number): Promise<boolean> {
@@ -114,17 +50,7 @@ export async function deleteReferral(referralId: number): Promise<boolean> {
 }
 
 export async function getReferralEyesByReferralId(referralId: number): Promise<ReferralEye[]> {
-  try {
-    const response = await apiClient.getReferralEyes(referralId);
-    if (response.error) {
-      console.error('Error getting referral eyes:', response.error);
-      return [];
-    }
-    return response.data || [];
-  } catch (error) {
-    console.error('Error getting referral eyes:', error);
-    return [];
-  }
+  return expectData(await apiClient.getReferralEyes(referralId)) || [];
 }
 
 export async function createReferralEye(referralEyeData: Omit<ReferralEye, 'id'>): Promise<ReferralEye | null> {

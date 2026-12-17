@@ -6,7 +6,7 @@ import { describe, expect, test, vi } from "vitest"
 import { ClientDetailsTab } from "@/components/client/ClientDetailsTab"
 import { Client } from "@/lib/db/schema-interface"
 import {
-  buildClientUpdatePayload,
+  changedClientFields,
   getClientGenderLabel,
   normalizeClientForDraft,
   serializeClientDraftForUnsavedChanges,
@@ -74,37 +74,30 @@ describe("client details editor helpers", () => {
     expect(getClientGenderLabel("m", "fr")).toBe("homme")
   })
 
-  test("builds a cleaned full update payload from server data and draft edits", () => {
-    const payload = buildClientUpdatePayload(
-      {
-        id: 1,
-        first_name: " דנה ",
-        last_name: " כהן ",
-        email: " dana@example.com ",
-        additional_phone: "03-5555555",
-        gender: "female",
-        health_fund: "כללית",
-        status: "רגיל",
-      } as Client,
-      {
-        id: 1,
-        first_name: " דניאל ",
-        gender: " male ",
-        health_fund: " clalit ",
-        status: " מושלם זהב ",
-      } as Client
-    )
-
-    expect(payload).toMatchObject({
+  test("finds what the user changed, cleaned, and leaves old spellings and spaces alone", () => {
+    const loaded = {
       id: 1,
-      first_name: "דניאל",
-      last_name: "כהן",
-      email: "dana@example.com",
-      additional_phone: "03-5555555",
+      first_name: " דנה ",
+      last_name: " כהן ",
+      email: " dana@example.com ",
+      phone_mobile: "050-1111111",
+      gender: "female",
+      health_fund: "clalit",
+      status: "רגיל",
+      discount_percent: 10,
+    } as Client
+    const draft = normalizeClientForDraft(loaded)
+    expect(changedClientFields(loaded, draft).fields).toEqual([])
+
+    const changed = changedClientFields(loaded, {
+      ...draft,
+      first_name: " דניאל ",
       gender: "זכר",
-      health_fund: "כללית",
-      status: "מושלם זהב",
+      phone_mobile: "",
+      discount_percent: "10" as unknown as number,
     })
+    expect(changed.fields).toEqual(["first_name", "gender", "phone_mobile"])
+    expect(changed.draft).toMatchObject({ first_name: "דניאל", gender: "זכר", phone_mobile: null, discount_percent: 10 })
   })
 
   test("only clears status when it is invalid for a manually changed health fund", () => {
@@ -234,6 +227,42 @@ describe("ClientDetailsTab select display", () => {
 
     expect(onFieldChange).toHaveBeenCalledWith("family_id", 42)
     expect(onFieldChange).toHaveBeenCalledWith("family_role", "אחר")
+  })
+})
+
+describe("family of a client", () => {
+  const open = async () => {
+    const { default: i18n } = await import("@/localization/i18n")
+    await i18n.changeLanguage("he")
+    const onFieldChange = vi.fn()
+    const view = render(<ClientDetailsTab draft={{} as Client} isEditing={false} mode="new" formRef={{ current: null }} onFieldChange={onFieldChange} />)
+    return { i18n, onFieldChange, view }
+  }
+
+  test("a refused new family stays on screen, links nothing, and is repeated with the same key", async () => {
+    const { createFamily } = await import("@/lib/db/family-db")
+    vi.mocked(createFamily).mockRejectedValueOnce(new Error("refused")).mockResolvedValueOnce({ id: 42, name: "לוי" } as never)
+    const { onFieldChange, view } = await open()
+    const icon = (name: string) => view.container.querySelector(`svg.lucide-${name}`)!.closest("button")!
+    await userEvent.click(screen.getByRole("button", { name: "+" }))
+    const name = screen.getAllByPlaceholderText("הכנס שם משפחה").find((input) => !input.getAttribute("name"))!
+    await userEvent.type(name, "לוי")
+    await userEvent.click(icon("save"))
+    expect(onFieldChange.mock.calls.filter(([field]) => String(field).startsWith("family"))).toEqual([])
+    expect(name).toHaveValue("לוי")
+    await userEvent.click(icon("save"))
+    expect(onFieldChange).toHaveBeenCalledWith("family_id", 42)
+    const [first, second] = vi.mocked(createFamily).mock.calls
+    expect(first[1]).toEqual(expect.any(String))
+    expect(second[1]).toBe(first[1])
+  })
+
+  test("a failed family search is an error with Retry, not an empty list", async () => {
+    getPaginatedFamiliesMock.mockRejectedValueOnce(new Error("offline"))
+    const { i18n } = await open()
+    await userEvent.click(screen.getByRole("combobox", { name: "משפחה" }))
+    await userEvent.click(await screen.findByRole("button", { name: i18n.t("saveStatus.retry") }))
+    expect(await screen.findByText("כהן דנה")).toBeInTheDocument()
   })
 })
 

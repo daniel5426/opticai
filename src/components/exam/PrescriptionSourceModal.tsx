@@ -24,6 +24,7 @@ import {
 } from "@/lib/prescription-sources";
 import { useAppLocale } from "@/localization/use-app-locale";
 import { Checkbox } from "@/components/ui/checkbox";
+import { LoadError } from "@/components/LoadError";
 import { Button } from "@/components/ui/button";
 import {
   ADDITION_ADD_TYPE_LABELS,
@@ -136,26 +137,29 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
   const [dateFilter, setDateFilter] = useState("");
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [exams, setExams] = useState<ExamPrescription[] | null>(null);
+  // A list that did not load is not an empty list.
+  const [failed, setFailed] = useState<Partial<Record<Source, boolean>>>({});
+  const [attempt, setAttempt] = useState(0);
   // The glasses type chosen for each exam row, whose addition the card takes.
   const [chosenAddition, setChosenAddition] = useState<Record<string, AdditionAddType | undefined>>({});
 
   useEffect(() => {
     if (!isOpen || !clientId) return;
     let cancelled = false;
-    void loadOrders(clientId, kind).then((rows) => !cancelled && setOrders(rows.filter((order) => !excludeOrderId || order.id !== excludeOrderId))).catch(() => !cancelled && setOrders([]));
+    void loadOrders(clientId, kind).then((rows) => !cancelled && setOrders(rows.filter((order) => !excludeOrderId || order.id !== excludeOrderId))).catch(() => !cancelled && setFailed((previous) => ({ ...previous, orders: true })));
     return () => {
       cancelled = true;
     };
-  }, [isOpen, clientId, kind, excludeOrderId]);
+  }, [isOpen, clientId, kind, excludeOrderId, attempt]);
 
   useEffect(() => {
     if (!isOpen || !clientId || source !== "exams" || exams) return;
     let cancelled = false;
-    void loadExamPrescriptions(clientId, kind, { includeEmpty: true }).then((rows) => !cancelled && setExams(rows)).catch(() => !cancelled && setExams([]));
+    void loadExamPrescriptions(clientId, kind, { includeEmpty: true }).then((rows) => !cancelled && setExams(rows)).catch(() => !cancelled && setFailed((previous) => ({ ...previous, exams: true })));
     return () => {
       cancelled = true;
     };
-  }, [isOpen, clientId, kind, source, exams]);
+  }, [isOpen, clientId, kind, source, exams, attempt]);
 
   const examTabLabel = t(kind === "glasses" ? "orderPrescriptionFinalTitle" : "orderPrescriptionContactTitle");
   const loaded = source === "orders" ? orders : exams;
@@ -242,7 +246,9 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
         </div>
 
         <div className="-mx-1 flex-1 space-y-1 overflow-y-auto px-1" style={{ scrollbarWidth: "thin" }}>
-          {!loaded ? (
+          {!loaded && failed[source] ? (
+            <LoadError onRetry={() => { setFailed({}); setAttempt((value) => value + 1); }} />
+          ) : !loaded ? (
             <div className="flex justify-center py-10">
               <Loader2 className="text-muted-foreground size-6 animate-spin" aria-hidden="true" />
             </div>

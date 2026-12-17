@@ -24,6 +24,7 @@ import {
   RankedMetricTable,
 } from "@/components/analytics";
 import { ListPageHeader } from "@/components/list-page-header";
+import { LoadError } from "@/components/LoadError";
 import { SiteHeader } from "@/components/site-header";
 import { Progress } from "@/components/ui/progress";
 import { useAnalyticsRange } from "@/hooks/useAnalyticsRange";
@@ -73,7 +74,11 @@ export default function ControlCenterDashboardPage() {
   );
   const [data, setData] = React.useState<CompanyAnalyticsResponse | null>(null);
   const [loading, setLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
+  const [error, setError] = React.useState(false);
+  const [clinicsFailed, setClinicsFailed] = React.useState(false);
+  const [weeklyFailed, setWeeklyFailed] = React.useState(false);
+  const [attempt, setAttempt] = React.useState(0);
+  const retry = () => setAttempt((current) => current + 1);
   const [clinics, setClinics] = React.useState<Clinic[]>([]);
   const [clinicsLoading, setClinicsLoading] = React.useState(true);
   const [selectedClinicId, setSelectedClinicId] = React.useState("all");
@@ -104,13 +109,14 @@ export default function ControlCenterDashboardPage() {
     setClinicsLoading(true);
     void apiClient.getControlCenterClinics(company.id).then((response) => {
       if (cancelled) return;
+      setClinicsFailed(!response.data);
       setClinics(((response.data as { clinics?: Clinic[] } | undefined)?.clinics || []).filter((clinic) => clinic.id));
       setClinicsLoading(false);
     });
     return () => {
       cancelled = true;
     };
-  }, [company?.id]);
+  }, [company?.id, attempt]);
 
   React.useEffect(() => {
     if (!company?.id) return;
@@ -119,18 +125,18 @@ export default function ControlCenterDashboardPage() {
     const cached = analyticsCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       setData(cached.data);
-      setError(null);
+      setError(false);
       setLoading(false);
       return;
     }
 
     let cancelled = false;
     setLoading(true);
-    setError(null);
+    setError(false);
     void apiClient.getControlCenterAnalytics(company.id, range, clinicId).then((response) => {
       if (cancelled) return;
       if (response.error || !response.data) {
-        setError(String(response.error || "טעינת הנתונים נכשלה"));
+        setError(true);
         setData(null);
       } else {
         analyticsCache.set(cacheKey, {
@@ -144,7 +150,7 @@ export default function ControlCenterDashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [company?.default_currency, company?.id, range, selectedClinicId]);
+  }, [company?.default_currency, company?.id, range, selectedClinicId, attempt]);
 
   React.useEffect(() => {
     if (!company?.id) return;
@@ -154,6 +160,7 @@ export default function ControlCenterDashboardPage() {
     const cached = analyticsCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       setWeeklyData(cached.data);
+      setWeeklyFailed(false);
       setWeeklyLoading(false);
       return;
     }
@@ -161,6 +168,7 @@ export default function ControlCenterDashboardPage() {
     setWeeklyLoading(true);
     void apiClient.getControlCenterAnalytics(company.id, weeklyRange, clinicId).then((response) => {
       if (cancelled) return;
+      setWeeklyFailed(!response.data);
       if (response.data) {
         analyticsCache.set(cacheKey, { data: response.data, expiresAt: Date.now() + ANALYTICS_CACHE_TTL_MS });
         setWeeklyData(response.data);
@@ -172,7 +180,7 @@ export default function ControlCenterDashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [company?.default_currency, company?.id, selectedClinicId]);
+  }, [company?.default_currency, company?.id, selectedClinicId, attempt]);
 
   const formatCurrency = React.useCallback(
     (value: number) => formatMoney(value, data?.currency || company?.default_currency, locale, { maximumFractionDigits: 0 }),
@@ -220,7 +228,8 @@ export default function ControlCenterDashboardPage() {
           weeklyData={weeklyData}
           loading={loading}
           weeklyLoading={weeklyLoading}
-          error={error}
+          error={error || weeklyFailed || clinicsFailed}
+          onRetry={retry}
           formatCurrency={formatCurrency}
         />
       </>
@@ -246,10 +255,8 @@ export default function ControlCenterDashboardPage() {
             }
           />
 
-          {error ? (
-            <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-              {error}
-            </div>
+          {error || clinicsFailed ? (
+            <LoadError className="rounded-md border border-destructive/30 bg-destructive/5" onRetry={retry} />
           ) : null}
 
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">

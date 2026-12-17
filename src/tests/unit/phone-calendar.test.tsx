@@ -21,6 +21,8 @@ vi.mock("@/lib/api-client", () => ({
     updateAppointment: vi.fn(),
     updateAppointmentStatus: vi.fn(),
     createAppointment: vi.fn(),
+    createAppointmentWithClient: vi.fn(),
+    findClientDuplicates: vi.fn(),
     calendarEventRequest: vi.fn(),
     getRecentClients: vi.fn(),
     getClientsPaginated: vi.fn(),
@@ -135,7 +137,8 @@ it("moves an appointment after press and hold, and can undo it", async () => {
   touch("Move", block, 100 + 64);
   touch("Up", block, 100 + 64);
   expect(await screen.findByRole("button", { name: /^11:00–11:30 Levi Noa/ })).toBeInTheDocument();
-  expect(apiClient.updateAppointment).toHaveBeenCalledWith(11, expect.objectContaining({ client_id: 501, clinic_id: 1, date: today, time: "11:00", duration: 30 }));
+  // Only the new time is sent, so a note changed on another computer stays.
+  expect(apiClient.updateAppointment).toHaveBeenCalledWith(11, { time: "11:00", base_values: { time: "10:00" } });
   await waitFor(() => expect(toast.success).toHaveBeenCalled());
   await act(async () => (vi.mocked(toast.success).mock.calls[0][1] as any).action.onClick());
   expect(apiClient.updateAppointment).toHaveBeenLastCalledWith(11, expect.objectContaining({ time: "10:00" }));
@@ -161,7 +164,7 @@ it("makes an appointment longer with its bottom handle", async () => {
   touch("Down", handle, 120);
   touch("Move", handle, 120 + 32);
   touch("Up", handle, 120 + 32);
-  await waitFor(() => expect(apiClient.updateAppointment).toHaveBeenCalledWith(11, expect.objectContaining({ time: "10:00", duration: 60 })));
+  await waitFor(() => expect(apiClient.updateAppointment).toHaveBeenCalledWith(11, { duration: 60, base_values: { duration: 30 } }));
 });
 it("puts an appointment back when the server refuses the new time", async () => {
   vi.mocked(apiClient.updateAppointment).mockResolvedValue({ error: "agent.slotUnavailable", errorDetail: { code: "agent.slotUnavailable" } } as any);
@@ -199,7 +202,52 @@ it("adds an appointment for a recently seen client, by the client's own id", asy
   fireEvent.click(screen.getByRole("switch", { name: "Confirmed?" }));
   fireEvent.click(screen.getByRole("button", { name: "Save appointment" }));
   expect(await screen.findByRole("button", { name: /^12:00–12:45 Cohen Avi/ })).toBeInTheDocument();
-  expect(apiClient.createAppointment).toHaveBeenCalledWith(expect.objectContaining({ client_id: 502, clinic_id: 1, user_id: 7, date: today, time: "12:00", duration: 45, confirmed: true }));
+  expect(apiClient.createAppointment).toHaveBeenCalledWith(expect.objectContaining({ client_id: 502, clinic_id: 1, user_id: 7, date: today, time: "12:00", duration: 45, confirmed: true }), expect.any(String));
+});
+
+const newClient = async () => {
+  app();
+  await screen.findByRole("button", { name: /Levi Noa/ });
+  fireEvent.click(screen.getByRole("button", { name: "Add to calendar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Choose a client" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New client" }));
+  fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Dana" } });
+  fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Cohen" } });
+  fireEvent.change(screen.getByLabelText("Time"), { target: { value: "12:00" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save appointment" }));
+};
+it("books a new client in one request, and a refused time sends the same request again without another file", async () => {
+  vi.mocked(apiClient.findClientDuplicates).mockResolvedValue({ data: { items: [] } });
+  vi.mocked(apiClient.createAppointmentWithClient)
+    .mockResolvedValueOnce({ error: "agent.slotUnavailable", status: 409, errorDetail: { code: "agent.slotUnavailable" } })
+    .mockImplementationOnce(async (body: any) => ({ data: { client: { ...body.client, id: 503 }, appointment: { ...body.appointment, client_id: 503, id: 12 } } }) as any);
+  await newClient();
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  expect(screen.getByLabelText("First name")).toHaveValue("Dana");
+  fireEvent.change(screen.getByLabelText("Time"), { target: { value: "15:00" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save appointment" }));
+  expect(await screen.findByRole("button", { name: /^15:00–15:30 Cohen Dana/ })).toBeInTheDocument();
+  const [first, second] = vi.mocked(apiClient.createAppointmentWithClient).mock.calls;
+  expect(first[1]).toBe(second[1]);
+  expect(apiClient.findClientDuplicates).toHaveBeenCalledTimes(1);
+});
+it("shows a matching file before adding a client, and books it when it is the same person", async () => {
+  vi.mocked(apiClient.findClientDuplicates).mockResolvedValue({ data: { items: [{ id: 77, first_name: "Dana", last_name: "Cohen", national_id: "123456782", matched_on: ["name"] }] } });
+  vi.mocked(apiClient.createAppointment).mockImplementation(async (body: any) => ({ data: { ...body, id: 12 } }) as any);
+  await newClient();
+  const sheet = within(await screen.findByRole("dialog", { name: "This client may already have a file" }));
+  expect(sheet.getByText("Same name")).toBeInTheDocument();
+  fireEvent.click(sheet.getByRole("button", { name: /Use this client/ }));
+  expect(await screen.findByRole("button", { name: /^12:00–12:30 Cohen Dana/ })).toBeInTheDocument();
+  expect(apiClient.createAppointment).toHaveBeenCalledWith(expect.objectContaining({ client_id: 77 }), expect.any(String));
+  expect(apiClient.createAppointmentWithClient).not.toHaveBeenCalled();
+});
+it("creates nothing when the check for an existing file fails", async () => {
+  vi.mocked(apiClient.findClientDuplicates).mockResolvedValue({ error: "offline" } as any);
+  await newClient();
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("nothing was created")));
+  expect(apiClient.createAppointmentWithClient).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("First name")).toHaveValue("Dana");
 });
 it("warns when the examiner is already taken", async () => {
   app();

@@ -18,6 +18,7 @@ import { getAllExamLayouts } from "@/lib/db/exam-layouts-db";
 import { ExamLayout } from "@/lib/db/schema-interface";
 import { appointmentDurationTargets } from "@/components/appointments/exam-layouts";
 import { useAppLocale } from "@/localization/use-app-locale";
+import { LoadError } from "@/components/LoadError";
 
 const DURATIONS = [10, 15, 20, 30, 40, 45, 60, 75, 90, 120];
 const DEFAULT_VALUE = "default";
@@ -28,17 +29,25 @@ export function LayoutAppointmentDurations({ defaultDuration }: { defaultDuratio
   const { direction } = useAppLocale();
   const [layouts, setLayouts] = React.useState<ExamLayout[]>([]);
   const [saving, setSaving] = React.useState(false);
+  const [loadFailed, setLoadFailed] = React.useState(false);
+  const [attempt, setAttempt] = React.useState(0);
 
   React.useEffect(() => {
     if (!currentClinic?.id) return;
     let cancelled = false;
-    getAllExamLayouts(currentClinic.id).then((all) => {
-      if (!cancelled) setLayouts(appointmentDurationTargets(all));
-    });
+    setLoadFailed(false);
+    getAllExamLayouts(currentClinic.id).then(
+      (all) => {
+        if (!cancelled) setLayouts(appointmentDurationTargets(all));
+      },
+      () => {
+        if (!cancelled) setLoadFailed(true);
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [currentClinic?.id]);
+  }, [currentClinic?.id, attempt]);
 
   const save = async (
     layout: ExamLayout,
@@ -63,6 +72,7 @@ export function LayoutAppointmentDurations({ defaultDuration }: { defaultDuratio
     }
   };
 
+  if (loadFailed) return <LoadError onRetry={() => setAttempt((current) => current + 1)} />;
   if (layouts.length === 0) return null;
 
   return (

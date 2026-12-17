@@ -20,13 +20,13 @@ import {
   Mail,
   Phone
 } from 'lucide-react';
-import { toast } from 'sonner';
 import type { Company, Clinic, User } from '@/lib/db/schema-interface';
 import { ROLE_LEVELS, isRoleAtLeast } from '@/lib/role-levels';
 import { UsersTable } from '@/components/users-table';
 import { UserModal } from '@/components/UserModal';
-import { getUsersByCompanyId } from '@/lib/db/users-db';
 import { apiClient } from '@/lib/api-client';
+import { expectData } from '@/lib/api-error';
+import { LoadError } from '@/components/LoadError';
 import { useUser } from '@/contexts/UserContext';
 
 interface LocalUserWithClinic extends User {
@@ -40,6 +40,7 @@ const ControlCenterUsersPage: React.FC = () => {
   const [clinics, setClinics] = useState<Clinic[]>([]);
   const [users, setUsers] = useState<LocalUserWithClinic[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -54,6 +55,7 @@ const ControlCenterUsersPage: React.FC = () => {
   const loadData = async () => {
     try {
       setLoading(true);
+      setLoadFailed(false);
       
       const companyData = localStorage.getItem('controlCenterCompany');
       if (!companyData) {
@@ -64,8 +66,7 @@ const ControlCenterUsersPage: React.FC = () => {
       const parsedCompany = JSON.parse(companyData) as Company;
       setCompany(parsedCompany);
 
-      const aggResp = await apiClient.getControlCenterUsers(parsedCompany.id!);
-      const agg = aggResp.data as any;
+      const agg = expectData(await apiClient.getControlCenterUsers(parsedCompany.id!)) as any;
       const clinicsResult = (agg?.clinics as Clinic[]) || [];
       const allUsers = (agg?.users as User[]) || [];
       setClinics(clinicsResult);
@@ -80,8 +81,7 @@ const ControlCenterUsersPage: React.FC = () => {
       setUsers(usersWithClinics);
     } catch (error) {
       console.error('Error loading users data:', error);
-      const message = (error as any)?.message || 'שגיאה בטעינת נתוני המשתמשים'
-      toast.error(message);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -135,7 +135,7 @@ const ControlCenterUsersPage: React.FC = () => {
         <div className="flex min-h-0 flex-1 flex-col p-4 lg:p-6">
 
 
-        <UsersTable
+        {loadFailed ? <LoadError className="flex-1" onRetry={loadData} /> : <UsersTable
           data={users}
           onUserDeleted={handleUserDeleted}
           onUserUpdated={handleUserUpdated as any}
@@ -145,7 +145,7 @@ const ControlCenterUsersPage: React.FC = () => {
           onEditUser={handleEditUserClick as any}
           loading={loading}
           fillHeight
-        />
+        />}
         </div>
       </div>
 

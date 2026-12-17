@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
+import { hasUnsavedWork } from '@/lib/unsaved-work';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { AlertTriangle } from 'lucide-react';
@@ -183,6 +184,7 @@ export function ServerStatusProvider({ children }: ServerStatusProviderProps) {
                     ? t('offlineDescription')
                     : t('serverUnavailableDescription')}
                 </p>
+                {hasUnsavedWork() && <p className="text-sm font-medium">{t('saveStatus.keptWhileOffline')}</p>}
                 <div className="mt-2">
                   <Button
                     onClick={() => checkServerHealth()}

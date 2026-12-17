@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/LoadError"
 import { useCompanyClinicSelect } from "@/components/CompanyClinicFilter"
 import { useCompanyClinicFilter } from "@/hooks/client/useCompanyClinicFilter"
 import { useTranslation } from "react-i18next"
@@ -30,6 +31,7 @@ export function ClientSelectModal({ preferredClient, triggerText, onClientSelect
   const clinicFilter = useCompanyClinicFilter()
   const clinicSelect = useCompanyClinicSelect({ filter: clinicFilter, allClients: true })
   const [clients, setClients] = useState<Client[]>([])
+  const [loadFailed, setLoadFailed] = useState(false)
   const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
   const [internalOpen, setInternalOpen] = useState(false)
@@ -65,8 +67,10 @@ export function ClientSelectModal({ preferredClient, triggerText, onClientSelect
       setClients(prev => (nextOffset === 0 ? items : [...prev, ...items]))
       setTotal(total ?? 0)
       setOffset(nextOffset + items.length)
+      setLoadFailed(false)
     } catch (error) {
       console.error('Error loading clients:', error)
+      if (requestId === requestSequence.current && !isLoadMore) setLoadFailed(true)
     } finally {
       if (requestId !== requestSequence.current) return
       if (isLoadMore) {
@@ -83,6 +87,7 @@ export function ClientSelectModal({ preferredClient, triggerText, onClientSelect
       setClients([])
       setTotal(0)
       setOffset(0)
+      setLoadFailed(false)
       fetchPage(0)
     }
     return () => { requestSequence.current += 1 }
@@ -173,6 +178,8 @@ export function ClientSelectModal({ preferredClient, triggerText, onClientSelect
                   </div>
                 ))}
               </div>
+            ) : clients.length === 0 && loadFailed ? (
+              <LoadError className="h-full" onRetry={() => void fetchPage(0)} />
             ) : clients.length === 0 ? (
               <div className="flex justify-center items-center h-full">
                 <div className="text-gray-500">{t("orderGroupNoClients")}</div>

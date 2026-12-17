@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Button } from "@/components/ui/button"
 import { File, FileText, FileImage, FileVideo, FileAudio, Upload, Download, Trash2, Pencil } from "lucide-react"
 import { File as FileType } from "@/lib/db/schema-interface"
+import { LoadError } from "@/components/LoadError"
 import { ClientSelectModal } from "@/components/ClientSelectModal"
 import { deleteFile, createFile, updateFile as saveFileMetadata } from "@/lib/db/files-db"
 import { apiClient } from "@/lib/api-client"
@@ -34,6 +35,8 @@ interface FilesTableProps {
   onFileUpdated?: (file: FileType) => void
   onClientSelectForUpload?: (files: FileList, clientId: number) => void
   loading: boolean
+  /** Set when the rows could not be read: shown instead of the empty message. */
+  onRetryLoad?: () => void
   pagination?: {
     page: number
     pageSize: number
@@ -66,6 +69,7 @@ export function FilesTable({
   onFileUpdated,
   onClientSelectForUpload,
   loading,
+  onRetryLoad,
   pagination,
   searchQuery: externalSearch,
   onSearchChange,
@@ -470,7 +474,7 @@ export function FilesTable({
           dir="rtl"
           containerClassName={fillHeight ? "h-full min-h-0 overflow-y-auto overscroll-contain" : "max-h-[70vh] overflow-y-auto overscroll-contain"}
           containerStyle={{ scrollbarWidth: "none" }}
-          emptyState={!loading && displayData.length === 0 ? "לא נמצאו מסמכים." : undefined}
+          emptyState={!loading && displayData.length === 0 ? (onRetryLoad ? <LoadError onRetry={onRetryLoad} /> : "לא נמצאו מסמכים.") : undefined}
           showTrailingRowBorder={fillHeight}
         >
           <TableHeader className="bg-card sticky top-0">

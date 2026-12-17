@@ -1,7 +1,7 @@
 from security.scope import record_filter
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from sqlalchemy.orm import Session
-from typing import List, Optional
+from typing import Annotated, List, Optional
 from database import get_db
 from models import Referral, Client, User, ReferralEye, Clinic
 from sqlalchemy import func
@@ -15,8 +15,11 @@ from security.scope import (
     get_record_clinic_ids,
     get_scoped_client,
     get_scoped_referral,
+    resolve_company_id,
 )
+from services.field_changes import BaseValues, changed_fields, lock_record
 from services.prescription_search_index import delete_source_index_rows, rebuild_referral_index
+from services.request_keys import claim_request
 from services.trash_service import move_to_trash
 
 router = APIRouter(prefix="/referrals", tags=["referrals"])
@@ -103,19 +106,60 @@ def get_referrals_paginated(
         items.append(ref)
     return {"items": items, "total": total, "has_more": len(rows) > limit}
 
+class _ReferralFields(BaseValues, extra="allow"):
+    """Columns plus one entry per measurement, e.g. `referral_data.clinical-findings.r_iop`."""
+
+
+def _measurements(data) -> dict:
+    """Cards hold measurements by name; a card that is a plain value is one field."""
+    fields = {}
+    for card, content in (data or {}).items():
+        if isinstance(content, dict):
+            fields.update({f"referral_data.{card}.{name}": value for name, value in content.items()})
+        else:
+            fields[f"referral_data.{card}"] = content
+    return fields
+
+
+def referral_changes(referral: Referral, payload: ReferralUpdate) -> dict:
+    """With `base_values`, `referral_data` holds only the changed measurements and leaves the others as stored."""
+    data = payload.model_dump(exclude_unset=True)
+    if payload.base_values is None or not isinstance(data.get("referral_data"), dict):
+        return changed_fields(referral, payload)
+    measurements = _measurements(data.pop("referral_data"))
+    stored = referral.referral_data or {}
+    current = {**dict.fromkeys(measurements), **_measurements(stored)}
+    changes = changed_fields(referral, _ReferralFields(**data, **measurements), current=current)
+    merged = {card: dict(content) if isinstance(content, dict) else content for card, content in stored.items()}
+    for path in measurements:
+        # A measurement name never holds a dot, while an old card name may.
+        key, value = path.removeprefix("referral_data."), changes.pop(path)
+        card, _, name = key.rpartition(".")
+        if card and isinstance(payload.referral_data.get(card), dict):
+            merged[card] = {**(merged[card] if isinstance(merged.get(card), dict) else {}), name: value}
+        else:
+            merged[key] = value
+    return {**changes, "referral_data": merged}
+
+
 @router.post("/", response_model=ReferralSchema)
 def create_referral(
     referral: ReferralCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    idempotency_key: Annotated[Optional[str], Header(alias="Idempotency-Key")] = None,
 ):
+    claim = claim_request(db, resolve_company_id(db, current_user), "referral", idempotency_key, referral)
+    if claim.record_id:
+        return get_scoped_referral(db, current_user, claim.record_id)
     payload = apply_clinic_user_scope(db, current_user, referral.dict())
     db_referral = Referral(**payload)
     db.add(db_referral)
-    db.commit()
-    db.refresh(db_referral)
+    db.flush()
+    claim.record_id = db_referral.id
     rebuild_referral_index(db, db_referral)
     db.commit()
+    db.refresh(db_referral)
     # bump client_updated_date
     try:
         if db_referral.client_id:
@@ -168,8 +212,8 @@ def update_referral(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    db_referral = get_scoped_referral(db, current_user, referral_id)
-    update_fields = referral.dict(exclude_unset=True)
+    db_referral = lock_record(db, get_scoped_referral(db, current_user, referral_id))
+    update_fields = referral_changes(db_referral, referral)
     if update_fields:
         candidate = {
             "client_id": db_referral.client_id,
@@ -177,7 +221,7 @@ def update_referral(
             "user_id": db_referral.user_id,
         }
         candidate.update({k: update_fields[k] for k in candidate.keys() & update_fields.keys()})
-        scoped = apply_clinic_user_scope(db, current_user, candidate)
+        scoped = apply_clinic_user_scope(db, current_user, candidate, current_client_id=db_referral.client_id)
         for key in ("client_id", "clinic_id", "user_id"):
             if key in update_fields:
                 update_fields[key] = scoped[key]
@@ -272,7 +316,8 @@ async def save_referral_component_data(
             raise ValueError("Body must be a JSON object")
     except Exception as e:
         raise HTTPException(status_code=422, detail=f"Invalid JSON: {str(e)}")
-    data = referral.referral_data or {}
+    # A changed copy: an edited original looks unchanged to the database layer and would not be stored.
+    data = dict(referral.referral_data or {})
     data[component_type] = component_data
     referral.referral_data = data
     rebuild_referral_index(db, referral)

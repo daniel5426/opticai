@@ -262,6 +262,7 @@ export function FulfillmentSection({
         <OrderField label={t("orderWorkspace.deliveredAt")}>
           <DateInput
             name="delivered_at"
+            clearable
             aria-label={t("orderWorkspace.deliveredAt")}
             value={details.delivered_at}
             onChange={(event) => update({ delivered_at: event.target.value })}
@@ -272,6 +273,7 @@ export function FulfillmentSection({
         <OrderField label={t("orderWorkspace.lensWarranty")}>
           <DateInput
             name="lens_warranty"
+            clearable
             aria-label={t("orderWorkspace.lensWarranty")}
             value={lens.warranty_expiration}
             onChange={(event) => onLensFieldChange("warranty_expiration", event.target.value)}
@@ -282,6 +284,7 @@ export function FulfillmentSection({
         <OrderField label={t("orderWorkspace.frameWarranty")}>
           <DateInput
             name="frame_warranty"
+            clearable
             aria-label={t("orderWorkspace.frameWarranty")}
             value={frame.warranty_expiration}
             onChange={(event) => onFrameFieldChange("warranty_expiration", event.target.value)}

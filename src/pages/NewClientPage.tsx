@@ -9,24 +9,35 @@ import { ClientDetailsTab } from "@/components/client"
 import { useUser } from "@/contexts/UserContext"
 import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog"
 import { useUnsavedChanges } from "@/hooks/shared/useUnsavedChanges"
-import { serializeClientDraftForUnsavedChanges } from "@/lib/client-details-editor"
+import { clientFormValues, requireWholeDiscount, serializeClientDraftForUnsavedChanges } from "@/lib/client-details-editor"
+import { flushSync } from "react-dom"
+import { useTranslation } from "react-i18next"
+import { ApiError } from "@/lib/api-error"
+import { requireValidDates, saveErrorMessage } from "@/lib/save-error-message"
+import { inputSyncManager } from "@/lib/input-sync-manager"
+import { useRequestKey } from "@/hooks/shared/useRequestKey"
+import { useDuplicateClientQuestion } from "@/hooks/client/useDuplicateClientQuestion"
+import { ClientWarningModal } from "@/components/ClientWarningModal"
 import { todayIsoDate } from "@/lib/iso-date"
 
 export default function NewClientPage() {
   const navigate = useNavigate()
+  const { t } = useTranslation()
   const { currentClinic } = useUser()
   // No default gender: it stays empty ("בחר מגדר") until chosen.
   const [formData, setFormData] = useState<Client>({
     blocked_checks: false,
     blocked_credit: false,
     send_notifications: false,
-    discount_percent: 0,
     file_creation_date: todayIsoDate()
   } as Client)
   const [isSaving, setIsSaving] = useState(false)
   const isSavingRef = useRef(false)
   const formDataRef = useRef<Client>(formData)
   const formRef = useRef<HTMLFormElement>(null!);
+  const requestKey = useRequestKey()
+  const unansweredRef = useRef(false)
+  const { question, ask } = useDuplicateClientQuestion()
 
   const getSerializedState = useCallback(
     () => serializeClientDraftForUnsavedChanges(formData),
@@ -71,35 +82,44 @@ export default function NewClientPage() {
 
   const handleSubmit = async () => {
     if (isSavingRef.current) return
+    flushSync(() => inputSyncManager.flush())
 
     const latestFormData = formDataRef.current
-    if (!latestFormData.first_name?.trim()) { toast.error("שם פרטי הוא שדה חובה"); return }
-    if (!latestFormData.last_name?.trim()) { toast.error("שם משפחה הוא שדה חובה"); return }
+    if (!latestFormData.first_name?.trim() || !latestFormData.last_name?.trim()) { toast.error(t("clientRecords.nameRequired")); return }
 
     isSavingRef.current = true
     setIsSaving(true)
-    const clientData = {
-      ...latestFormData,
-      clinic_id: currentClinic?.id,
-      file_creation_date: latestFormData.file_creation_date || todayIsoDate()
+    const openClient = (clientId: number) => {
+      shouldResetSaving = false
+      allowNavigationRef.current = true
+      navigate({ to: "/clients/$clientId", params: { clientId: String(clientId) }, search: { tab: "details" } })
+      setTimeout(() => {
+        allowNavigationRef.current = false
+      }, 0)
     }
 
     let shouldResetSaving = true
     try {
-      const newClient = await createClient(clientData)
-      if (newClient) {
-        shouldResetSaving = false
-        toast.success("לקוח נוצר בהצלחה")
-        allowNavigationRef.current = true
-        navigate({ to: "/clients/$clientId", params: { clientId: String(newClient.id) }, search: { tab: "details" } })
-        setTimeout(() => {
-          allowNavigationRef.current = false
-        }, 0)
-      } else {
-        toast.error("שגיאה ביצירת לקוח חדש")
+      requireValidDates()
+      const client = clientFormValues(latestFormData)
+      requireWholeDiscount(client)
+      const clientData = {
+        ...client,
+        clinic_id: currentClinic?.id,
+        file_creation_date: client.file_creation_date || todayIsoDate()
       }
-    } catch {
-      toast.error("שגיאה ביצירת לקוח חדש")
+      // After a save without an answer, the retry must not warn about the file that save may have created.
+      const answer = unansweredRef.current ? "new" : await ask(clientData)
+      if (answer === "new") {
+        const newClient = await createClient(clientData, requestKey.current())
+        toast.success(t("clientRecords.clientCreated"))
+        openClient(newClient.id!)
+      } else if (answer?.id) {
+        openClient(answer.id)
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.outcomeUnknown) unansweredRef.current = true
+      toast.error(saveErrorMessage(error, t("clientRecords.clientCreateFailed")))
     } finally {
       if (shouldResetSaving) {
         isSavingRef.current = false
@@ -154,6 +174,7 @@ export default function NewClientPage() {
           />
         </div>
       </div>
+      <ClientWarningModal question={question} existingLabel={t("clientRecords.duplicates.open")} />
       <UnsavedChangesDialog
         open={showUnsavedDialog}
         onConfirm={handleUnsavedConfirm}

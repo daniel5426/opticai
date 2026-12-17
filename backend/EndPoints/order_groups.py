@@ -1,3 +1,4 @@
+from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy import or_, exists, false, select, literal, union_all, func
 from sqlalchemy.orm import Session
@@ -5,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from database import get_db
 from auth import get_current_user
 from models import User, OrderGroup, OrderGroupEntry, Order, ContactLensOrder, Billing, Client
-from security.scope import record_filter, get_record_clinic_ids, get_scoped_order, get_scoped_contact_lens_order, get_scoped_client
+from security.scope import record_filter, get_record_clinic_ids, get_scoped_order, get_scoped_contact_lens_order, get_scoped_client, get_writable_client
 from services.order_group_service import get_group, group_dict, group_dicts, save_group, group_for_order, ensure_standalone_group, check_revision, group_write, row_dict, order_groups_available
 from schemas import BillingPaymentCreate, OrderGroupSave, OrderGroupBillingPatch
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions, parse_column_filters
@@ -185,7 +186,7 @@ def link_imported_order(kind: str, order_id: int, db: Session = Depends(get_db),
 def delete_group_client(client_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from services.trash_service import move_to_trash
     from services.order_group_service import protect_group
-    client = get_scoped_client(db, user, client_id)
+    client = get_writable_client(db, user, client_id)
     group_ids = db.query(OrderGroup.id).outerjoin(OrderGroupEntry).outerjoin(Order, OrderGroupEntry.order_id == Order.id).outerjoin(ContactLensOrder, OrderGroupEntry.contact_lens_id == ContactLensOrder.id).filter(
         or_(Order.client_id == client.id, ContactLensOrder.client_id == client.id, OrderGroup.payer_client_id == client.id)).distinct()
     groups = db.query(OrderGroup).filter(OrderGroup.id.in_(group_ids)).order_by(OrderGroup.id).populate_existing().with_for_update().all()
@@ -238,10 +239,10 @@ def create_group(payload: OrderGroupSave, idempotency_key: str = Header(...), db
 
 
 @router.put("/{group_id}")
-def update_group(group_id: int, payload: OrderGroupSave, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def update_group(group_id: int, payload: OrderGroupSave, db: Session = Depends(get_db), user: User = Depends(get_current_user), idempotency_key: Annotated[str | None, Header()] = None):
     payload = payload.model_dump(exclude_unset=True) if isinstance(payload, OrderGroupSave) else payload
     try:
-        return save_group(db, user, payload, group_id=group_id)
+        return save_group(db, user, payload, group_id=group_id, request_key=idempotency_key)
     except Exception:
         db.rollback()
         raise
@@ -271,18 +272,22 @@ def payments(group_id: int, db: Session = Depends(get_db), user: User = Depends(
 
 
 @router.post("/{group_id}/payments")
-def add_payment(group_id: int, payment: BillingPaymentCreate, revision: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    from EndPoints.billing import create_billing_payment
+def add_payment(group_id: int, payment: BillingPaymentCreate, revision: int, db: Session = Depends(get_db), user: User = Depends(get_current_user), idempotency_key: Annotated[str | None, Header()] = None):
+    from EndPoints.billing import claim_payment, record_payment
     if (user.role_level or 1) < 2:
         raise HTTPException(403, "Editing permission is required")
     group = get_group(db, user, group_id, lock=True)
-    check_revision(group, revision)
     billing = db.query(Billing).filter(Billing.order_group_id == group.id).first()
     if not billing:
+        check_revision(group, revision)
         raise HTTPException(409, "Save billing before adding a payment")
+    claim, stored = claim_payment(db, user, billing.id, payment, idempotency_key)
+    if stored:
+        return {"payment": stored, "group": group_dict(db, group)}
+    check_revision(group, revision)
     with group_write(db):
         group.revision += 1
-        result = create_billing_payment(billing.id, payment, db, user)
+        result = record_payment(db, billing, payment, claim)
     return {"payment": result, "group": group_dict(db, group)}
 
 
@@ -303,10 +308,10 @@ def remove_payment(group_id: int, payment_id: int, revision: int, db: Session = 
 
 
 @router.patch("/{group_id}/billing")
-def update_group_billing(group_id: int, payload: OrderGroupBillingPatch, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def update_group_billing(group_id: int, payload: OrderGroupBillingPatch, db: Session = Depends(get_db), user: User = Depends(get_current_user), idempotency_key: Annotated[str | None, Header()] = None):
     from services.order_group_service import patch_group_billing
     try:
-        return patch_group_billing(db, user, group_id, payload.model_dump(exclude_unset=True))
+        return patch_group_billing(db, user, group_id, payload.model_dump(exclude_unset=True), request_key=idempotency_key)
     except Exception:
         db.rollback()
         raise

@@ -267,8 +267,12 @@ def get_visible_user(db: Session, current_user: User, user_id: int) -> User:
     raise HTTPException(status_code=403, detail="Access denied")
 
 
-def normalize_client_id(db: Session, current_user: User, client_id: int, clinic_id: Optional[int] = None) -> int:
+def normalize_client_id(db: Session, current_user: User, client_id: int, clinic_id: Optional[int] = None,
+                        current_client_id: Optional[int] = None) -> int:
+    """The client a record is attached to. An edit may still name the old file when the merge already moved its record."""
     client = get_scoped_client(db, current_user, client_id)
+    if client.id != client_id and client.id != current_client_id:
+        raise client_merged_error(client)
     if clinic_id is not None:
         assert_record_clinic(db, current_user, clinic_id)
     return client.id
@@ -282,6 +286,7 @@ def apply_clinic_user_scope(
     require_clinic: bool = True,
     validate_client: bool = True,
     validate_user: bool = True,
+    current_client_id: Optional[int] = None,
 ) -> dict:
     scoped = dict(data)
     scoped.pop("company_id", None)
@@ -290,7 +295,7 @@ def apply_clinic_user_scope(
         scoped["clinic_id"] = normalize_record_clinic(db, current_user, scoped.get("clinic_id"))
 
     if validate_client and scoped.get("client_id") is not None:
-        scoped["client_id"] = normalize_client_id(db, current_user, scoped["client_id"], scoped.get("clinic_id"))
+        scoped["client_id"] = normalize_client_id(db, current_user, scoped["client_id"], scoped.get("clinic_id"), current_client_id)
 
     if validate_user and "user_id" in scoped:
         target_id = scoped.get("user_id") or current_user.id
@@ -315,6 +320,21 @@ def get_scoped_client(db: Session, current_user: User, client_id: int) -> Client
             return client
         client_id = client.merged_into_client_id
     raise HTTPException(409, "companyClients.mergeChain")
+
+
+def client_merged_error(surviving: Client) -> HTTPException:
+    return HTTPException(409, {"code": "client_merged", "client_id": surviving.id})
+
+
+def get_writable_client(db: Session, current_user: User, client_id: int, *, lock: bool = False) -> Client:
+    """Reads follow a merge; writes do not, so a page left open on a merged client cannot change the surviving one."""
+    client = get_scoped_client(db, current_user, client_id)
+    if client.id == client_id and lock:
+        db.refresh(client, with_for_update=True)
+        client = get_scoped_client(db, current_user, client_id)
+    if client.id != client_id:
+        raise client_merged_error(client)
+    return client
 
 
 def get_scoped_family(db: Session, current_user: User, family_id: int) -> Family:

@@ -239,7 +239,7 @@ test('records an old-backend payment against its existing invoice without resolv
   await userEvent.click(paymentButton()); await enterPayment();
   await userEvent.click(screen.getByRole('button', {name:'Add payment'}));
   await waitFor(()=>expect(toast.success).toHaveBeenCalledWith(i18n.t('orderGroupPaymentSaved')));
-  expect(apiClient.createBillingPayment).toHaveBeenCalledExactlyOnceWith(50,{amount:20,paid_at:'2026-10-18',kind:'payment'});
+  expect(apiClient.createBillingPayment).toHaveBeenCalledExactlyOnceWith(50,{amount:20,paid_at:'2026-10-18',kind:'payment'},expect.any(String));
   expect(groupRequest).not.toHaveBeenCalled();
 });
 

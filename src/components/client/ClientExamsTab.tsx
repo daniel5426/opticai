@@ -66,6 +66,7 @@ export function ClientExamsTab({ enabled = true }: ClientExamsTabProps) {
       onExamDeleted={handleExamDeleted} 
       onExamDeleteFailed={handleExamDeleteFailed}
       loading={examsQuery.isLoading}
+      onRetryLoad={examsQuery.isError && !examsQuery.data ? () => void examsQuery.refetch() : undefined}
       fillHeight
     />
   )

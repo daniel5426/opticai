@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLookupData } from "@/hooks/useLookupData";
+import { LoadError } from "@/components/LoadError";
 import { useAppLocale } from "@/localization/use-app-locale";
 import {
   CatalogVariant,
@@ -112,7 +113,7 @@ export function InventoryCatalogCombobox({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [isCreatingProduct, setIsCreatingProduct] = useState(false);
-  const { data, loading, createItem, isCreating } = useLookupData(lookupType);
+  const { data, loading, error, refresh, createItem, isCreating } = useLookupData(lookupType);
   const { t } = useTranslation();
   const { direction } = useAppLocale();
 
@@ -255,12 +256,12 @@ export function InventoryCatalogCombobox({
                   <span className="min-w-0 flex-1 truncate">{option}</span>
                 </button>
               ))
-            ) : (
+            ) : error ? null : (
               <p className="text-muted-foreground px-2 py-3 text-center text-xs">
                 {t("orderWorkspace.noLookupOptions")}
               </p>
             )}
-            {createValue && !exactOption ? (
+            {error ? <LoadError onRetry={refresh} /> : createValue && !exactOption ? (
               <button
                 type="button"
                 className="text-primary hover:bg-accent focus-visible:ring-ring mt-1 flex w-full items-center gap-2 rounded-md border-t px-2 py-2 text-start text-sm focus-visible:ring-2 focus-visible:outline-none"

@@ -170,7 +170,9 @@ export function ClientCardsGrid({
                   )}
 
                   <div className="flex pt-1">
-                    {lastExamDates.isError ? null : lastExamDates.isPending ? (
+                    {lastExamDates.isError ? (
+                      <span className="text-muted-foreground text-[0.7rem]">{t("clientRecords.lastExamFailed")}</span>
+                    ) : lastExamDates.isPending ? (
                       <Skeleton className="h-6 w-28 rounded-full" />
                     ) : lastExamDate ? (
                       <span

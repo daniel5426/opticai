@@ -1,5 +1,6 @@
 import React from "react"
 import type { ColumnFilters } from "@/lib/column-filters"
+import { LoadError } from "@/components/LoadError"
 import { useParams } from "@tanstack/react-router"
 import { ReferralTable } from "@/components/referral-table"
 import { useQueryClient } from "@tanstack/react-query"
@@ -31,6 +32,8 @@ export function ClientReferralTab({ enabled = true }: ClientReferralTabProps) {
   const handleReferralDeleteFailed = () => {
     queryClient.invalidateQueries({ queryKey })
   }
+
+  if (referralsQuery.isError && !referralsQuery.data) return <LoadError onRetry={() => void referralsQuery.refetch()} />
 
   return (
     <ReferralTable 

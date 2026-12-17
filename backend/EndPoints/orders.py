@@ -1,4 +1,5 @@
 import re
+import zlib
 
 from security.scope import record_filter
 from services import legacy_order_compatibility as legacy_orders
@@ -10,7 +11,7 @@ from datetime import date
 from database import get_db
 from models import Order, Client, User, Billing, OrderLineItem, ContactLensOrder, Company
 from currency import DEFAULT_CURRENCY, normalize_currency
-from sqlalchemy import Date, func, or_
+from sqlalchemy import Date, func, or_, text
 from schemas import OrderCreate, OrderUpdate, Order as OrderSchema, BillingCreate, BillingUpdate, Billing as BillingSchema, OrderLineItemCreate, OrderLineItemUpdate, OrderLineItem as OrderLineItemSchema, ContactLensOrderCreate, ContactLensOrderUpdate, ContactLensOrder as ContactLensOrderSchema
 from utils.column_filters import build_column_filter_conditions, lookup_filter
 from utils.table_search import build_all_terms_search_condition, search_blob, spaced_concat
@@ -475,6 +476,30 @@ def _parse_bag_number(raw) -> Optional[int]:
     return int(match.group(1)) if match else None
 
 
+def _next_bag_number(db: Session, clinic_ids: list[int]) -> int:
+    max_bag_number = 0
+    for model in (Order, ContactLensOrder):
+        bag_number = model.order_data["details"]["bag_number"].as_string()
+        rows = db.query(bag_number).filter(model.clinic_id.in_(clinic_ids), bag_number.isnot(None))
+        for (raw,) in rows:
+            parsed = _parse_bag_number(raw)
+            if parsed is not None and parsed > max_bag_number:
+                max_bag_number = parsed
+    return max_bag_number + 1
+
+
+def assign_bag_number(db: Session, clinic_id: int, order_data: Any, suggested: bool = False) -> Any:
+    """Number a new glasses order whose bag number was not chosen by the user. An empty one was cleared on purpose."""
+    data = order_data if isinstance(order_data, dict) else {}
+    details = data.get("details") if isinstance(data.get("details"), dict) else {}
+    if details.get("bag_number") is not None and not suggested:
+        return order_data
+    if db.get_bind().dialect.name == "postgresql":
+        # The same lock as order numbers (services/order_numbers.py), so a save never holds one while waiting for the other.
+        db.execute(text("select pg_advisory_xact_lock(:key)"), {"key": zlib.crc32(f"order-number:{clinic_id}".encode())})
+    return {**data, "details": {**details, "bag_number": str(_next_bag_number(db, [clinic_id]))}}
+
+
 @router.get("/next-bag-number")
 def get_next_bag_number(
     clinic_id: Optional[int] = Query(None, description="Filter by clinic ID"),
@@ -482,16 +507,7 @@ def get_next_bag_number(
     current_user: User = Depends(get_current_user),
 ):
     """Next bag number across regular and contact lens orders, without loading the orders."""
-    allowed_clinic_ids = get_record_clinic_ids(db, current_user, clinic_id)
-    max_bag_number = 0
-    for model in (Order, ContactLensOrder):
-        bag_number = model.order_data["details"]["bag_number"].as_string()
-        rows = db.query(bag_number).filter(model.clinic_id.in_(allowed_clinic_ids), bag_number.isnot(None))
-        for (raw,) in rows:
-            parsed = _parse_bag_number(raw)
-            if parsed is not None and parsed > max_bag_number:
-                max_bag_number = parsed
-    return {"next_bag_number": str(max_bag_number + 1)}
+    return {"next_bag_number": str(_next_bag_number(db, get_record_clinic_ids(db, current_user, clinic_id)))}
 
 @router.post("/", response_model=OrderSchema)
 def create_order(

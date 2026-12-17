@@ -10,7 +10,12 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { getPaginatedClients } from "@/lib/db/clients-db"
 import { ClientSearchFields } from "@/components/client-search-fields"
 import { EMPTY_CLIENT_SEARCH, clientMatchesSearch, useClientSearchFields, type ClientSearchFields as ClientSearchValues } from "@/lib/client-search-fields"
-import { createFamily, updateFamily, addClientToFamily, removeClientFromFamily } from "@/lib/db/family-db"
+import { createFamily, getFamilyById, updateFamily, addClientToFamily, removeClientFromFamily } from "@/lib/db/family-db"
+import { LoadError } from "@/components/LoadError"
+import { useRequestKey } from "@/hooks/shared/useRequestKey"
+import { saveRecordChanges } from "@/lib/client-records"
+import { saveErrorMessage } from "@/lib/save-error-message"
+import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { Loader2 } from "lucide-react"
 import { useUser } from "@/contexts/UserContext"
@@ -30,6 +35,7 @@ interface ClientWithSelection extends Client {
 }
 
 export function FamilyManagementModal({ isOpen, onClose, family, onFamilyChange }: FamilyManagementModalProps) {
+  const { t } = useTranslation()
   const { currentClinic } = useUser()
   const [familyName, setFamilyName] = useState('')
   const [familyNotes, setFamilyNotes] = useState('')
@@ -45,9 +51,18 @@ export function FamilyManagementModal({ isOpen, onClose, family, onFamilyChange 
   const [isLoading, setIsLoading] = useState(false)
   const [currentMembers, setCurrentMembers] = useState<Client[]>([])
   const [selectedState, setSelectedState] = useState<Record<number, { isSelected: boolean; role: string }>>({})
+  const [loadFailed, setLoadFailed] = useState(false)
+  const pageRequest = React.useRef(0)
+  const requestKey = useRequestKey()
+  /** The family as last loaded or saved, so saving again after a failed member never creates a second family. */
+  const savedFamilyRef = React.useRef<Family | null>(null)
+  /** Every client seen here, to name one whose change failed after the search moved on. */
+  const seenClients = React.useRef(new Map<number, Client>())
 
   useEffect(() => {
     if (isOpen) {
+      savedFamilyRef.current = family ?? null
+      requestKey.renew()
       if (family) {
         setFamilyName(family.name)
         setFamilyNotes(family.notes || '')
@@ -68,6 +83,8 @@ export function FamilyManagementModal({ isOpen, onClose, family, onFamilyChange 
 
   const fetchPage = async (nextOffset: number, isLoadMore: boolean = false) => {
     if (!currentClinic) return
+    const request = ++pageRequest.current
+    setLoadFailed(false)
     try {
       if (isLoadMore) {
         setLoadingMore(true)
@@ -80,15 +97,17 @@ export function FamilyManagementModal({ isOpen, onClose, family, onFamilyChange 
         order: 'id_desc',
         clientFields: debouncedSearch,
       })
+      if (request !== pageRequest.current) return
+      items.forEach(client => seenClients.current.set(client.id!, client))
       setClients(prev => (nextOffset === 0 ? items : [...prev, ...items]))
       setTotal(total)
       setOffset(nextOffset + items.length)
     } catch (error) {
       console.error('Error loading clients:', error)
+      if (request === pageRequest.current) setLoadFailed(true)
     } finally {
-      if (isLoadMore) {
+      if (request === pageRequest.current) {
         setLoadingMore(false)
-      } else {
         setLoading(false)
       }
     }
@@ -100,9 +119,10 @@ export function FamilyManagementModal({ isOpen, onClose, family, onFamilyChange 
     setCurrentMembers(members)
     const initialSelected: Record<number, { isSelected: boolean; role: string }> = {}
     for (const m of members) {
+      if (m.id !== undefined) seenClients.current.set(m.id, m)
       if (m.id !== undefined) initialSelected[m.id] = { isSelected: true, role: m.family_role || 'אחר' }
     }
-    setSelectedState(prev => ({ ...initialSelected, ...prev }))
+    setSelectedState(initialSelected)
   }
 
   useEffect(() => {
@@ -118,7 +138,7 @@ export function FamilyManagementModal({ isOpen, onClose, family, onFamilyChange 
     const el = listRef.current
     if (!el) return
     const onScroll = () => {
-      if (loadingMore || loading) return
+      if (loadingMore || loading || loadFailed) return
       if (clients.length >= total) return
       const threshold = 64
       if (el.scrollTop + el.clientHeight >= el.scrollHeight - threshold) {
@@ -127,7 +147,7 @@ export function FamilyManagementModal({ isOpen, onClose, family, onFamilyChange 
     }
     el.addEventListener('scroll', onScroll)
     return () => el.removeEventListener('scroll', onScroll)
-  }, [clients.length, total, offset, loading, loadingMore])
+  }, [clients.length, total, offset, loading, loadingMore, loadFailed])
 
   const handleClientSelection = (clientId: number, isSelected: boolean) => {
     setSelectedState(prev => ({
@@ -174,71 +194,61 @@ export function FamilyManagementModal({ isOpen, onClose, family, onFamilyChange 
       return
     }
 
+    if (isLoading) return
     setIsLoading(true)
     try {
-      let familyResult: Family | null = null
+      const draft = { name: familyName.trim(), notes: familyNotes.trim() || undefined }
+      const base = savedFamilyRef.current
+      const saved = base
+        ? await saveRecordChanges<Family>({
+            base,
+            draft,
+            fields: ['name', 'notes'],
+            send: body => updateFamily(base.id!, body),
+            load: () => getFamilyById(base.id!),
+          })
+        : await createFamily({ ...draft, clinic_id: currentClinic!.id, company_id: currentClinic!.company_id }, requestKey.current())
+      savedFamilyRef.current = saved
 
-      if (family) {
-        familyResult = await updateFamily({ 
-          ...family, 
-          name: familyName.trim(),
-          notes: familyNotes.trim() || undefined 
-        }) || null
-      } else {
-        familyResult = await createFamily({ 
-          name: familyName.trim(),
-          notes: familyNotes.trim() || undefined,
-          clinic_id: currentClinic!.id,
-          company_id: currentClinic!.company_id
-        })
+      // Members are saved one by one. What was stored is remembered, so saving again repeats only what failed.
+      let members = currentMembers
+      const failed: number[] = []
+      for (const [key, { isSelected, role }] of Object.entries(selectedState)) {
+        const id = Number(key)
+        const member = members.find(current => current.id === id)
+        if (isSelected ? member && (member.family_role || 'אחר') === role : !member) continue
+        try {
+          if (isSelected) {
+            await addClientToFamily(id, saved.id!, role)
+            members = [...members.filter(current => current.id !== id), { ...seenClients.current.get(id)!, family_role: role }]
+          } else {
+            await removeClientFromFamily(id, saved.id!)
+            members = members.filter(current => current.id !== id)
+          }
+        } catch (error) {
+          console.error('Error changing a family member:', error)
+          failed.push(id)
+        }
       }
-
-      if (!familyResult) {
-        toast.error('אירעה שגיאה בשמירת המשפחה')
+      setCurrentMembers(members)
+      onFamilyChange?.()
+      if (failed.length) {
+        const names = failed.map(id => clientFullName(seenClients.current.get(id)!)).join(', ')
+        toast.error(t('clientRecords.familyMembersFailed', { names }))
         return
       }
-
-      const selectedClients = Object.entries(selectedState)
-        .filter(([_, v]) => v.isSelected)
-        .map(([k, v]) => ({ id: Number(k), selectedRole: v.role }))
-      const currentMemberIds = currentMembers.map(member => member.id)
-
-      for (const client of selectedClients) {
-        if (client.id !== undefined) {
-          const isCurrentMember = currentMemberIds.includes(client.id)
-          
-          if (!isCurrentMember) {
-            await addClientToFamily(client.id, familyResult.id!, client.selectedRole)
-          } else {
-            const currentMember = currentMembers.find(member => member.id === client.id)
-            if (currentMember?.family_role !== client.selectedRole) {
-              await addClientToFamily(client.id, familyResult.id!, client.selectedRole)
-            }
-          }
-        }
-      }
-
-      for (const currentMember of currentMembers) {
-        if (currentMember.id !== undefined) {
-          const isStillSelected = selectedClients.some(client => client.id === currentMember.id)
-          if (!isStillSelected) {
-            await removeClientFromFamily(currentMember.id, familyResult.id!)
-          }
-        }
-      }
-
       toast.success(family ? 'המשפחה עודכנה בהצלחה' : 'המשפחה נוצרה בהצלחה')
-      onFamilyChange?.()
       onClose()
     } catch (error) {
       console.error('Error saving family:', error)
-      toast.error('אירעה שגיאה בשמירת המשפחה')
+      toast.error(saveErrorMessage(error, 'אירעה שגיאה בשמירת המשפחה'))
     } finally {
       setIsLoading(false)
     }
   }
 
   const handleCancel = () => {
+    if (isLoading) return
     setFamilyName('')
     setFamilyNotes('')
     setClients([])
@@ -302,7 +312,9 @@ export function FamilyManagementModal({ isOpen, onClose, family, onFamilyChange 
                   </div>
                 ))}
               </div>
-            ) : clients.length === 0 ? (
+            ) : loadFailed && clients.length === 0 ? (
+              <LoadError onRetry={() => void fetchPage(0)} />
+            ) : displayClients.length === 0 ? (
               <div className="flex justify-center items-center h-20">
                 <div className="text-gray-500">לא נמצאו לקוחות</div>
               </div>
@@ -343,6 +355,7 @@ export function FamilyManagementModal({ isOpen, onClose, family, onFamilyChange 
                 )
               })
             )}
+            {loadFailed && clients.length > 0 && <LoadError onRetry={() => void fetchPage(offset, true)} />}
             {loadingMore && (
               <div className="space-y-2 p-2">
                 {Array.from({ length: 3 }).map((_, i) => (

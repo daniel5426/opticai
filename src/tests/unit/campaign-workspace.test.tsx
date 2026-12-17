@@ -7,6 +7,7 @@ vi.mock('@/lib/api-client',()=>({apiClient:{campaignRequest:mocks.request}}));
 vi.mock('@/contexts/UserContext',()=>({useUser:()=>({currentClinic:{id:1},currentUser:{id:1,role_level:mocks.role}})}));
 vi.mock('@/contexts/PrysmAgentContext',()=>({usePrysmAgent:()=>({available:true,pending:false,runtime:{controller:{}},openCampaignDraft:mocks.open})}));
 vi.mock('@tanstack/react-router',()=>({useNavigate:()=>mocks.navigate,useSearch:()=>mocks.search}));
+vi.mock('@/hooks/shared/useUnsavedChanges',()=>({useUnsavedChanges:()=>({showUnsavedDialog:false,allowNavigationRef:{current:false},setBaseline:vi.fn(),handleNavigationAttempt:(leave:()=>void)=>leave(),handleUnsavedConfirm:vi.fn(),handleUnsavedCancel:vi.fn()})}));
 vi.mock('@/components/site-header',()=>({SiteHeader:({title}:{title:string})=><header>{title}</header>}));
 import CampaignsPage from '@/pages/CampaignsPage';
 import { MessagingTopupDialog } from '@/components/settings/MessagingTopupDialog';

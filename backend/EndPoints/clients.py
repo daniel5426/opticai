@@ -1,16 +1,16 @@
 from services.imported_client_history import clinical_exam_filter
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy.orm import Session
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from typing import List, Optional
+from typing import Annotated, List, Optional
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from database import get_db
 from models import AuthSession, Client, Family, Clinic, User, OpticalExam, Appointment, Order, Referral, File, MedicalLog, ContactLensOrder, ExamLayoutInstance, CampaignClientExecution, RecentClientVisit, PrescriptionSearchIndex
 from campaign_models import CampaignContactClaim, CampaignDelivery
 from pydantic import BaseModel
-from schemas import ClientCreate, ClientUpdate, Client as ClientSchema, ClientOrdersContext, ClientMergeRequest, ClientMergeResult
+from schemas import ClientCreate, ClientUpdate, Client as ClientSchema, ClientOrdersContext, ClientDuplicateCheck, ClientMergeRequest, ClientMergeResult
 from sqlalchemy import and_, func, or_
 from auth import get_current_auth_session, get_current_user
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions
@@ -26,9 +26,14 @@ from security.scope import (
     assert_record_scope,
     normalize_record_clinic,
     get_scoped_client,
+    get_writable_client,
     normalize_clinic_id_for_company,
     resolve_company_id,
 )
+from services.client_duplicates import duplicate_groups, find_duplicates
+from services.client_merge import plan_merge, replaced_values, unresolved
+from services.field_changes import changed_fields
+from services.request_keys import claim_request
 from services.trash_service import move_to_trash
 
 
@@ -197,15 +202,9 @@ def record_offers_answer(client: Client, user: User, accepts: bool) -> None:
     client.marketing_asked_by_user_id = user.id
 
 
-@router.post("/", response_model=ClientSchema)
-def create_client(
-    client: ClientCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    payload = client.dict()
-    company_id = resolve_company_id(db, current_user)
-    payload["company_id"] = company_id
+def new_client(db: Session, current_user: User, payload: dict) -> Client:
+    """Add a client inside the caller's transaction."""
+    payload["company_id"] = resolve_company_id(db, current_user)
     payload["clinic_id"] = normalize_record_clinic(db, current_user, payload.get("clinic_id"))
     if not payload.get("file_creation_date"):
         # The quick "new client" forms (calendar, appointments, sidebar) send no file date.
@@ -221,9 +220,45 @@ def create_client(
     db_client = Client(**payload)
     if db_client.send_notifications: record_offers_answer(db_client, current_user, True)
     db.add(db_client)
+    db.flush()
+    return db_client
+
+
+@router.post("/", response_model=ClientSchema)
+def create_client(
+    client: ClientCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    idempotency_key: Annotated[Optional[str], Header(alias="Idempotency-Key")] = None,
+):
+    claim = claim_request(db, resolve_company_id(db, current_user), "client", idempotency_key, client)
+    if claim.record_id:
+        return get_scoped_client(db, current_user, claim.record_id)
+    db_client = new_client(db, current_user, client.model_dump())
+    claim.record_id = db_client.id
     db.commit()
     db.refresh(db_client)
     return db_client
+
+
+@router.post("/duplicates")
+def check_client_duplicates(
+    candidate: ClientDuplicateCheck,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Existing files that may be the same person, across the whole company. A POST keeps personal details out of URLs."""
+    return {"items": find_duplicates(db, current_user, candidate, candidate.exclude_client_id)}
+
+
+@router.get("/duplicate-groups")
+def get_client_duplicate_groups(
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return duplicate_groups(db, current_user, limit, offset)
 
 @router.get("/recent")
 def get_recent_clients(
@@ -266,6 +301,40 @@ def _client_snapshot(client: Client) -> dict:
         if column.name != "merge_snapshot"
     })
 
+def _merged_records():
+    """Everything that belongs to a client and follows them into the surviving file."""
+    from agent.models import FollowupTask, DocumentIndex
+    return (OpticalExam, Appointment, Order, ContactLensOrder, Referral, File, MedicalLog, CampaignClientExecution,
+            CampaignDelivery, PrescriptionSearchIndex, FollowupTask, DocumentIndex)
+
+
+@router.get("/merge-preview")
+def preview_client_merge(
+    canonical_client_id: int,
+    duplicate_client_ids: List[int] = Query(..., max_length=20),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """What a merge will move, fill in and ask, without changing anything."""
+    canonical = get_writable_client(db, current_user, canonical_client_id)
+    duplicates = [get_writable_client(db, current_user, client_id)
+                  for client_id in dict.fromkeys(duplicate_client_ids) if client_id != canonical_client_id]
+    if not duplicates:
+        raise HTTPException(status_code=422, detail="At least one duplicate client is required")
+    plan = plan_merge(canonical, duplicates)
+    counts = {model.__tablename__: db.query(func.count(model.id)).filter(
+        model.client_id.in_([client.id for client in duplicates])).scalar() or 0
+        for model in (OpticalExam, Appointment, Order, ContactLensOrder, Referral, File, MedicalLog)}
+    family_ids = {client.family_id for client in (canonical, *duplicates) if client.family_id}
+    return {
+        "canonical_client_id": canonical.id,
+        "counts": counts,
+        "filled": plan["filled"],
+        "conflicts": [{key: item[key] for key in ("field", "both", "options")} for item in plan["conflicts"]],
+        "families": {family.id: family.name for family in db.query(Family).filter(Family.id.in_(family_ids))},
+    }
+
+
 @router.post("/merge", response_model=ClientMergeResult)
 def merge_clients(
     request: ClientMergeRequest,
@@ -304,6 +373,12 @@ def merge_clients(
         if duplicate.merged_into_client_id:
             raise HTTPException(status_code=422, detail="One or more duplicate clients are already merged")
 
+    duplicates = [by_id[client_id] for client_id in duplicate_ids]
+    plan = plan_merge(canonical, duplicates, request.field_choices)
+    if request.field_choices is not None and unresolved(plan):
+        # A file changed after the preview: ask again instead of choosing for the user.
+        raise HTTPException(409, {"code": "merge_choices_required", "fields": unresolved(plan)})
+
     # This path uses bulk SQL, so preflight protected groups explicitly rather
     # than relying on the ORM legacy-write guard.
     from models import OrderGroup, OrderGroupEntry
@@ -312,16 +387,22 @@ def merge_clients(
     grouped = db.query(OrderGroup).filter(OrderGroup.id.in_(matching_groups)).order_by(OrderGroup.id).with_for_update().all()
     # A merge is a group-aware transaction; preserve every group and clinic.
     from services.order_group_service import group_write
-    from agent.models import FollowupTask, DocumentIndex, InsightCache, AgentContext, PreparedChange
+    from agent.models import InsightCache, AgentContext, PreparedChange
     for group in grouped:
         assert_record_scope(db, current_user, group)
+    moved = {client_id: {} for client_id in duplicate_ids}
     for group in grouped:
         if group.payer_client_id in duplicate_ids:
+            moved[group.payer_client_id].setdefault("order_groups", []).append(group.id)
             group.payer_client_id = canonical.id
         group.revision += 1
 
     reassigned_counts = {}
-    for model in (OpticalExam, Appointment, Order, ContactLensOrder, Referral, File, MedicalLog, CampaignClientExecution, CampaignDelivery, PrescriptionSearchIndex, FollowupTask, DocumentIndex):
+    for model in _merged_records():
+        if model is not PrescriptionSearchIndex:  # Derived from the records themselves.
+            for record_id, client_id in db.query(model.id, model.client_id).execution_options(include_deleted=True).filter(
+                    model.client_id.in_(duplicate_ids)).order_by(model.id):
+                moved[client_id].setdefault(model.__tablename__, []).append(record_id)
         count = (
             db.query(model)
             .execution_options(include_deleted=True)
@@ -343,15 +424,24 @@ def merge_clients(
 
     db.query(RecentClientVisit).filter(RecentClientVisit.client_id.in_(duplicate_ids)).delete(synchronize_session=False)
 
+    # Preserve registration-clinic membership through existing merge aliases.
+    for alias_id, client_id in db.query(Client.id, Client.merged_into_client_id).execution_options(include_deleted=True).filter(
+            Client.company_id == company_id, Client.merged_into_client_id.in_(duplicate_ids)):
+        moved[client_id].setdefault("merged_clients", []).append(alias_id)
+    # Enough to take the files apart again by hand: which records came from where, and what the surviving file held.
+    replaced = replaced_values(canonical, plan["values"])
     now = datetime.now(timezone.utc)
     for duplicate_id in duplicate_ids:
         duplicate = by_id[duplicate_id]
         duplicate.merged_into_client_id = canonical.id
         duplicate.merged_at = now
         duplicate.merged_by_user_id = current_user.id
-        duplicate.merge_snapshot = _client_snapshot(duplicate)
+        duplicate.merge_snapshot = {**_client_snapshot(duplicate), "merge": {
+            "canonical_client_id": canonical.id, "merged_client_ids": duplicate_ids, "moved_records": moved[duplicate_id],
+            "replaced_values": replaced, "field_choices": request.field_choices}}
+    for field, value in plan["values"].items():
+        setattr(canonical, field, value)
 
-    # Preserve registration-clinic membership through existing merge aliases.
     db.query(Client).execution_options(include_deleted=True).filter(Client.company_id == company_id,
         Client.merged_into_client_id.in_(duplicate_ids)).update({"merged_into_client_id": canonical.id}, synchronize_session=False)
     contexts = db.query(AgentContext.id).filter(AgentContext.company_id == company_id, AgentContext.patient_scope.in_(duplicate_ids))
@@ -367,6 +457,7 @@ def merge_clients(
         "canonical_client_id": canonical.id,
         "merged_client_ids": duplicate_ids,
         "reassigned_counts": reassigned_counts,
+        "updated_fields": sorted(replaced),
     }
 
 @router.get("/{client_id}", response_model=ClientSchema)
@@ -418,7 +509,7 @@ def get_client_exam_dates(
     current_user: User = Depends(get_current_user)
 ):
     """First and last exam date of a client (glasses and contact-lens exams), computed live."""
-    get_scoped_client(db, current_user, client_id)
+    client_id = get_scoped_client(db, current_user, client_id).id
     first_exam_date, last_exam_date = (
         db.query(func.min(OpticalExam.exam_date), func.max(OpticalExam.exam_date))
         .filter(clinical_exam_filter(), OpticalExam.client_id == client_id)
@@ -530,9 +621,9 @@ def update_client(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    db_client = get_scoped_client(db, current_user, client_id)
+    db_client = get_writable_client(db, current_user, client_id, lock=True)
     
-    update_fields = client.dict(exclude_unset=True)
+    update_fields = changed_fields(db_client, client)
     update_fields.pop("company_id", None)
     update_fields.pop("clinic_id", None)
     if update_fields.get("family_id"):
@@ -545,7 +636,9 @@ def update_client(
             pass
     # Only a changed switch is an answer; saving the rest of the form is not.
     offers = update_fields.get("send_notifications")
-    if offers is not None and offers != db_client.send_notifications:
+    if offers is None:
+        update_fields.pop("send_notifications", None)
+    elif offers != db_client.send_notifications:
         record_offers_answer(db_client, current_user, offers)
     for field, value in update_fields.items():
         setattr(db_client, field, value)
@@ -565,7 +658,7 @@ def answer_offers(
     current_user: User = Depends(get_current_user)
 ):
     """The client's spoken answer to "may we send you offers?", recorded by staff."""
-    client = get_scoped_client(db, current_user, client_id)
+    client = get_writable_client(db, current_user, client_id, lock=True)
     record_offers_answer(client, current_user, answer.accepts)
     db.commit()
     db.refresh(client)
@@ -579,6 +672,7 @@ def delete_client(
 ):
     from EndPoints.order_groups import delete_group_client
     from models import TrashItem
+    get_writable_client(db, current_user, client_id)
     result = delete_group_client(client_id, db, current_user)
     item = db.get(TrashItem, result["trash_item_id"])
     return {"message": "Client deleted successfully", "trash_item_id": item.id, "expires_at": item.expires_at, "side_effects": "backend"}
@@ -603,7 +697,7 @@ def update_client_updated_date(
     current_user: User = Depends(get_current_user)
 ):
     from sqlalchemy.sql import func
-    client = get_scoped_client(db, current_user, client_id)
+    client = get_writable_client(db, current_user, client_id)
     
     client.client_updated_date = func.now()
     db.commit()
@@ -616,7 +710,7 @@ def update_client_ai_states(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    client = get_scoped_client(db, current_user, client_id)
+    client = get_writable_client(db, current_user, client_id)
     
     mapping = {
         "exam": "ai_exam_state",
@@ -644,7 +738,7 @@ def update_client_ai_part_state(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    client = get_scoped_client(db, current_user, client_id)
+    client = get_writable_client(db, current_user, client_id)
     
     field_name = f"ai_{part}_state"
     if hasattr(client, field_name):

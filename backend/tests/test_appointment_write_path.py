@@ -87,6 +87,9 @@ def test_create_appointment_uses_one_commit_and_preserves_client_invalidation(mo
         raising=False,
     )
 
+    # Calendar queueing has its own tests and its own queries.
+    monkeypatch.setattr(appointments_endpoint, "reconcile_calendar_owner", lambda *_args: None)
+
     created = appointments_endpoint.create_appointment(
         AppointmentCreate(**payload),
         db,
