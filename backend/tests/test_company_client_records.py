@@ -145,6 +145,81 @@ def test_recent_history_defaults_to_session_clinic_and_keeps_clinics_separate(sc
     assert s.http.get('/clients/recent').json() == []
 
 
+def _visit(s, user, client, clinic, minute):
+    s.db.add(RecentClientVisit(user_id=user.id, client_id=client.id, clinic_id=clinic.id,
+                               visited_at=datetime(2026, 12, 1, 10, minute, tzinfo=timezone.utc)))
+    s.db.commit()
+
+
+def _recent_ids(s, clinic, **params):
+    response = s.http.get('/clients/recent', params={'clinic_id': clinic.id, **params})
+    assert response.status_code == 200, response.text
+    return [row['client_id'] for row in response.json()]
+
+
+@pytest.fixture()
+def branch(scope):
+    s = scope
+    s.coworker = User(company_id=s.a.company_id, clinic_id=s.b.id, username='coworker', role_level=2)
+    s.second, s.third = [Client(company_id=s.a.company_id, clinic_id=s.b.id, first_name=name) for name in ('Second', 'Third')]
+    s.db.add_all([s.coworker, s.second, s.third]); s.db.commit()
+    return s
+
+
+def test_recent_clients_are_shared_by_branch_newest_first_once_per_client(branch):
+    s = branch
+    _visit(s, s.user, s.client, s.b, 1)
+    _visit(s, s.coworker, s.second, s.b, 2)
+    _visit(s, s.user, s.third, s.b, 3)
+    _visit(s, s.coworker, s.client, s.b, 4)
+    expected = [s.client.id, s.third.id, s.second.id]
+    assert _recent_ids(s, s.b) == expected
+    assert s.http.get('/clients/recent').json()[0]['user_id'] == s.coworker.id
+    # Duplicates are collapsed before the limit, so they never shorten the list.
+    assert _recent_ids(s, s.b, limit=2) == expected[:2]
+    s.http.app.dependency_overrides[get_current_user] = lambda: s.coworker
+    assert _recent_ids(s, s.b) == expected
+
+
+def test_coworker_visit_through_the_api_appears_in_the_branch_list(branch):
+    s = branch
+    s.http.app.dependency_overrides[get_current_user] = lambda: s.coworker
+    for _ in range(2):
+        assert s.http.post(f'/clients/{s.second.id}/recent-visit', params={'clinic_id': s.b.id}).status_code == 200
+    s.http.app.dependency_overrides[get_current_user] = lambda: s.user
+    assert _recent_ids(s, s.b) == [s.second.id]
+
+
+def test_recent_clients_stay_inside_accessible_branches(branch):
+    s = branch
+    admin = User(company_id=s.a.company_id, username='ceo', role_level=4)
+    s.db.add(admin); s.db.commit()
+    _visit(s, admin, s.client, s.a, 1)
+    _visit(s, admin, s.second, s.b, 2)
+    # A row pointing at another company's client must not leak, whatever wrote it.
+    _visit(s, admin, s.outsider, s.b, 3)
+    assert _recent_ids(s, s.b) == [s.second.id]
+    for denied in (s.a, s.c):
+        assert s.http.get('/clients/recent', params={'clinic_id': denied.id}).status_code == 403
+        assert s.http.post(f'/clients/{s.client.id}/recent-visit', params={'clinic_id': denied.id}).status_code == 403
+    s.http.app.dependency_overrides[get_current_user] = lambda: admin
+    assert _recent_ids(s, s.a) == [s.client.id]
+    assert _recent_ids(s, s.b) == [s.second.id]
+    assert s.http.get('/clients/recent', params={'clinic_id': s.c.id}).status_code == 403
+
+
+def test_recent_clients_hide_deleted_and_merged_clients_of_coworkers(branch):
+    s = branch
+    for minute, client in enumerate((s.client, s.second, s.third)):
+        _visit(s, s.coworker, client, s.b, minute)
+    move_to_trash(s.db, s.user, 'client', s.third.id)
+    s.second.merged_into_client_id = s.client.id
+    s.db.commit()
+    assert _recent_ids(s, s.b) == [s.client.id]
+    # Hidden clients do not use up places in the list.
+    assert _recent_ids(s, s.b, limit=1) == [s.client.id]
+
+
 def test_inactive_history_readable_new_work_blocked_origin_immutable(scope):
     s=scope
     exam=OpticalExam(client_id=s.client.id,clinic_id=s.a.id);s.db.add(exam);s.db.commit()

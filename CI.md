@@ -87,7 +87,7 @@ For full legacy saves, the billing receipt is authoritative for the group revisi
 
 Group billing saves retain stored line totals whenever price, quantity, and discount are unchanged, including negative legacy discount lines. Metadata-only saves must not reprice imported invoices; changed financial inputs still use validated server calculations. Migration note: Not needed; existing amounts are preserved in place.
 
-Recent-client history uses the requested clinic, then the authenticated session clinic or the staff member's assigned clinic. Legacy visits from company admins without clinic context continue to use the client's registration clinic. The company-client HTTP suite is part of the backend release gates. No schema migration is required.
+Recent-client history is shared by everyone in a clinic: visits are stored per user and read as one row per client with the latest visit. It uses the requested clinic, then the authenticated session clinic or the staff member's assigned clinic. Legacy visits from company admins without clinic context continue to use the client's registration clinic. The company-client HTTP suite is part of the backend release gates. No schema migration is required.
 
 Legacy patient-file uploads use the same registration-clinic fallback when neither the request nor the user supplies a clinic. The file HTTP suite verifies ownership, download access, context precedence, and cross-company rejection. Migration note: Not needed; existing file metadata and storage keys remain valid.
 
