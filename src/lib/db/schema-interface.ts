@@ -839,6 +839,7 @@ export interface Settings {
   break_end_time?: string;
   max_appointments_per_day?: number;
   va_test_distance?: number;
+  quick_pick_enabled?: boolean;
 
   // Email Configuration
 

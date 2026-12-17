@@ -1,14 +1,15 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { FastInput, FastSelect } from "./shared/OptimizedInputs";
-import { BASE_VALUES_SIMPLE } from "./data/exam-constants";
+import { VAWheelField } from "./shared/VAWheelField";
+import { BaseSelect } from "./shared/BaseSelect";
+import { FastInput } from "./shared/OptimizedInputs";
 import { formatOptitechNumber, isBareAcuityToken } from "@/lib/optitech-glasses-check";
 import { cn } from "@/utils/tailwind";
 
 /** The imported record of OptiTech's "בדיקת משקפיים" box (source_section "glasses-check"). */
 export const OPTITECH_GLASSES_TEST_SECTION = "glasses-check";
 
-type Column = { label: string; name: string; kind?: "acuity" | "base"; decimals?: number; combined?: string };
+type Column = { label: string; name: string; kind?: "acuity" | "near" | "base"; decimals?: number; combined?: string };
 
 // OptiTech's P-prefixed columns: "PSph" + R/L, with the combined VA and PDs on their own.
 const RX_COLUMNS: Column[] = [
@@ -28,7 +29,7 @@ const NEAR_COLUMNS: Column[] = [
   { label: "Bif.", name: "PBif", decimals: 2 },
   { label: "Mul.", name: "PMul", decimals: 2 },
   { label: "High", name: "PHigh", decimals: 2 },
-  { label: "J", name: "PJ" },
+  { label: "J", name: "PJ", kind: "near" },
   { label: "Pris", name: "PAddPris", decimals: 2 },
   { label: "Base", name: "PAddBase", kind: "base" },
   { label: "Pd-D", name: "PPDDist", decimals: 1, combined: "PPDDistA" },
@@ -69,20 +70,17 @@ export function OptitechGlassesTestBox({ data, onChange, isEditing }: Props) {
     const value = read(field);
     if (column.kind === "base") {
       return (
-        <FastSelect
+        <BaseSelect
           value={value}
           onChange={(next) => onChange(field, next)}
           disabled={!isEditing}
-          options={[...BASE_VALUES_SIMPLE]}
-          allowImportedValue
           placeholder={t("optitech.glassesTest.noBase")}
-          size="xs"
-          aria-label={label}
-          triggerClassName="h-8 w-full rounded-none border-0 bg-transparent text-xs shadow-none"
+          label={label}
+          className="rounded-none border-0 bg-transparent! shadow-none focus-visible:ring-1 focus-visible:ring-inset"
         />
       );
     }
-    return (
+    const textInput = (
       <FastInput
         type="text"
         dir="ltr"
@@ -94,6 +92,11 @@ export function OptitechGlassesTestBox({ data, onChange, isEditing }: Props) {
         disabled={!isEditing}
         className={CELL_INPUT}
       />
+    );
+    return column.kind === "acuity" || column.kind === "near" ? (
+      <VAWheelField kind={column.kind === "near" ? "j" : "va"} disabled={!isEditing}>{textInput}</VAWheelField>
+    ) : (
+      textInput
     );
   };
 

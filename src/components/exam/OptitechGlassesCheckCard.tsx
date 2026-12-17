@@ -5,8 +5,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { DateInput } from "@/components/ui/date";
 import { UserSelect } from "@/components/ui/user-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { FastInput, FastSelect, FastTextarea } from "./shared/OptimizedInputs";
-import { BASE_VALUES_SIMPLE } from "./data/exam-constants";
+import { VAWheelField } from "./shared/VAWheelField";
+import { BaseSelect } from "./shared/BaseSelect";
+import { FastInput, FastTextarea } from "./shared/OptimizedInputs";
 import { OptitechPreviousPrescriptions } from "./OptitechPreviousPrescriptions";
 import {
   OPTITECH_GLASSES_FIELDS,
@@ -21,7 +22,7 @@ import {
 import { cn } from "@/utils/tailwind";
 
 type ColumnKey = keyof typeof OPTITECH_GLASSES_FIELDS;
-type Column = { key: ColumnKey; label: string; kind?: "acuity" | "base"; decimals?: number };
+type Column = { key: ColumnKey; label: string; kind?: "acuity" | "near" | "base"; decimals?: number };
 
 const RX_COLUMNS: Column[] = [
   { key: "fv", label: "FV", kind: "acuity" },
@@ -40,7 +41,7 @@ const NEAR_COLUMNS: Column[] = [
   { key: "bif", label: "Bif.", decimals: 2 },
   { key: "mul", label: "Mul.", decimals: 2 },
   { key: "high", label: "High", decimals: 2 },
-  { key: "j", label: "J" },
+  { key: "j", label: "J", kind: "near" },
   { key: "addPris", label: "Pris", decimals: 2 },
   { key: "addBase", label: "Base", kind: "base" },
   { key: "pdDist", label: "Pd-D", decimals: 1 },
@@ -99,21 +100,17 @@ export function OptitechGlassesCheckCard({ isEditing, readField, writeField, rea
     const value = read(target);
     if (column.kind === "base") {
       return (
-        <FastSelect
+        <BaseSelect
           key={key}
           value={value}
           onChange={(next) => write(target, next)}
           disabled={!isEditing}
-          options={[...BASE_VALUES_SIMPLE]}
-          allowImportedValue
-          size="xs"
-          triggerClassName="h-8 w-full rounded-none border-0 bg-transparent text-xs shadow-none"
+          className="rounded-none border-0 bg-transparent! shadow-none focus-visible:ring-1 focus-visible:ring-inset"
         />
       );
     }
-    return (
+    const textInput = (
       <FastInput
-        key={key}
         type="text"
         dir="ltr"
         aria-label={`${column.label} ${key}`}
@@ -122,6 +119,11 @@ export function OptitechGlassesCheckCard({ isEditing, readField, writeField, rea
         disabled={!isEditing}
         className={CELL_INPUT}
       />
+    );
+    return column.kind === "acuity" || column.kind === "near" ? (
+      <VAWheelField key={key} kind={column.kind === "near" ? "j" : "va"} disabled={!isEditing}>{textInput}</VAWheelField>
+    ) : (
+      <React.Fragment key={key}>{textInput}</React.Fragment>
     );
   };
 

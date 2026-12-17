@@ -5,13 +5,7 @@ import { AlertTriangle } from "lucide-react";
 import { DateInput } from "@/components/ui/date";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Textarea } from "@/components/ui/textarea";
 import { TimeInput } from "@/components/ui/time";
 import { UserSelect } from "@/components/ui/user-select";
@@ -69,33 +63,16 @@ export function AppointmentFormFields({
           >
             סוג בדיקה
           </Label>
-          <Select
+          <SearchableSelect
+            id={`${idPrefix}-exam-layout`}
             value={selectedLayoutId}
+            options={examLayouts.map((layout) => ({ value: String(layout.id), label: layout.name }))}
             onValueChange={(value) =>
               onChange("exam_layout_id", value ? Number(value) : null)
             }
-          >
-            <SelectTrigger
-              id={`${idPrefix}-exam-layout`}
-              className="w-full text-right"
-            >
-              <SelectValue
-                placeholder={formData.exam_name || "בחר סוג בדיקה"}
-              />
-            </SelectTrigger>
-            <SelectContent>
-              {formData.exam_name && !formData.exam_layout_id ? (
-                <SelectItem value="legacy-exam-name" disabled>
-                  {formData.exam_name}
-                </SelectItem>
-              ) : null}
-              {examLayouts.map((layout) => (
-                <SelectItem key={layout.id} value={String(layout.id)}>
-                  {layout.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            showUnknown={false}
+            placeholder={formData.exam_name || "בחר סוג בדיקה"}
+          />
         </div>
         <div className="space-y-2">
           <Label htmlFor={`${idPrefix}-examiner`} className="block text-right">

@@ -4,13 +4,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { OldRefractionExam } from "@/lib/db/schema-interface";
 import { ChevronUp, ChevronDown } from "lucide-react";
 import { EXAM_FIELDS } from "./data/exam-field-definitions";
-import { BASE_VALUES } from "./data/exam-constants";
 import { VASelect } from "./shared/VASelect";
 import { NVJSelect } from "./shared/NVJSelect";
 import { cn } from "@/utils/tailwind";
+import { BaseSelect } from "./shared/BaseSelect";
 import {
   FastInput,
-  FastSelect,
   inputSyncManager,
 } from "./shared/OptimizedInputs";
 import { usePrescriptionLogic } from "./shared/usePrescriptionLogic";
@@ -86,7 +85,7 @@ export const OldRefractionTab = React.memo(function OldRefractionTab({
     { key: "cyl", ...EXAM_FIELDS.CYL },
     { key: "ax", ...EXAM_FIELDS.AXIS },
     { key: "pris", ...EXAM_FIELDS.PRISM },
-    { key: "base", ...EXAM_FIELDS.BASE, type: "select", options: BASE_VALUES },
+    { key: "base", ...EXAM_FIELDS.BASE, type: "select" },
     { key: "va", ...EXAM_FIELDS.VA, type: "va" },
     { key: "ad", ...EXAM_FIELDS.ADD },
     { key: "j", ...EXAM_FIELDS.J, type: "j" },
@@ -132,20 +131,15 @@ export const OldRefractionTab = React.memo(function OldRefractionTab({
   };
 
   const renderField = (eye: "R" | "L" | "C", col: any) => {
-    const { key, type, options, ...inputProps } = col;
+    const { key, type, ...inputProps } = col;
     const value = getFieldValue(eye, key);
 
     if (type === "select") {
       return (
-        <FastSelect
+        <BaseSelect
           value={value}
           onChange={(val) => handleChange(eye, key, val)}
           disabled={!isEditing}
-          options={options || []}
-          allowImportedValue
-          size="xs"
-          triggerClassName="h-8 text-xs w-full disabled:opacity-100"
-          center={col.center}
         />
       );
     }

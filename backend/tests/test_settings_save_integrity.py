@@ -122,6 +122,16 @@ def test_a_published_desktop_still_saves_whole_sections(app):
     assert (body["clinic"]["clinic_city"], body["clinic"]["has_entry_pin"], body["settings"]["work_start_time"]) == ("Eilat", True, "07:00")
 
 
+def test_quick_pick_is_off_until_the_branch_turns_it_on(app):
+    settings_id = app.add(Settings(clinic_id=app.clinic))
+    assert app.http.get(f"/settings/clinic/{app.clinic}").json()["quick_pick_enabled"] is False
+    saved = app.http.post("/settings/save-all", json={"settings_id": settings_id, "settings": {"quick_pick_enabled": True}})
+    assert (saved.status_code, saved.json()["settings"]["quick_pick_enabled"]) == (200, True)
+    # An older desktop that does not know the setting leaves it as it is.
+    app.http.post("/settings/save-all", json={"settings_id": settings_id, "settings": {"work_start_time": "07:00"}})
+    assert app.http.get(f"/settings/clinic/{app.clinic}").json()["quick_pick_enabled"] is True
+
+
 def test_defaults_never_create_a_second_settings_row(app):  # S2
     settings_id = app.add(Settings(clinic_id=app.clinic, work_start_time="10:00"))
     created = app.http.post("/settings/", json={"clinic_id": app.clinic, "work_start_time": "08:00"})

@@ -4,8 +4,9 @@ import { Card, CardContent } from "@/components/ui/card"
 import { FinalPrescriptionExam } from "@/lib/db/schema-interface"
 import { ChevronUp, ChevronDown } from "lucide-react"
 import { EXAM_FIELDS, PDFieldConfigProvider } from "./data/exam-field-definitions"
-import { BASE_VALUES_SIMPLE, PDCalculationUtils } from "./data/exam-constants"
-import { FastInput, FastSelect, inputSyncManager } from "./shared/OptimizedInputs"
+import { PDCalculationUtils } from "./data/exam-constants"
+import { BaseSelect } from "./shared/BaseSelect"
+import { FastInput, inputSyncManager } from "./shared/OptimizedInputs"
 import { getExamInputGridTemplate } from "@/components/exam/shared/examInputGrid";
 import { usePrescriptionLogic } from "./shared/usePrescriptionLogic"
 import { CylTitle } from "./shared/CylTitle"
@@ -54,7 +55,7 @@ export function FinalPrescriptionTab({
     { key: "cyl", ...EXAM_FIELDS.CYL },
     { key: "ax", ...EXAM_FIELDS.AXIS },
     { key: "pris", ...EXAM_FIELDS.PRISM },
-    { key: "base", ...EXAM_FIELDS.BASE, type: "select", options: BASE_VALUES_SIMPLE },
+    { key: "base", ...EXAM_FIELDS.BASE, type: "select" },
     { key: "ad", ...EXAM_FIELDS.ADD },
     { key: "pd_far", ...EXAM_FIELDS.PD_FAR },
     { key: "pd_close", ...EXAM_FIELDS.PD_NEAR },
@@ -129,7 +130,6 @@ export function FinalPrescriptionTab({
   const renderInput = (eye: "R" | "L", col: (typeof columns)[number]) => {
     const { key, step, ...colProps } = col;
     const type = (col as any).type as string | undefined;
-    const options = (col as any).options as readonly string[] | undefined;
     const prescriptionWarningMessage =
       key === "sph" || key === "cyl" ? getPrescriptionWarningMessage(eye) : null;
     const prescriptionAriaInvalid = prescriptionWarningMessage ? true : undefined;
@@ -137,15 +137,10 @@ export function FinalPrescriptionTab({
     switch (type) {
       case "select":
         return (
-          <FastSelect
+          <BaseSelect
             value={getFieldValue(eye, key)}
             onChange={(value) => handleChange(eye, key, value)}
             disabled={!isEditing}
-            options={options || []}
-            allowImportedValue
-            size="xs"
-            triggerClassName="h-8 text-xs w-full"
-            center={col.center}
           />
         );
       default:

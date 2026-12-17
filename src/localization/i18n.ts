@@ -13,6 +13,7 @@ import clientMessageTranslations from "./client-messages.json";
 import saveStatusTranslations from "./save-status.json";
 import recoveryTranslations from "./recovery.json";
 import settingsSaveTranslations from "./settings-save.json";
+import vaPickerTranslations from "./va-picker.json";
 import contactLensDetailsTranslations from "./contact-lens-details.json";
 import clientContactTranslations from "./client-contact.json";
 import examPreviewTranslations from "./exam-preview.json";
@@ -1477,6 +1478,11 @@ for (const [language, translations] of Object.entries(contactLensDetailsTranslat
 for (const [language, translations] of Object.entries(recoveryTranslations)) {
   i18n.addResourceBundle(language, "translation", { recovery: translations }, true, true);
 }
+
+for (const [language, translations] of Object.entries(vaPickerTranslations)) {
+  i18n.addResourceBundle(language, "translation", { vaPicker: translations }, true, true);
+}
+
 for (const [language, translations] of Object.entries(saveStatusTranslations)) {
   i18n.addResourceBundle(language, "translation", { saveStatus: translations }, true, true);
 }

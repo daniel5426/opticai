@@ -1,11 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { User } from '@/lib/db/schema-interface'
 import { getRoleLabel } from '@/lib/role-levels'
 import { getAllUsers, getUsersByClinic } from '@/lib/db/users-db'
@@ -82,40 +76,17 @@ export function UserSelect({ value, onValueChange, placeholder = "בחר משת�
     loadUsers()
   }, [usersProp, currentClinic?.id, currentUser?.id, autoDefaultToCurrentUser, attempt])
 
-  if (loading) {
-    return (
-      <Select
-        value={value && value > 0 ? value.toString() : ''}
-        onValueChange={() => {}}
-        disabled
-        dir={dir}
-      >
-        <SelectTrigger className="w-full" aria-labelledby={ariaLabelledby}>
-          <SelectValue placeholder={placeholder} />
-        </SelectTrigger>
-        <SelectContent />
-      </Select>
-    )
-  }
-
   return (
-    <Select
+    <SearchableSelect
       value={value && value > 0 ? value.toString() : ""}
+      options={users.filter((user) => user.id).map((user) => ({ value: String(user.id), label: user.full_name || user.username }))}
       onValueChange={(stringValue) => onValueChange(parseInt(stringValue))}
-      disabled={disabled}
+      showUnknown={false}
+      placeholder={placeholder}
+      disabled={disabled || loading}
       dir={dir}
-    >
-      <SelectTrigger disabled={disabled} aria-labelledby={ariaLabelledby}>
-        <SelectValue placeholder={placeholder} />
-      </SelectTrigger>
-      <SelectContent>
-        {loadFailed && users.length === 0 && <LoadError onRetry={() => setAttempt(current => current + 1)} />}
-        {users.map((user) => (
-          <SelectItem key={user.id} value={user.id!.toString()}>
-            {user.full_name || user.username}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      aria-labelledby={ariaLabelledby}
+      emptyContent={loadFailed && <LoadError onRetry={() => setAttempt(current => current + 1)} />}
+    />
   )
 }

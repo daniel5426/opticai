@@ -8,12 +8,10 @@ import { ImportedClinicalContext } from '@/lib/imported-clinical-context'
 import { useLookupData } from "@/hooks/useLookupData"
 import { inputSyncManager } from "./OptimizedInputs"
 import { flushSync } from 'react-dom'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import {
-  focusClinicalNavSibling,
-  isClinicalPrintableKey,
-  isInClinicalNavScope,
-} from "@/lib/clinical-input-navigation"
+import { useTranslation } from "react-i18next"
+import { useQuickPick } from "@/lib/quick-pick-preference"
+import { VAListField } from "./VAListField"
+import { WheelSelect } from "./WheelSelect"
 
 interface VASelectProps {
   value: string
@@ -64,6 +62,7 @@ const VA_CONVERSION_MAP: Record<string, string> = {
   "1.5": "6/3",
 };
 
+const MAX_LETTER_MODIFIER = 3
 const VA_MODIFIER_REGEX = /([\+\-]\d+)$/
 const VA_METER_REGEX = /^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/
 
@@ -242,8 +241,6 @@ export const VASelect = memo(function VASelect({
   const options: readonly string[] = meterOptions?.options || sortedCanonicalOptions
   const displayToCanonicalOption = meterOptions?.displayToCanonicalOption
     
-  const importedValue = localBase && !options.includes(localBase) ? localBase : null
-  const selectValue = localBase
 
   useEffect(() => {
     setModifier(currentMod)
@@ -262,18 +259,10 @@ export const VASelect = memo(function VASelect({
     }
   }
 
-  const handleModifierClick = (e: React.MouseEvent) => {
-    e.preventDefault()
-    if (disabled) return
-
-    const modifiersList = ["", "+1", "+2", "+3", "-1", "-2", "-3"]
-    const currentIndex = modifiersList.indexOf(modifierRef.current)
-    const nextIndex = (currentIndex + 1) % modifiersList.length
-    const nextModifier = modifiersList[nextIndex]
-
+  const changeModifier = (nextModifier: string) => {
     setModifier(nextModifier)
     modifierRef.current = nextModifier
-    
+
     if (onChange) {
       const storedBase = !literalVA && mode === "meter"
         ? displayToCanonicalOption?.get(localBase) || canonicalizeMeterVAForDistance(localBase)
@@ -282,104 +271,112 @@ export const VASelect = memo(function VASelect({
     }
   }
 
+  // Letters read beyond (+) or missed (−) on the line, one step per press.
+  const stepModifier = (delta: 1 | -1) => (e: React.MouseEvent) => {
+    e.preventDefault()
+    if (disabled || !localBase) return
+
+    const current = Number(modifierRef.current || 0) || 0
+    const next = Math.max(-MAX_LETTER_MODIFIER, Math.min(MAX_LETTER_MODIFIER, current + delta))
+    if (next === current) return
+    changeModifier(next === 0 ? "" : next > 0 ? `+${next}` : `${next}`)
+  }
+
+  const quickPick = useQuickPick()
+  const { t } = useTranslation()
+  const containerRef = useRef<HTMLDivElement>(null)
+  // An empty field opens near the top of the chart, where the examiner starts reading.
+  const startValue = convertVA("6/120", mode, vaTestDistance)
+
+  const modifierButtons = (
+    <div
+      data-slot="va-modifier"
+      className={cn(
+        "absolute right-0 top-0 flex h-full w-4 flex-col overflow-hidden rounded-r-md",
+        disabled && "hidden",
+      )}
+    >
+      {([1, -1] as const).map(delta => {
+        const value = Number(modifier || 0) || 0
+        const atLimit = delta > 0 ? value >= MAX_LETTER_MODIFIER : value <= -MAX_LETTER_MODIFIER
+        return (
+          <button
+            key={delta}
+            type="button"
+            onClick={stepModifier(delta)}
+            onMouseDown={(event) => event.preventDefault()}
+            disabled={disabled || !localBase || atLimit}
+            tabIndex={-1}
+            aria-label={t(delta > 0 ? "vaPicker.addLetter" : "vaPicker.removeLetter")}
+            title={t(delta > 0 ? "vaPicker.addLetter" : "vaPicker.removeLetter")}
+            className={cn(
+              "flex flex-1 items-center justify-center border-none text-[length:calc(0.75rem*var(--field-scale,1))] font-semibold leading-none transition-colors focus:outline-none",
+              "text-muted-foreground/50 hover:bg-accent hover:text-foreground active:bg-primary/10 active:text-primary",
+              "disabled:pointer-events-none disabled:opacity-30",
+            )}
+          >
+            {delta > 0 ? "+" : "−"}
+          </button>
+        )
+      })}
+    </div>
+  )
+
+  if (!quickPick) {
+    return (
+      <VAListField
+        value={localBase}
+        options={options}
+        modifier={modifier}
+        onValueChange={handleValueChange}
+        disabled={disabled}
+        loading={isLoadingLookup}
+        listKey={`${mode}-${vaTestDistance}`}
+        className={className}
+      >
+        {modifierButtons}
+      </VAListField>
+    )
+  }
+
   return (
     <div
+      ref={containerRef}
       data-slot="va-select"
       data-disabled={disabled ? "" : undefined}
+      data-open={open ? "" : undefined}
       className={cn(
         "flex items-center w-full group h-8 border border-input rounded-md transition-shadow relative min-w-0",
         !disabled ? "!bg-card dark:!bg-card" : "!bg-accent/50 dark:!bg-accent/50",
         disabled && UI_CONFIG.noBorderOnDisabled ? "border-none" : "",
         "focus-within:border-ring focus-within:ring-ring/30 focus-within:ring-[1px] outline-none",
+        "data-[open]:border-ring data-[open]:ring-ring/30 data-[open]:ring-[1px]",
         className
       )}
     >
-      <div  className="flex-1 flex items-center justify-center pr-5 relative min-w-0 h-full">
-        <Select
-          key={`${mode}-${vaTestDistance}`} // Only force re-render on mode/distance change
-          value={selectValue}
-          onValueChange={handleValueChange}
+      <div className="flex-1 flex items-center justify-center pr-4 relative min-w-0 h-full">
+        <WheelSelect
+          value={localBase}
+          options={options}
+          onSelect={handleValueChange}
+          startValue={startValue}
+          typingPrefix={mode === "meter" && !literalVA ? `${vaTestDistance}/` : ""}
+          label={t("vaPicker.label")}
           disabled={disabled || isLoadingLookup}
-          open={open}
-          onOpenChange={(open) => {
-            setOpen(open)
-            const container = document.querySelector('[data-slot="va-select"]:hover') || 
-                              document.activeElement?.closest('[data-slot="va-select"]');
-            
-            if (open && container) {
-              container.classList.add('border-ring', 'ring-ring/1', 'ring-[1px]');
-            } else if (!open) {
-              const allContainers = document.querySelectorAll('[data-slot="va-select"]');
-              allContainers.forEach(c => c.classList.remove('border-ring', 'ring-ring/1', 'ring-[1px]'));
-              
-              setTimeout(() => {
-                if (document.activeElement instanceof HTMLElement && 
-                    document.activeElement.getAttribute('data-slot') === 'select-trigger') {
-                  document.activeElement.blur();
-                }
-              }, 0);
-            }
-          }}
+          className={cn("border-none !bg-transparent", modifier && "text-xs")}
+          compact
+          anchorRef={containerRef}
+          onOpenChange={setOpen}
         >
-          <SelectTrigger dir="ltr"
-            className="border-none focus:ring-0 focus:ring-offset-0 h-full w-full !bg-transparent data-[disabled]:!bg-transparent shadow-none px-2"
-            size="sm"
-            centered
-            data-clinical-nav-item="true"
-            data-clinical-nav-kind="select"
-            onKeyDown={(event) => {
-              if (!isInClinicalNavScope(event.currentTarget)) return
-              if (event.key === "ArrowRight") {
-                event.preventDefault()
-                focusClinicalNavSibling(event.currentTarget, "next")
-                return
-              }
-              if (event.key === "ArrowLeft") {
-                event.preventDefault()
-                focusClinicalNavSibling(event.currentTarget, "previous")
-                return
-              }
-              if (event.key === " ") {
-                event.preventDefault()
-                focusClinicalNavSibling(event.currentTarget, "next")
-                return
-              }
-              if (event.key === "ArrowDown" || event.key === "ArrowUp" || isClinicalPrintableKey(event.nativeEvent)) {
-                setOpen(true)
-              }
-            }}
-          >
-            <SelectValue placeholder="" />
-          </SelectTrigger>
-          <SelectContent className="min-w-16 w-fit">
-            {importedValue && (
-              <SelectItem value={importedValue} dir="ltr" className="justify-center">
-                {importedValue} (I)
-              </SelectItem>
-            )}
-            {options.map((opt) => (
-              <SelectItem key={opt} value={opt} dir="ltr" className="justify-center">
-                {opt}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          {modifier && localBase && (
+            <span data-slot="va-modifier-value" className="ms-px shrink-0 text-[0.85em] font-semibold text-primary">
+              {modifier}
+            </span>
+          )}
+        </WheelSelect>
       </div>
 
-      <button
-        type="button"
-        onClick={handleModifierClick}
-        disabled={disabled}
-        tabIndex={-1}
-        className={cn(
-          "absolute rounded-tr-md rounded-br-md px-1 right-0 top-0 w-5 h-full text-[length:calc(0.625rem*var(--field-scale))] font-bold flex items-center justify-center transition-all border-none focus:outline-none",
-          modifier ? "text-primary bg-primary/5" : "text-muted-foreground/30",
-          !disabled && "hover:text-accent-foreground hover:bg-accent",
-          disabled && "!bg-transparent"
-        )}
-      >
-        {modifier || "±"}
-      </button>
+      {modifierButtons}
     </div>
   )
 })
