@@ -29,3 +29,11 @@ describe.each([
     expect(input).toHaveValue("7.51");
   });
 });
+
+it("starts an empty DIAM in the old contact lenses card at 5.0", () => {
+  const { step, min, max } = EXAM_FIELDS.DIAM;
+  render(<Input aria-label="DIAM" type="number" step={step} min={min} max={max} defaultValue="" />);
+  const input = screen.getByLabelText("DIAM");
+  fireEvent.keyDown(input, { key: "ArrowUp" });
+  expect(input).toHaveValue("5.0");
+});

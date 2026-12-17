@@ -251,7 +251,7 @@ export const EXAM_FIELDS = {
     label: "DIAM",
     step: "0.1",
     type: "number",
-    min: 0,
+    min: 5.0,
     max: 20,
     suffix: "mm",
     showPlus: false,
