@@ -9,8 +9,8 @@ import { cn } from "@/utils/tailwind"
 import type { ClientSearchFields as Fields, ClientSearchKey } from "@/lib/client-search-fields"
 
 const FIELDS: { key: ClientSearchKey; label: string; icon: typeof User; numeric?: boolean; width: string }[] = [
-  { key: "firstName", label: "clientSearch.firstName", icon: User, width: "sm:w-[124px]" },
   { key: "lastName", label: "clientSearch.lastName", icon: User, width: "sm:w-[140px]" },
+  { key: "firstName", label: "clientSearch.firstName", icon: User, width: "sm:w-[124px]" },
   { key: "idNumber", label: "clientSearch.nationalId", icon: IdCard, numeric: true, width: "sm:w-[124px]" },
   { key: "phone", label: "clientSearch.phone", icon: Phone, numeric: true, width: "sm:w-[132px]" },
 ]
@@ -21,11 +21,10 @@ interface ClientSearchFieldsProps {
   className?: string
   /** "row" lines the fields up from small screens on; "grid" keeps them 2×2 (dialogs, narrow panels). */
   layout?: "row" | "grid"
-  autoFocus?: boolean
 }
 
-/** First name, last name, ID number and phone as one compact toolbar group (2×2 on phones). */
-export function ClientSearchFields({ values, onChange, className, layout = "row", autoFocus = false }: ClientSearchFieldsProps) {
+/** Last name, first name, ID number and phone as one compact toolbar group (2×2 on phones). */
+export function ClientSearchFields({ values, onChange, className, layout = "row" }: ClientSearchFieldsProps) {
   const { t } = useTranslation()
   const { direction } = useAppLocale()
   const rtl = direction === "rtl"
@@ -57,7 +56,6 @@ export function ClientSearchFields({ values, onChange, className, layout = "row"
               value={value}
               inputMode={numeric ? "tel" : undefined}
               autoComplete="off"
-              autoFocus={autoFocus && key === "firstName"}
               spellCheck={false}
               onChange={(event) => onChange(key, event.target.value)}
               onKeyDown={(event) => {

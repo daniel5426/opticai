@@ -48,6 +48,24 @@ export function ClientSelectModal({ preferredClient, triggerText, onClientSelect
   const isControlled = isOpen !== undefined
   const modalOpen = isControlled ? !!isOpen : internalOpen
 
+  // Start in the first search field. The modal takes focus for itself shortly after opening, and a menu
+  // that opened it gives focus back to its button once it has closed, so hold the field through both.
+  const contentRef = React.useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!modalOpen) return
+    const focusFirstField = () => contentRef.current?.querySelector("input")?.focus()
+    const keepFocus = (event: FocusEvent) => {
+      if (!contentRef.current?.contains(event.target as Node)) focusFirstField()
+    }
+    focusFirstField()
+    document.addEventListener("focusin", keepFocus)
+    const timer = setTimeout(() => document.removeEventListener("focusin", keepFocus), 500)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener("focusin", keepFocus)
+    }
+  }, [modalOpen])
+
   const fetchPage = async (nextOffset: number, isLoadMore: boolean = false) => {
     if (!currentClinic) return
     const requestId = ++requestSequence.current
@@ -155,8 +173,8 @@ export function ClientSelectModal({ preferredClient, triggerText, onClientSelect
         onClose={handleModalClose}
         title={t("orderGroupSelectClient")} direction={direction}
       >
-        <div className="space-y-4 w-md">
-          <TableFiltersBar searchFields={<ClientSearchFields layout="grid" autoFocus values={clientSearch.values} onChange={clientSearch.setField} />} filters={[clinicSelect]} compact />
+        <div ref={contentRef} className="space-y-4 w-md">
+          <TableFiltersBar searchFields={<ClientSearchFields layout="grid" values={clientSearch.values} onChange={clientSearch.setField} />} filters={[clinicSelect]} compact />
           {preferredClient && (
             <button type="button" className="mb-2 w-full rounded-md border border-primary/40 bg-primary/5 p-3 text-start" onClick={() => handleClientSelect(preferredClient.id!)}>
               <span className="font-medium">{clientFullName(preferredClient)}</span>

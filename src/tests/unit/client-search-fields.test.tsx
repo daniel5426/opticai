@@ -60,9 +60,9 @@ test("commits the typed fields once after the debounce and follows outside chang
 })
 
 test.each([
-  ["he", "rtl", ["שם", "שם משפחה", "ת\"ז", "טלפון"]],
-  ["en", "ltr", ["First name", "Last name", "ID number", "Phone"]],
-  ["fr", "ltr", ["Prénom", "Nom", "N° d'identité", "Téléphone"]],
+  ["he", "rtl", ["שם משפחה", "שם פרטי", "ת\"ז", "טלפון"]],
+  ["en", "ltr", ["Last name", "First name", "ID number", "Phone"]],
+  ["fr", "ltr", ["Nom", "Prénom", "N° d'identité", "Téléphone"]],
 ])("shows four labelled fields in the toolbar in %s, each clearable", async (locale, direction, labels) => {
   await i18n.changeLanguage(locale)
   const onChange = vi.fn()
@@ -80,12 +80,12 @@ test.each([
   expect(toolbarInputs).toHaveLength(5)
   expect(toolbarInputs[4]).toHaveAttribute("placeholder", "more")
 
-  fireEvent.change(inputs[0], { target: { value: "דנה" } })
+  fireEvent.change(inputs[1], { target: { value: "דנה" } })
   expect(onChange).toHaveBeenLastCalledWith("firstName", "דנה")
-  fireEvent.click(within(group).getByRole("button", { name: `${i18n.t("clear")} ${labels[1]}` }))
+  fireEvent.click(within(group).getByRole("button", { name: `${i18n.t("clear")} ${labels[0]}` }))
   expect(onChange).toHaveBeenLastCalledWith("lastName", "")
   onChange.mockClear()
-  fireEvent.keyDown(inputs[1], { key: "Escape" })
+  fireEvent.keyDown(inputs[0], { key: "Escape" })
   expect(onChange).toHaveBeenCalledWith("lastName", "")
   await i18n.changeLanguage("he")
 })
