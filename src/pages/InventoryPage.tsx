@@ -749,7 +749,7 @@ function CatalogDialog({
               )}
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(8rem,1.25fr)] gap-x-3 gap-y-4 sm:grid-cols-[repeat(3,minmax(0,1fr))_minmax(9rem,1.35fr)]">
                 {contactVariantField("sph", t("inventoryContactSphere"), "0.25")}
-                {contactVariantField("bc", t("inventoryContactBaseCurve"), "0.1")}
+                {contactVariantField("bc", t("inventoryContactBaseCurve"), "0.01")}
                 {contactVariantField("dia", t("inventoryContactDiameter"), "0.1")}
                 {contactVariantField("pack_size", t("inventoryContactPackSize"), "1", "", "w-full")}
                 {isToricContactLens ? (

@@ -221,7 +221,7 @@ export const EXAM_FIELDS = {
   } as FieldConfig,
   CONTACT_LENS_BC: {
     label: "BC",
-    step: "0.1",
+    step: "0.01",
     type: "number",
     min: 7.5,
     max: 10.0,
