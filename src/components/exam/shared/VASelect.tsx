@@ -9,6 +9,8 @@ import { useLookupData } from "@/hooks/useLookupData"
 import { inputSyncManager } from "./OptimizedInputs"
 import { flushSync } from 'react-dom'
 import { useTranslation } from "react-i18next"
+import { useQuickPick } from "@/lib/quick-pick-preference"
+import { VAListField } from "./VAListField"
 import { WheelSelect } from "./WheelSelect"
 
 interface VASelectProps {
@@ -257,16 +259,7 @@ export const VASelect = memo(function VASelect({
     }
   }
 
-  // Letters read beyond (+) or missed (−) on the line, one step per press.
-  const stepModifier = (delta: 1 | -1) => (e: React.MouseEvent) => {
-    e.preventDefault()
-    if (disabled || !localBase) return
-
-    const current = Number(modifierRef.current || 0) || 0
-    const next = Math.max(-MAX_LETTER_MODIFIER, Math.min(MAX_LETTER_MODIFIER, current + delta))
-    if (next === current) return
-    const nextModifier = next === 0 ? "" : next > 0 ? `+${next}` : `${next}`
-
+  const changeModifier = (nextModifier: string) => {
     setModifier(nextModifier)
     modifierRef.current = nextModifier
 
@@ -278,10 +271,41 @@ export const VASelect = memo(function VASelect({
     }
   }
 
+  // Letters read beyond (+) or missed (−) on the line, one step per press.
+  const stepModifier = (delta: 1 | -1) => (e: React.MouseEvent) => {
+    e.preventDefault()
+    if (disabled || !localBase) return
+
+    const current = Number(modifierRef.current || 0) || 0
+    const next = Math.max(-MAX_LETTER_MODIFIER, Math.min(MAX_LETTER_MODIFIER, current + delta))
+    if (next === current) return
+    changeModifier(next === 0 ? "" : next > 0 ? `+${next}` : `${next}`)
+  }
+
+  const quickPick = useQuickPick()
   const { t } = useTranslation()
   const containerRef = useRef<HTMLDivElement>(null)
   // An empty field starts on normal vision, the most common result.
   const startValue = mode === "meter" ? displayMeterVAForDistance("6/6", vaTestDistance) : "1.0"
+
+  if (!quickPick) {
+    const modifiers = ["", "+1", "+2", "+3", "-1", "-2", "-3"]
+    return (
+      <VAListField
+        value={localBase}
+        options={options}
+        modifier={modifier}
+        onValueChange={handleValueChange}
+        onNextModifier={() => {
+          if (!disabled) changeModifier(modifiers[(modifiers.indexOf(modifierRef.current) + 1) % modifiers.length])
+        }}
+        disabled={disabled}
+        loading={isLoadingLookup}
+        listKey={`${mode}-${vaTestDistance}`}
+        className={className}
+      />
+    )
+  }
 
   return (
     <div

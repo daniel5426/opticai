@@ -8,6 +8,7 @@ import { VAWheelField } from "@/components/exam/shared/VAWheelField"
 import i18n from "@/localization/i18n"
 
 vi.mock("@/contexts/UserContext", () => ({ useUser: () => ({ currentUser: { va_format: "meter" } }) }))
+vi.mock("@/lib/quick-pick-preference", () => ({ useQuickPick: () => true }))
 vi.mock("@/hooks/useLookupData", () => ({ useLookupData: () => ({ data: [], loading: false }) }))
 
 beforeAll(async () => {

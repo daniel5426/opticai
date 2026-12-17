@@ -5,7 +5,9 @@
     "removeLetter": "One letter missed (−)",
     "nearLabel": "Near vision (J)",
     "baseLabel": "Prism base",
-    "clear": "Clear"
+    "clear": "Clear",
+    "setting": "Quick picking: wheel and search",
+    "settingDescription": "When on, VA, J and Base open as a wheel in exams, and long lists (examiner, exam type, branch) have a search box. When off, they are ordinary lists. Applies to everyone in the branch."
   },
   "he": {
     "label": "חדות ראייה",
@@ -13,7 +15,9 @@
     "removeLetter": "אות חסרה (−)",
     "nearLabel": "ראייה לקרוב (J)",
     "baseLabel": "בסיס הפריזמה",
-    "clear": "ניקוי"
+    "clear": "ניקוי",
+    "setting": "בחירה מהירה: גלגל וחיפוש",
+    "settingDescription": "כאשר אפשרות זו פעילה, שדות VA,‏ J ו־Base בבדיקות נפתחים כגלגל, וברשימות ארוכות (בודק, סוג בדיקה, סניף) יש חיפוש. כשהיא כבויה, אלה רשימות רגילות. ההגדרה חלה על כל העובדים בסניף."
   },
   "fr": {
     "label": "Acuité visuelle",
@@ -21,6 +25,8 @@
     "removeLetter": "Une lettre manquée (−)",
     "nearLabel": "Vision de près (J)",
     "baseLabel": "Base du prisme",
-    "clear": "Effacer"
+    "clear": "Effacer",
+    "setting": "Choix rapide : molette et recherche",
+    "settingDescription": "Si l’option est activée, VA, J et Base s’ouvrent en molette dans les examens, et les longues listes (examinateur, type d’examen, succursale) ont une recherche. Sinon, ce sont des listes ordinaires. Valable pour toute la succursale."
   }
 }

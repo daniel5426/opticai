@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { FastSelect } from "@/components/exam/shared/OptimizedInputs";
 
+vi.mock("@/lib/quick-pick-preference", () => ({ useQuickPick: () => true }));
+
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
     observe() {}

@@ -2,6 +2,7 @@ import React, { useCallback, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/utils/tailwind"
 import { NV_J_VALUES, VA_METER_VALUES, sortVAOptions } from "../data/exam-constants"
+import { useQuickPick } from "@/lib/quick-pick-preference"
 import { VAWheelPicker } from "./VAWheelPicker"
 
 const MODIFIER_REGEX = /([+-]\d*)$/
@@ -63,6 +64,7 @@ interface VAWheelFieldProps {
  */
 export function VAWheelField({ kind = "va", disabled = false, className, children }: VAWheelFieldProps) {
   const { t } = useTranslation()
+  const quickPick = useQuickPick()
   const wheel = WHEELS[kind]
   const pickerId = `va-wheel-${useId().replace(/:/g, "")}`
   const anchorRef = useRef<HTMLDivElement>(null)
@@ -130,6 +132,8 @@ export function VAWheelField({ kind = "va", disabled = false, className, childre
         setOpen(false)
     }
   }
+
+  if (!quickPick) return children
 
   const field = input()
   return (

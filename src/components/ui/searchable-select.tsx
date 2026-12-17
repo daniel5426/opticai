@@ -2,6 +2,8 @@ import React, { useMemo, useState } from "react"
 import { ChevronDownIcon } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useQuickPick } from "@/lib/quick-pick-preference"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
   focusClinicalNavSibling,
@@ -44,7 +46,10 @@ function matchesLabel(_value: string, search: string, keywords?: string[]) {
   return search.toLowerCase().split(/\s+/).every(word => label.includes(word)) ? 1 : 0
 }
 
-/** A select for long lists: opening it, or typing on it, searches the options. */
+/**
+ * A select for long lists. With quick pick on, opening it or typing on it
+ * searches the options; with it off, it is an ordinary list.
+ */
 export function SearchableSelect({
   value,
   options,
@@ -63,6 +68,7 @@ export function SearchableSelect({
 }: SearchableSelectProps) {
   const { t } = useTranslation()
   const { direction } = useAppLocale()
+  const quickPick = useQuickPick()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
 
@@ -95,6 +101,22 @@ export function SearchableSelect({
       event.preventDefault()
       changeOpen(true, event.key)
     }
+  }
+
+  if (!quickPick) {
+    return (
+      <Select value={value} onValueChange={onValueChange} disabled={disabled} clearable={clearable} dir={dir ?? direction}>
+        <SelectTrigger id={id} aria-label={ariaLabel} aria-labelledby={ariaLabelledby} centered={center} disabled={disabled} className={className}>
+          <SelectValue placeholder={placeholder} />
+        </SelectTrigger>
+        <SelectContent>
+          {choices.length === 0 && emptyContent}
+          {choices.map(option => (
+            <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    )
   }
 
   return (

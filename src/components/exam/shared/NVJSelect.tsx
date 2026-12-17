@@ -2,6 +2,9 @@ import React, { memo, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/utils/tailwind"
 import { NV_J_VALUES } from "../data/exam-constants"
+import { EXAM_FIELDS } from "../data/exam-field-definitions"
+import { useQuickPick } from "@/lib/quick-pick-preference"
+import { FastSelect } from "./OptimizedInputs"
 import { WheelSelect } from "./WheelSelect"
 
 interface NVJSelectProps {
@@ -18,9 +21,25 @@ export const NVJSelect = memo(function NVJSelect({
   className = ""
 }: NVJSelectProps) {
   const { t } = useTranslation()
+  const quickPick = useQuickPick()
   // Local state for immediate UI feedback
   const [localValue, setLocalValue] = useState(value)
   useEffect(() => setLocalValue(value), [value])
+
+  if (!quickPick) {
+    return (
+      <FastSelect
+        value={value}
+        onChange={onChange}
+        disabled={disabled}
+        options={NV_J_VALUES}
+        allowImportedValue
+        size="xs"
+        triggerClassName={`h-8 text-xs w-full ${className}`}
+        center={EXAM_FIELDS.J.center}
+      />
+    )
+  }
 
   return (
     <WheelSelect

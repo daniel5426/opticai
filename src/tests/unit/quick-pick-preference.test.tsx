@@ -1,0 +1,68 @@
+import React from "react"
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { BaseSelect } from "@/components/exam/shared/BaseSelect"
+import { NVJSelect } from "@/components/exam/shared/NVJSelect"
+import { VASelect } from "@/components/exam/shared/VASelect"
+import { VAWheelField } from "@/components/exam/shared/VAWheelField"
+import { SearchableSelect } from "@/components/ui/searchable-select"
+import { SettingsContext } from "@/contexts/SettingsContext"
+import type { Settings } from "@/lib/db/schema-interface"
+
+vi.mock("@/contexts/UserContext", () => ({ useUser: () => ({ currentUser: { va_format: "meter" } }) }))
+vi.mock("@/hooks/useLookupData", () => ({ useLookupData: () => ({ data: [], loading: false }) }))
+
+beforeAll(() => {
+  Element.prototype.scrollIntoView = vi.fn()
+  Element.prototype.hasPointerCapture = () => false
+})
+afterEach(cleanup)
+
+const wheel = () => document.querySelector("[data-slot=va-wheel-picker]")
+const open = () => fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" })
+
+describe("quick pick off (the default)", () => {
+  test.each([
+    ["VA", <VASelect value="6/9" />, "6/9"],
+    ["J", <NVJSelect value="J3" />, "J3"],
+    ["Base", <BaseSelect value="UP" />, "UP"],
+    ["a long list", <SearchableSelect value="1" options={[{ value: "1", label: "Noa" }]} onValueChange={vi.fn()} />, "Noa"],
+  ])("%s is an ordinary list", (_name, field, shown) => {
+    render(field)
+    expect(screen.getByRole("combobox")).toHaveTextContent(shown)
+    open()
+    expect(document.querySelector("[data-slot=select-content]")).not.toBeNull()
+    expect(wheel()).toBeNull()
+    expect(document.querySelector("[cmdk-input]")).toBeNull()
+  })
+
+  test("VA has the single ± button, which steps through the letters", () => {
+    const onChange = vi.fn()
+    const { rerender } = render(<VASelect value="6/9" onChange={onChange} />)
+    fireEvent.click(screen.getByRole("button", { name: "±" }))
+    expect(onChange).toHaveBeenLastCalledWith("6/9+1")
+    rerender(<VASelect value="6/9+3" onChange={onChange} />)
+    fireEvent.click(screen.getByRole("button", { name: "+3" }))
+    expect(onChange).toHaveBeenLastCalledWith("6/9-1")
+  })
+
+  test("a free-text cell opens nothing", () => {
+    render(<VAWheelField><input aria-label="VA R" /></VAWheelField>)
+    fireEvent.click(screen.getByLabelText("VA R"))
+    expect(wheel()).toBeNull()
+  })
+})
+
+test("the branch setting turns the wheel on for everyone in the branch", () => {
+  const field = (quick_pick_enabled?: boolean) => (
+    <SettingsContext.Provider value={{ settings: { quick_pick_enabled } as Settings, company: null, updateSettings: vi.fn(), updateCompany: vi.fn() }}>
+      <BaseSelect value="" />
+    </SettingsContext.Provider>
+  )
+  const { rerender } = render(field())
+  fireEvent.click(screen.getByRole("combobox"))
+  expect(wheel()).toBeNull()
+  rerender(field(true))
+  fireEvent.click(screen.getByRole("combobox"))
+  expect(wheel()).not.toBeNull()
+})
