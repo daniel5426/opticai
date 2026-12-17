@@ -21,11 +21,10 @@ interface ClientSearchFieldsProps {
   className?: string
   /** "row" lines the fields up from small screens on; "grid" keeps them 2×2 (dialogs, narrow panels). */
   layout?: "row" | "grid"
-  autoFocus?: boolean
 }
 
 /** Last name, first name, ID number and phone as one compact toolbar group (2×2 on phones). */
-export function ClientSearchFields({ values, onChange, className, layout = "row", autoFocus = false }: ClientSearchFieldsProps) {
+export function ClientSearchFields({ values, onChange, className, layout = "row" }: ClientSearchFieldsProps) {
   const { t } = useTranslation()
   const { direction } = useAppLocale()
   const rtl = direction === "rtl"
@@ -57,7 +56,6 @@ export function ClientSearchFields({ values, onChange, className, layout = "row"
               value={value}
               inputMode={numeric ? "tel" : undefined}
               autoComplete="off"
-              autoFocus={autoFocus && key === FIELDS[0].key}
               spellCheck={false}
               onChange={(event) => onChange(key, event.target.value)}
               onKeyDown={(event) => {
