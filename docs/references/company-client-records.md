@@ -1,5 +1,15 @@
 # Company clients and clinic activity
 
+Last Updated: 2026-12-20
+
+## Local client lookup changes (2026-12-20)
+
+Client search starts with last name, then first name, ID and phone. The choose-client dialog focuses last name when it opens.
+
+The sidebar, global search and phone picker share the clinic's ten most recently visited clients. The API checks clinic access and keeps just the latest visit per client across staff before applying the limit. Deleted and merged clients are excluded. Existing visits remain stored per user. The list refreshes on opening and every 20 seconds while open in a visible window.
+
+## Ownership and access
+
 Clients and families belong to the company. Their existing `clinic_id` is the registration clinic; it is not an access restriction. Clinical activity, orders, files, appointments, and follow-up tasks have explicit company ownership and retain their originating clinic. Dependent rows inherit ownership through their parent. Existing role restrictions remain in effect; clinic settings, inventory administration, credentials, and staff management retain their own policies.
 
 Directories default to the current clinic. A clinic's clients include registrations and clients with live activity there. All clients searches the authenticated company. Profiles show all history by default, with a separate clinic filter. Creating a record uses the app's current clinic; editing does not move its origin. Historical attribution uses a public clinic/staff directory without exposing settings or credentials. Shared appointment updates use the assigned owner's calendar, never the editing staff member's calendar as fallback. Stock availability for an originating clinic can be read through a matching authorized order (`order_id` and `order_kind`); inventory administration keeps its original clinic policy.

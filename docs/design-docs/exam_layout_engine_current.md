@@ -1,6 +1,6 @@
 # Exam Layout Engine Current
 
-Last Updated: 2026-07-26
+Last Updated: 2026-12-20
 
 ## Summary
 
@@ -25,6 +25,12 @@ The exam system is the heaviest and most custom part of the renderer. It is layo
 - Unified exam data is loaded and saved by layout instance.
 - Specialized optimized inputs try to reduce render churn on large forms.
 - Card additions must follow the extension contract in [`docs/EXAM_CARD_ARCHITECTURE.md`](/Users/danielbenassaya/Code/personal/opticai/docs/EXAM_CARD_ARCHITECTURE.md), including shared field definitions, renderer/registry/mapping wiring, compatibility handling, verification, and payload documentation.
+
+## Local exam controls (2026-12-20)
+
+Quick Pick is a clinic preference under optometry exam settings. It defaults to off. Enabling it gives staff a wheel for VA, J and prism base, and search in supported long lists. Opening an empty VA wheel highlights 6/120 at the standard six-metre distance without recording a measurement. OptiTech free-text cells still accept typing. The separate + and − letter controls work in either mode.
+
+Contact lens base curves use two decimals in exams and inventory. In the old contact lens card, stepping up from empty starts BC at 7.50 and DIAM at 5.0. Stored measurements are unchanged.
 
 ## Current Risks
 

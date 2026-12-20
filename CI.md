@@ -1,6 +1,14 @@
 # OpticAI CI and delivery
 
-Last Updated: 2026-12-17
+Last Updated: 2026-12-20
+
+## Local candidate for PRs #167–#170 (2026-12-20)
+
+Apply Alembic `0086_settings_quick_pick` after `0085_request_keys` before starting the updated API. It adds a non-null boolean to `settings` with a database default of false. Existing branches keep ordinary lists. Older clients can omit the field without changing the branch preference.
+
+The disposable PostgreSQL rehearsal in `backend/tests/test_release_migrations.py` checks that an existing clinic keeps its test distance and starts with Quick Pick off. Run it alongside `backend/tests/test_settings_save_integrity.py` and `backend/tests/test_company_client_records.py`. See [clinic activity](docs/references/company-client-records.md) and [exam controls](docs/design-docs/exam_layout_engine_current.md).
+
+## Release contract
 
 The current release contract is staging verification -> production promotion -> desktop publication. Preserve it. Owner `daniel5426` may use the existing direct-main workflow; contributors follow AGENTS.md.
 

@@ -27,6 +27,7 @@ def test_release_migrations_preserve_existing_clients_and_fit_version_table(pg_e
             connection.execute(text(f'DROP TABLE {table}'))
         connection.execute(text('DROP TABLE calendar_events'))
         connection.execute(text('DROP TABLE request_keys'))
+        connection.execute(text('ALTER TABLE settings DROP COLUMN quick_pick_enabled'))
         connection.execute(text('DROP TABLE exam_layout_clinic_activation'))
         connection.execute(text('ALTER TABLE exam_layouts DROP COLUMN company_id, DROP COLUMN canonical_layout_id'))
         connection.execute(text('ALTER TABLE users DROP COLUMN google_token_key_id'))
@@ -53,6 +54,7 @@ def test_release_migrations_preserve_existing_clients_and_fit_version_table(pg_e
         connection.execute(text("INSERT INTO companies(id,name,owner_full_name) VALUES (1,'Fixture','Owner')"))
         connection.execute(text("INSERT INTO users(id,company_id,username,role_level,clinical_auto_advance_enabled) VALUES (1,1,'fixture-user',1,true)"))
         connection.execute(text("INSERT INTO clinics(id,company_id,name,unique_id,entry_pin_version,maintenance_mode) VALUES (1,1,'Clinic','fixture',1,false)"))
+        connection.execute(text("INSERT INTO settings(clinic_id,va_test_distance) VALUES (1,4)"))
         connection.execute(text("INSERT INTO clients(id,company_id,clinic_id,first_name) VALUES (1,1,1,'Preserve')"))
         connection.execute(text("INSERT INTO clinics(id,company_id,name,unique_id,entry_pin_version,maintenance_mode) VALUES (2,1,'Second','second',1,false)"))
         connection.execute(text("""
@@ -75,6 +77,7 @@ def test_release_migrations_preserve_existing_clients_and_fit_version_table(pg_e
     command.upgrade(config, 'head')
     with pg_engine.connect() as connection:
         assert connection.execute(text('SELECT version_num FROM alembic_version')).scalar() == ScriptDirectory.from_config(config).get_current_head()
+        assert connection.execute(text('SELECT va_test_distance, quick_pick_enabled FROM settings WHERE clinic_id=1')).one() == (4, False)
         assert connection.execute(text('SELECT google_calendar_per_branch FROM users WHERE id=1')).scalar_one() is False
         assert connection.execute(text(
             "SELECT conname FROM pg_constraint WHERE conrelid='calendar_events'::regclass "
