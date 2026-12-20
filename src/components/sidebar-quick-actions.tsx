@@ -488,7 +488,7 @@ export function SidebarQuickActions({
             >
               {recentClientsLoading ? (
                 <DropdownMenuItem disabled>{t("loading")}</DropdownMenuItem>
-              ) : recentClientsError ? (
+              ) : recentClientsError && recentClients.length === 0 ? (
                 <DropdownMenuItem disabled>
                   {t("recentClientsLoadError")}
                 </DropdownMenuItem>
