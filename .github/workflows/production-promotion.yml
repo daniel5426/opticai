@@ -160,7 +160,7 @@ jobs:
               --service "$service" \
               --message "$message"
 
-            for attempt in {1..60}; do
+            for attempt in {1..120}; do
               deployments="$(railway deployment list \
                 --service "$service" \
                 --environment production \
@@ -188,7 +188,7 @@ jobs:
                 echo "$service: waiting for Railway to register the deployment"
               fi
 
-              sleep 10
+              sleep 5
             done
 
             echo "$service production deployment did not finish within ten minutes" >&2
