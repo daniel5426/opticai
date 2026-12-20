@@ -58,6 +58,7 @@ const SETTINGS_FORM_FIELDS = [
   "settings.break_end_time",
   "settings.max_appointments_per_day",
   "settings.va_test_distance",
+  "settings.quick_pick_enabled",
   "clinic.clinic_position",
   "clinic.email",
   "clinic.phone_number",

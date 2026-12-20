@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { TimeInput } from "@/components/ui/time";
 import {
   Select,
@@ -188,6 +189,22 @@ export function PreferencesTab({
                 <SelectItem value="6">6 מטר</SelectItem>
               </SelectContent>
             </Select>
+          </div>
+          <div className="mt-4 flex flex-col items-start gap-2 border-t pt-4">
+            <div className="flex items-center justify-start gap-2">
+              <Label htmlFor="quick_pick_enabled" className="cursor-pointer text-start">
+                {t("vaPicker.setting")}
+              </Label>
+              <Switch
+                id="quick_pick_enabled"
+                aria-describedby="quick_pick_description"
+                checked={localSettings.quick_pick_enabled === true}
+                onCheckedChange={(checked) => onInputChange("quick_pick_enabled", checked)}
+              />
+            </div>
+            <p id="quick_pick_description" className="text-muted-foreground text-start text-xs">
+              {t("vaPicker.settingDescription")}
+            </p>
           </div>
         </CardContent>
       </Card>

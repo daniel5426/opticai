@@ -5,8 +5,9 @@ import { ChevronUp, ChevronDown, Pencil } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { VASelect } from "./shared/VASelect"
 import { EXAM_FIELDS } from "./data/exam-field-definitions"
-import { BASE_VALUES_SIMPLE, PDCalculationUtils } from "./data/exam-constants"
-import { FastInput, FastSelect, inputSyncManager } from "./shared/OptimizedInputs"
+import { PDCalculationUtils } from "./data/exam-constants"
+import { BaseSelect } from "./shared/BaseSelect"
+import { FastInput, inputSyncManager } from "./shared/OptimizedInputs"
 import { usePrescriptionLogic } from "./shared/usePrescriptionLogic"
 import { CylTitle } from "./shared/CylTitle"
 import { useAxisWarning } from "./shared/useAxisWarning"
@@ -61,7 +62,7 @@ export function CompactPrescriptionTab({
     { key: "cyl", ...EXAM_FIELDS.CYL },
     { key: "ax", ...EXAM_FIELDS.AXIS },
     { key: "pris", ...EXAM_FIELDS.PRISM },
-    { key: "base", ...EXAM_FIELDS.BASE, type: "select", options: BASE_VALUES_SIMPLE },
+    { key: "base", ...EXAM_FIELDS.BASE, type: "select" },
     { key: "va", ...EXAM_FIELDS.VA, type: "va" },
     { key: "ad", ...EXAM_FIELDS.ADD },
     { key: "pd", ...EXAM_FIELDS.PD_FAR },
@@ -108,21 +109,15 @@ export function CompactPrescriptionTab({
   const renderInput = (eye: "R" | "L", col: (typeof columns)[number]) => {
     const { key, step, ...colProps } = col;
     const type = (col as any).type as string | undefined;
-    const options = (col as any).options as readonly string[] | undefined;
     switch (type) {
       case "va":
         return <VASelect value={getFieldValue(eye, key)} onChange={(val) => handleChange(eye, key, val)} disabled={!isEditing} />;
       case "select":
         return (
-          <FastSelect
+          <BaseSelect
             value={getFieldValue(eye, key)}
             onChange={(value) => handleChange(eye, key, value)}
             disabled={!isEditing}
-            options={options || []}
-            allowImportedValue
-            size="xs"
-            triggerClassName="h-8 text-xs w-full"
-            center={col.center}
           />
         );
       default:

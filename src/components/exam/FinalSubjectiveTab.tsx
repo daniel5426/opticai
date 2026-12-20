@@ -4,10 +4,11 @@ import { Card, CardContent } from "@/components/ui/card"
 import { FinalSubjectiveExam } from "@/lib/db/schema-interface"
 import { ChevronUp, ChevronDown } from "lucide-react"
 import { EXAM_FIELDS, PDFieldConfigProvider } from "./data/exam-field-definitions"
-import { BASE_VALUES_SIMPLE, PDCalculationUtils } from "./data/exam-constants"
+import { PDCalculationUtils } from "./data/exam-constants"
 import { VASelect } from "./shared/VASelect"
 import { NVJSelect } from "./shared/NVJSelect"
-import { FastInput, FastSelect } from "./shared/OptimizedInputs"
+import { BaseSelect } from "./shared/BaseSelect"
+import { FastInput } from "./shared/OptimizedInputs"
 import { getExamInputGridTemplate } from "@/components/exam/shared/examInputGrid";
 import { usePrescriptionLogic } from "./shared/usePrescriptionLogic"
 import { CylTitle } from "./shared/CylTitle"
@@ -59,7 +60,7 @@ export function FinalSubjectiveTab({
       buildPrismAxisColumns({
         showVertical,
         showAddVertical: isEditing,
-        compactBase: { key: "base", ...EXAM_FIELDS.BASE, type: "select", options: BASE_VALUES_SIMPLE },
+        compactBase: { key: "base", ...EXAM_FIELDS.BASE, type: "select" },
         expandedLabels: {
           prismHorizontal: t("examPrismHorizontal"),
           baseHorizontal: t("examBaseHorizontal"),
@@ -130,7 +131,7 @@ export function FinalSubjectiveTab({
   };
 
   const renderInput = (eye: "R" | "L" | "C", col: any) => {
-    const { key, type, options, headerAccessory: _headerAccessory, ...inputProps } = col;
+    const { key, type, headerAccessory: _headerAccessory, ...inputProps } = col;
     const value = getFieldValue(eye, key);
 
     switch (type) {
@@ -140,15 +141,10 @@ export function FinalSubjectiveTab({
         return <NVJSelect value={value} onChange={(val) => handleChange(eye, key, val)} disabled={!isEditing} />;
       case "select":
         return (
-          <FastSelect
+          <BaseSelect
             value={value}
             onChange={(val) => handleChange(eye, key, val)}
             disabled={!isEditing}
-            options={options || []}
-            allowImportedValue
-            size="xs"
-            triggerClassName="h-8 text-xs w-full disabled:opacity-100"
-            center={col.center}
           />
         );
       default: {

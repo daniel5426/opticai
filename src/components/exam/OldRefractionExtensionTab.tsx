@@ -6,8 +6,9 @@ import { ChevronUp, ChevronDown } from "lucide-react"
 
 import { VASelect } from "./shared/VASelect"
 import { EXAM_FIELDS, PDFieldConfigProvider } from "./data/exam-field-definitions"
-import { BASE_VALUES_SIMPLE, PDCalculationUtils } from "./data/exam-constants"
-import { FastInput, FastSelect } from "./shared/OptimizedInputs"
+import { PDCalculationUtils } from "./data/exam-constants"
+import { BaseSelect } from "./shared/BaseSelect"
+import { FastInput } from "./shared/OptimizedInputs"
 import { getExamInputGridTemplate } from "@/components/exam/shared/examInputGrid";
 import { usePrescriptionLogic } from "./shared/usePrescriptionLogic"
 import { CylTitle } from "./shared/CylTitle"
@@ -84,7 +85,6 @@ export function OldRefractionExtensionTab({
     { key: "pd_close", ...EXAM_FIELDS.PD_NEAR },
   ];
 
-  const baseOptions = BASE_VALUES_SIMPLE;
 
   const getFieldValue = (eye: "R" | "L" | "C", field: string, data = oldRefractionExtensionData) => {
     if (eye === "C") {
@@ -136,15 +136,10 @@ export function OldRefractionExtensionTab({
 
     if (isSelect && (key === "base_h" || key === "base_v")) {
       return (
-        <FastSelect
+        <BaseSelect
           value={value}
           onChange={(newValue) => handleChange(eye, key, newValue)}
           disabled={!isEditing}
-          options={baseOptions}
-          allowImportedValue
-          size="xs"
-          triggerClassName="h-8 text-xs w-full"
-          center={column.center}
         />
       );
     }

@@ -50,7 +50,8 @@
         "break_start_time": "Break start",
         "break_end_time": "Break end",
         "max_appointments_per_day": "Appointments per day",
-        "va_test_distance": "VA test distance"
+        "va_test_distance": "VA test distance",
+        "quick_pick_enabled": "Quick pick: wheel and search"
       },
       "user": {
         "full_name": "Full name",
@@ -151,7 +152,8 @@
         "break_start_time": "תחילת הפסקה",
         "break_end_time": "סוף הפסקה",
         "max_appointments_per_day": "מקסימום תורים ליום",
-        "va_test_distance": "מרחק בדיקת חדות ראייה"
+        "va_test_distance": "מרחק בדיקת חדות ראייה",
+        "quick_pick_enabled": "בחירה מהירה: גלגל וחיפוש"
       },
       "user": {
         "full_name": "שם מלא",
@@ -252,7 +254,8 @@
         "break_start_time": "Début de la pause",
         "break_end_time": "Fin de la pause",
         "max_appointments_per_day": "Rendez-vous par jour",
-        "va_test_distance": "Distance du test d’acuité"
+        "va_test_distance": "Distance du test d’acuité",
+        "quick_pick_enabled": "Choix rapide : molette et recherche"
       },
       "user": {
         "full_name": "Nom complet",

@@ -411,6 +411,7 @@ class SettingsBase(BaseModel):
     break_end_time: Optional[str] = None
     max_appointments_per_day: Optional[int] = None
     va_test_distance: Optional[int] = 6
+    quick_pick_enabled: Optional[bool] = False
     email_provider: Optional[str] = None
     email_smtp_host: Optional[str] = None
     email_smtp_port: Optional[int] = None
