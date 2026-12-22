@@ -78,6 +78,8 @@ export function ClientSearchFields({ values, onChange, className, layout = "row"
             {value ? (
               <button
                 type="button"
+                // Tab goes straight to the next field; Esc clears from the keyboard.
+                tabIndex={-1}
                 aria-label={`${t("clear")} ${t(label)}`}
                 onClick={clear}
                 className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute end-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2"
