@@ -118,6 +118,7 @@ export function OverRefractionTab({
           step={config.step}
           min={config.min}
           max={config.max}
+          showPlus={config.showPlus}
           eye={eye}
           field={key as "cyl" | "ax"}
           value={getFieldValue(eye, key)}

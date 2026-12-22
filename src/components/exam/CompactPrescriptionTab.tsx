@@ -165,6 +165,7 @@ export function CompactPrescriptionTab({
         return (
           <FastInput
             {...colProps}
+            step={step}
             value={getFieldValue(eye, key)}
             onChange={(val) => handleChange(eye, key, val)}
             disabled={!isEditing}
