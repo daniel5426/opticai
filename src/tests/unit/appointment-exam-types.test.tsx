@@ -72,7 +72,7 @@ describe("the appointment's exam type field", () => {
   it("searches layouts and the clinic's own types with quick pick off, each name once", async () => {
     render(<Form />, { wrapper });
     await open();
-    expect(choices()).toEqual(["משקפיים", "עדשות מגע", "ביקורת"]);
+    await waitFor(() => expect(choices()).toEqual(["משקפיים", "עדשות מגע", "ביקורת"]));
     typeIn("ביק");
     await waitFor(() => expect(choices()).toEqual(["ביקורת", "הוספת \"ביק\""]));
     fireEvent.click(screen.getAllByRole("option")[0]);
@@ -113,7 +113,7 @@ describe("the appointment's exam type field", () => {
     render(<Form initial={{ exam_name: "סוג שנמחק" }} />, { wrapper });
     expect(field()).toHaveTextContent("סוג שנמחק");
     await open();
-    fireEvent.click(screen.getByRole("option", { name: i18n.t("clear") }));
+    fireEvent.click(await screen.findByRole("option", { name: i18n.t("clear") }));
     expect(stored()).toEqual([null, ""]);
     expect(field()).toHaveTextContent("בחר סוג בדיקה");
   });
@@ -123,6 +123,7 @@ describe("the appointment's exam type field", () => {
     window.addEventListener(EXAM_TYPES_CHANGED, refresh);
     render(<Form />, { wrapper });
     await open();
+    await waitFor(() => expect(choices()).toEqual(["משקפיים", "עדשות מגע", "ביקורת"]));
     mocks.layouts.mockResolvedValue([GLASSES, layout(10, "קרטוקונוס")]);
     mocks.types.mockResolvedValue([{ id: 3, name: "ביקורת", layout_id: null }]);
     act(() => notifyRecordWrite("/exam-layouts/bulk-delete", { method: "POST" }, []));
