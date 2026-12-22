@@ -3,6 +3,7 @@ import { getClientById } from "@/lib/db/clients-db";
 import { getReferralById } from "@/lib/db/referral-db";
 import { getUserById } from "@/lib/db/users-db";
 import type { Clinic, Company } from "@/lib/db/schema-interface";
+import { loadPrintLogo } from "@/lib/print/print-logo";
 import type { LoadedReferralExportContext } from "./types";
 
 async function loadClinic(id?: number | null): Promise<Clinic | null> {
@@ -42,7 +43,7 @@ export async function loadReferralExportContext({
   ]);
 
   const clinic = await loadClinic(referral.clinic_id ?? client?.clinic_id);
-  const company = await loadCompany(clinic?.company_id);
+  const [company, logo] = await Promise.all([loadCompany(clinic?.company_id), loadPrintLogo(clinic?.clinic_logo_path)]);
 
   return {
     referral,
@@ -50,5 +51,6 @@ export async function loadReferralExportContext({
     user,
     clinic,
     company,
+    logo,
   };
 }

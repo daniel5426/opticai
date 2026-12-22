@@ -1,4 +1,5 @@
 import PizZip from "pizzip";
+import { addWordLogo, wordLetterhead } from "@/lib/print/letterhead";
 import { summaryLabelColumn, type FormBlock, type FormPair, type FormValue, type OrderForm } from "./order-form";
 
 // A4 with the print's margins, in twentieths of a point.
@@ -80,6 +81,18 @@ const gap = (height: number) =>
   `<w:p><w:pPr><w:bidi/><w:spacing w:before="0" w:after="0" w:line="${height}" w:lineRule="exact"/></w:pPr></w:p>`;
 
 function header(form: OrderForm) {
+  if (form.letterhead) {
+    const { logo, storeName, storeLines } = form.letterhead;
+    return wordLetterhead({
+      logo,
+      width: TEXT_WIDTH,
+      documentWidth: 3900,
+      rule: "111111",
+      store: paragraph(run(storeName, { bold: true, size: 23 })) + storeLines.map((line) => paragraph(run(line, { size: 16, color: MUTED }))).join(""),
+      document: paragraph(run(`${form.title} ${form.number}`, { bold: true, size: 27 }), "end") +
+        paragraph(run(`הודפס ${form.printDate}`, { size: 16, color: MUTED }), "end"),
+    }) + gap(160);
+  }
   const widths = [TEXT_WIDTH * 0.45, TEXT_WIDTH * 0.55];
   const meta = [form.clinic, `הודפס ${form.printDate}`].filter(Boolean).join(" · ");
   return table(widths, [tableRow([
@@ -176,6 +189,7 @@ export function orderFormDocxBytes(form: OrderForm): Uint8Array {
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
   zip.file("word/styles.xml", STYLES);
   zip.file("word/document.xml", orderFormDocumentXml(form));
+  if (form.letterhead) addWordLogo(zip, form.letterhead.logo);
   return zip.generate({ type: "uint8array", compression: "DEFLATE" });
 }
 

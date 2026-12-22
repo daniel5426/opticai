@@ -1,8 +1,12 @@
 from uuid import uuid4
 import base64
+import logging
 import re
+from urllib.parse import unquote
 from supabase import create_client
 import config
+
+logger = logging.getLogger(__name__)
 
 def get_supabase_client():
     supabase_url = getattr(config.settings, 'SUPABASE_URL', None)
@@ -11,7 +15,39 @@ def get_supabase_client():
         raise Exception("Supabase configuration missing")
     return create_client(supabase_url, supabase_key)
 
-def upload_base64_image(base64_input: str, path_prefix: str) -> str:
+YEAR = 365 * 24 * 60 * 60
+_STORED_OBJECT = re.compile(r"/storage/v1/object/(?:sign|public)/([^/]+)/([^?'\"\s]+)")
+
+
+def _signed_url(sb, bucket: str, key: str, expires_in: int) -> str:
+    signed = sb.storage.from_(bucket).create_signed_url(key, expires_in)
+    data = signed.get('data') or signed
+    # The storage client answers with `signedURL`.
+    url = data.get('signedURL') or data.get('signedUrl') or data.get('signed_url')
+    if not url:
+        raise RuntimeError("Storage returned no address for the image")
+    return url
+
+
+def fresh_image_url(stored: str | None, folders: tuple[str, ...], expires_in: int = 60 * 60) -> str | None:
+    """A working address for an uploaded image. Stored addresses can expire, and some were stored malformed.
+
+    Users can write the stored value, so only an image directly inside one of `folders` is given a new address.
+    """
+    match = _STORED_OBJECT.search(stored or "")
+    if not match:
+        return stored or None
+    bucket, key = match.group(1), unquote(match.group(2))
+    if bucket != (config.settings.SUPABASE_BUCKET or "opticai") or key.rpartition("/")[0] not in folders:
+        return stored
+    try:
+        return _signed_url(get_supabase_client(), bucket, key, expires_in)
+    except Exception:
+        logger.exception("Could not renew an image address")
+        return stored
+
+
+def upload_base64_image(base64_input: str, path_prefix: str, expires_in: int = YEAR) -> str:
     if not base64_input:
         return base64_input
     if isinstance(base64_input, str) and base64_input.lower().startswith(('http://', 'https://')):
@@ -43,21 +79,4 @@ def upload_base64_image(base64_input: str, path_prefix: str) -> str:
     bucket = getattr(config.settings, 'SUPABASE_BUCKET', None) or 'opticai'
     sb = get_supabase_client()
     sb.storage.from_(bucket).upload(file=file_bytes, path=storage_path, file_options={"content-type": mime})
-    public_url_resp = sb.storage.from_(bucket).get_public_url(storage_path)
-    if isinstance(public_url_resp, dict):
-        data = public_url_resp.get('data') or {}
-        url = data.get('publicUrl') or data.get('public_url')
-        if url:
-            return url
-    try:
-        signed = sb.storage.from_(bucket).create_signed_url(storage_path, 31536000)
-        if isinstance(signed, dict):
-            d = signed.get('data') or signed
-            url = d.get('signed_url') or d.get('signedUrl') or d.get('publicUrl')
-            if url:
-                return url
-        return str(signed)
-    except Exception:
-        return str(public_url_resp)
-
-
+    return _signed_url(sb, bucket, storage_path, expires_in)

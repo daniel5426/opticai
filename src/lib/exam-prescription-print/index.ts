@@ -2,10 +2,10 @@ import { apiClient } from "@/lib/api-client";
 import { clientFullName } from "@/lib/client-name";
 import { getClientById } from "@/lib/db/clients-db";
 import { getExamPageData } from "@/lib/db/exams-db";
-import { getSettings } from "@/lib/db/settings-db";
 import type { Clinic, Company, OpticalExam } from "@/lib/db/schema-interface";
 import { formatAddress } from "@/lib/order-docx/formatters";
 import { printHtml } from "@/lib/pdf-exporter";
+import { loadPrintLogo } from "@/lib/print/print-logo";
 import { extractExamPrescription, type ExamPrescriptionResult, type PrescriptionPrintKind } from "./model";
 import { renderPrescriptionHtml, type Translate } from "./render";
 
@@ -62,14 +62,16 @@ export async function printExamPrescription(
   if (result.status !== "ok") return result;
 
   const clinicId = page.exam?.clinic_id ?? exam.clinic_id;
-  const [client, clinicResponse, settings, examiner] = await Promise.all([
+  const [client, clinicResponse, examiner] = await Promise.all([
     getClientById(exam.client_id),
     clinicId ? apiClient.getRecordClinic(clinicId) : Promise.resolve({ data: null }),
-    clinicId ? getSettings(clinicId).catch(() => null) : Promise.resolve(null),
     examinerName(exam),
   ]);
   const clinic = (clinicResponse as { data?: Clinic | null }).data || null;
-  const company = clinic?.company_id ? ((await apiClient.getCompany(clinic.company_id)).data as Company | undefined) : undefined;
+  const [company, logo] = await Promise.all([
+    clinic?.company_id ? apiClient.getCompany(clinic.company_id).then((response) => response.data as Company | undefined) : undefined,
+    loadPrintLogo(clinic?.clinic_logo_path),
+  ]);
 
   const html = renderPrescriptionHtml(
     {
@@ -82,7 +84,7 @@ export async function printExamPrescription(
         email: clinic?.email,
         website: clinic?.clinic_website,
         license: clinic?.license_number,
-        logo: settings?.clinic_logo_path || company?.logo_path,
+        logo,
       },
       clientName: clientFullName(client),
       clientIdNumber: client?.national_id || "",

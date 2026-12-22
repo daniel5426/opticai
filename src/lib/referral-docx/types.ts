@@ -1,3 +1,4 @@
+import type { Letterhead } from "@/lib/print/letterhead";
 import type {
   Client,
   Clinic,
@@ -6,12 +7,15 @@ import type {
   User,
 } from "@/lib/db/schema-interface";
 
+import type { PrintLogo } from "@/lib/print/print-logo";
+
 export interface LoadedReferralExportContext {
   referral: Referral;
   client?: Client;
   user?: User | null;
   clinic?: Clinic | null;
   company?: Company | null;
+  logo?: PrintLogo | null;
 }
 
 export interface ReferralPrintModel {
@@ -28,6 +32,8 @@ export interface ReferralPrintModel {
   company_info: string;
   has_clinic_info: boolean;
   clinic_info: string;
+  /** Only when the store has a logo. */
+  letterhead?: Letterhead;
   referral_number: string;
   referral_date: string;
   referral_type: string;

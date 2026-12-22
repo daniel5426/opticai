@@ -1,18 +1,37 @@
 """Saving company, clinic, settings and staff rows, shared by their own endpoints and by `/settings/save-all`."""
+import logging
+
 from fastapi import HTTPException
 from sqlalchemy import func
 
 from models import Clinic, Settings, User
 from services.field_changes import changed_fields
-from utils.storage import upload_base64_image
+from utils.storage import YEAR, upload_base64_image
+
+logger = logging.getLogger(__name__)
+
+# A logo that could not be uploaded is refused, so the user knows it was not saved.
+LOGOS = {"logo_path", "clinic_logo_path"}
 
 # Accepted from the forms but never stored or returned under these names, so there is no stored value to compare.
 WRITE_ONLY = {"password": None, "entry_pin": None, "remove_entry_pin": None}
 
 
+def store_logo(value, path):
+    """Upload a logo and return its address. Printed for years, so the address must not expire like other images'."""
+    try:
+        return upload_base64_image(value, path, expires_in=20 * YEAR)
+    except Exception:
+        logger.exception("Logo upload failed")
+        raise HTTPException(502, {"code": "image_upload_failed"})
+
+
 def store_image(payload, field, path):
     """Replace an uploaded image with its address. Call before locking: storage may answer slowly."""
     if getattr(payload, field):
+        if field in LOGOS:
+            setattr(payload, field, store_logo(getattr(payload, field), path))
+            return
         try:
             setattr(payload, field, upload_base64_image(getattr(payload, field), path))
         except Exception:

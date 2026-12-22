@@ -143,7 +143,7 @@ export function useSettingsForm(recordKey: string | null, load: () => Promise<Re
   };
 
   return {
-    records: form?.draft, loadFailed, retry: () => setAttempt(current => current + 1),
+    records: form?.draft, savedSettings: form?.base.settings, loadFailed, retry: () => setAttempt(current => current + 1),
     change, adopt, errors, dirty: changed !== null, saving, save, guard,
   };
 }

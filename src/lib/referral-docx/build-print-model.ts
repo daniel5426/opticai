@@ -7,6 +7,7 @@ import {
   formatPlainNumber,
   toDisplayString,
 } from "@/lib/order-docx/formatters";
+import { storeContactLines } from "@/lib/print/letterhead";
 import type { CompactPrescriptionExam } from "@/lib/db/schema-interface";
 import type { LoadedReferralExportContext, ReferralPrintModel } from "./types";
 import { clientFullName } from "@/lib/client-name";
@@ -232,6 +233,13 @@ export function buildReferralPrintModel(
     company_info: companyInfo,
     has_clinic_info: Boolean(clinicInfo),
     clinic_info: clinicInfo,
+    ...(context.logo ? {
+      letterhead: {
+        logo: context.logo,
+        storeName: clinicName,
+        storeLines: storeContactLines(clinicAddress, formatPhone(clinic?.phone_number), toDisplayString(clinic?.email)),
+      },
+    } : {}),
     referral_number: toDisplayString(referral.id),
     referral_date: formatDate(referral.date),
     referral_type: toDisplayString(referral.type),

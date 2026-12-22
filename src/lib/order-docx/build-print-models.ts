@@ -4,6 +4,7 @@ import { sphAdditionFor } from "@/lib/addition-add-sources";
 import i18n from "@/localization/i18n";
 import { isDiscountLine } from "@/lib/discounts";
 import type { ContactLensOrderEntity, OrderLineItem } from "@/lib/db/schema-interface";
+import { storeContactLines } from "@/lib/print/letterhead";
 import { getBillingPaymentStatus } from "@/lib/billing-payment-status";
 import {
   formatAddress,
@@ -69,6 +70,15 @@ function getClinicInfo(
   return [clinicName, clinicAddress, formatPhone(clinic?.phone_number), toDisplayString(clinic?.email)]
     .filter(Boolean)
     .join(" | ");
+}
+
+function getClinicLines(context: LoadedOrderExportContext, clinicId?: number | null) {
+  const clinic = clinicId ? context.clinicsById[clinicId] : undefined;
+  return storeContactLines(
+    formatAddress([clinic?.clinic_address, clinic?.clinic_city || clinic?.location, clinic?.clinic_postal_code]),
+    formatPhone(clinic?.phone_number),
+    toDisplayString(clinic?.email),
+  );
 }
 
 function getLineItemsBlock(
@@ -189,6 +199,8 @@ export function buildRegularOrderPrintModel(
   return {
     clinic_name: clinicName,
     clinic_info: clinicInfo,
+    clinic_lines: getClinicLines(context, order.clinic_id),
+    logo: context.logo,
     delivery_clinic_name:
       deliveryClinicName && deliveryClinicName !== clinicName ? deliveryClinicName : "",
     order_number: orderNumber(order),
@@ -289,6 +301,8 @@ export function buildContactOrderPrintModel(
   return {
     clinic_name: clinicName,
     clinic_info: getClinicInfo(context, order.clinic_id, clinicName),
+    clinic_lines: getClinicLines(context, order.clinic_id),
+    logo: context.logo,
     supply_clinic_name: getClinicName(
       context,
       order.supply_in_clinic_id,

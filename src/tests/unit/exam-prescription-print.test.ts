@@ -128,7 +128,7 @@ describe("renderPrescriptionHtml", () => {
   const html = renderPrescriptionHtml(
     {
       data: data.data,
-      branch: { name: "סניף <מרכז>", address: "הרצל 1, תל אביב", phone: "03-1234567", logo: "javascript:alert(1)" },
+      branch: { name: "סניף <מרכז>", address: "הרצל 1, תל אביב", phone: "03-1234567" },
       clientName: "כהן דנה",
       clientIdNumber: "123456782",
       examDate: "01/12/2026",
@@ -152,7 +152,7 @@ describe("renderPrescriptionHtml", () => {
     expect(html).toContain("<th>SPH</th>");
   });
 
-  it("keeps only a web or embedded logo", () => {
+  it("has no picture while the store has no logo", () => {
     expect(html).not.toContain("<img");
   });
 });

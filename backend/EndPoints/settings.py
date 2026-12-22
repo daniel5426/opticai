@@ -7,9 +7,8 @@ from models import Settings, Clinic, Company, User
 from schemas import SettingsCreate, SettingsUpdate, Settings as SettingsSchema
 from schemas import SaveAllRequest, SaveAllResponse
 from auth import encrypt_secret, get_password_hash
-from utils.storage import upload_base64_image
 from auth import get_current_user
-from services.workspace_fields import assert_email_free, clinic_settings, store_image, workspace_changes
+from services.workspace_fields import assert_email_free, clinic_settings, store_image, store_logo, workspace_changes
 from security.scope import (
     assert_company_scope,
     get_allowed_clinic_ids,
@@ -35,10 +34,7 @@ def create_settings(
     if existing:
         return existing
     if payload.get('clinic_logo_path'):
-        try:
-            payload['clinic_logo_path'] = upload_base64_image(payload['clinic_logo_path'], f"clinics/{payload.get('clinic_id') or 'no-clinic'}/logos")
-        except Exception:
-            pass
+        payload['clinic_logo_path'] = store_logo(payload['clinic_logo_path'], f"clinics/{payload.get('clinic_id') or 'no-clinic'}/logos")
     db_settings = Settings(**payload)
     db.add(db_settings)
     db.commit()
@@ -170,11 +166,6 @@ def save_all(
             if remove_entry_pin and not entry_pin and db_clinic.entry_pin_hash:
                 db_clinic.entry_pin_hash = None
                 db_clinic.entry_pin_version = (db_clinic.entry_pin_version or 1) + 1
-            if cl_update.get('clinic_logo_path'):
-                try:
-                    cl_update['clinic_logo_path'] = upload_base64_image(cl_update['clinic_logo_path'], f"clinics/{payload.clinic_id}/logos")
-                except Exception:
-                    pass
             for field, value in cl_update.items():
                 setattr(db_clinic, field, value)
             db.add(db_clinic)
@@ -200,10 +191,7 @@ def save_all(
                 )
                 if clinic_settings(db, s_payload["clinic_id"], lock=True) is None:
                     if s_payload.get('clinic_logo_path'):
-                        try:
-                            s_payload['clinic_logo_path'] = upload_base64_image(s_payload['clinic_logo_path'], f"clinics/{s_payload.get('clinic_id') or payload.clinic_id or 'no-clinic'}/logos")
-                        except Exception:
-                            pass
+                        s_payload['clinic_logo_path'] = store_logo(s_payload['clinic_logo_path'], f"clinics/{s_payload['clinic_id']}/logos")
                     s = Settings(**s_payload)
                     db.add(s)
 

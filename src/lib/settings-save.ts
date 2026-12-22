@@ -39,6 +39,7 @@ export function settingsSaveError(reason: unknown): string {
     if (reason.outcomeUnknown) return 'saveStatus.unknown';
     if (reason.code === 'field_conflict') return 'saveStatus.conflict';
     if (reason.code === 'field_required') return 'saveStatus.required';
+    if (reason.code === 'image_upload_failed') return 'storeLogo.uploadFailed';
     if (reason.code === 'EMAIL_ALREADY_REGISTERED') return 'settingsSave.emailInUse';
   }
   return 'saveStatus.error';
