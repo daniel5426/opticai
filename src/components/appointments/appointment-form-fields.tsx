@@ -5,7 +5,6 @@ import { AlertTriangle } from "lucide-react";
 import { DateInput } from "@/components/ui/date";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Textarea } from "@/components/ui/textarea";
 import { TimeInput } from "@/components/ui/time";
 import { UserSelect } from "@/components/ui/user-select";
@@ -14,6 +13,7 @@ import {
   MAX_APPOINTMENT_DURATION,
   MIN_APPOINTMENT_DURATION,
 } from "@/lib/appointment-duration";
+import { AppointmentExamTypeField } from "@/components/appointments/exam-type-field";
 import { AppointmentStatusRow } from "@/components/appointments/appointment-status";
 
 export type AppointmentFormValues = Pick<
@@ -49,9 +49,6 @@ export function AppointmentFormFields({
   conflict?: Appointment | null;
 }) {
   const { t } = useTranslation();
-  const selectedLayoutId = formData.exam_layout_id
-    ? String(formData.exam_layout_id)
-    : "";
 
   return (
     <>
@@ -63,15 +60,11 @@ export function AppointmentFormFields({
           >
             סוג בדיקה
           </Label>
-          <SearchableSelect
+          <AppointmentExamTypeField
             id={`${idPrefix}-exam-layout`}
-            value={selectedLayoutId}
-            options={examLayouts.map((layout) => ({ value: String(layout.id), label: layout.name }))}
-            onValueChange={(value) =>
-              onChange("exam_layout_id", value ? Number(value) : null)
-            }
-            showUnknown={false}
-            placeholder={formData.exam_name || "בחר סוג בדיקה"}
+            type={formData}
+            examLayouts={examLayouts}
+            onChange={onChange}
           />
         </div>
         <div className="space-y-2">

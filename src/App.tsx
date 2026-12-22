@@ -1,4 +1,4 @@
-import { invalidateRecordQueries } from "@/lib/record-changes";
+import { EXAM_TYPES_CHANGED, invalidateExamTypeQueries, invalidateRecordQueries } from "@/lib/record-changes";
 import React, { useEffect, Suspense, ReactNode } from "react";
 import { ThemeProvider } from "@/components/theme-provider";
 import { useTranslation } from "react-i18next";
@@ -135,7 +135,9 @@ export default function App() {
 
   useEffect(() => {
     const invalidate = (event: Event) => invalidateRecordQueries(queryClient, event, authService.getSession()?.user?.company_id)
+    const refreshExamTypes = () => invalidateExamTypeQueries(queryClient)
     window.addEventListener("prysm:client-records-changed", invalidate)
+    window.addEventListener(EXAM_TYPES_CHANGED, refreshExamTypes)
     let previousSession = authService.getSession()
     const unsubscribe = authService.subscribe((_state, session) => {
       if (session?.user?.id !== previousSession?.user?.id ||
@@ -143,7 +145,11 @@ export default function App() {
           session?.clinic?.id !== previousSession?.clinic?.id) queryClient.clear()
       previousSession = session
     })
-    return () => { window.removeEventListener("prysm:client-records-changed", invalidate); unsubscribe() }
+    return () => {
+      window.removeEventListener("prysm:client-records-changed", invalidate)
+      window.removeEventListener(EXAM_TYPES_CHANGED, refreshExamTypes)
+      unsubscribe()
+    }
   }, [])
 
   return (

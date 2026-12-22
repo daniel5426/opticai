@@ -3,16 +3,16 @@ import { addDays, format, parseISO, startOfWeek } from "date-fns";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { flattenActiveExamLayouts } from "@/components/appointments/exam-layouts";
 import { useUser } from "@/contexts/UserContext";
+import { useActiveExamLayouts } from "@/hooks/useAppointmentExamTypes";
 import { useSettings } from "@/hooks/useSettings";
 import { apiClient } from "@/lib/api-client";
+import { examTypeName } from "@/lib/appointment-exam-type";
 import { clientFullName } from "@/lib/client-name";
 import { holidaysByDate, type CalendarHoliday } from "@/lib/clinic-holidays";
 import { appointmentSaveErrorMessage, saveAppointmentStatusField, updateAppointment } from "@/lib/db/appointments-db";
 import { saveCalendarEvent } from "@/lib/db/calendar-events-db";
 import type { DashboardHomeResponse } from "@/lib/db/dashboard-db";
-import { getAllExamLayouts } from "@/lib/db/exam-layouts-db";
 import type { Appointment, CalendarEvent, Client, User } from "@/lib/db/schema-interface";
 import { createUserColorMap, isUserOnVacation } from "@/pages/HomePage/utils";
 import type { AppointmentStatusField } from "@/components/appointments/appointment-status";
@@ -83,11 +83,7 @@ export function usePhoneCalendar(day: Date, range: { start: string; end: string 
     };
   }, [clinicId, revision, paused, saving, queryClient]);
 
-  const layouts = useQuery({
-    queryKey: ["mobile", "exam-layouts", clinicId],
-    enabled: Boolean(clinicId),
-    queryFn: async () => flattenActiveExamLayouts(await getAllExamLayouts(clinicId!)),
-  }).data;
+  const { layouts } = useActiveExamLayouts(clinicId);
 
   const year = day.getFullYear();
   const holidays = useQuery({
@@ -112,7 +108,7 @@ export function usePhoneCalendar(day: Date, range: { start: string; end: string 
   const itemsByDay = useMemo(() => {
     const userColors = createUserColorMap(users);
     const userNames = new Map(users.map((user) => [user.id, user.full_name || user.username]));
-    const layoutColors = new Map((layouts || []).map((layout) => [layout.id, layout.appointment_color]));
+    const layoutColors = new Map(layouts.map((layout) => [layout.id, layout.appointment_color]));
     const days = new Map<string, CalendarItem[]>();
     const add = (item: CalendarItem) => days.set(item.date, [...(days.get(item.date) || []), item]);
     for (const appointment of data?.appointments || []) {
@@ -126,7 +122,7 @@ export function usePhoneCalendar(day: Date, range: { start: string; end: string 
         start,
         duration: appointment.duration || defaultDuration,
         title: clientFullName(clients.get(appointment.client_id)) || appointment.client_full_name || t("mobile.unnamedClient"),
-        subtitle: [appointment.exam_name, userNames.get(appointment.user_id)].filter(Boolean).join(" · "),
+        subtitle: [examTypeName(appointment, layouts), userNames.get(appointment.user_id)].filter(Boolean).join(" · "),
         color:
           (appointment.exam_layout_id && layoutColors.get(appointment.exam_layout_id)) ||
           (appointment.user_id && userColors.get(appointment.user_id)) ||
@@ -257,7 +253,7 @@ export function usePhoneCalendar(day: Date, range: { start: string; end: string 
     appointments: data?.appointments || [],
     clients,
     users,
-    layouts: layouts || [],
+    layouts,
     holidays: holidays || {},
     defaultDuration,
     workStart: minutesOf(activeSettings?.work_start_time) ?? 8 * 60,

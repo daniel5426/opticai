@@ -56,7 +56,6 @@ import {
 } from "@/lib/db/appointments-db";
 import { durationAfterLayoutChange } from "@/lib/appointment-duration";
 import { useAppointmentConflict } from "@/hooks/useAppointmentConflict";
-import { getAllExamLayouts } from "@/lib/db/exam-layouts-db";
 import { useNavigate } from "@tanstack/react-router";
 import { TableFiltersBar } from "@/components/table-filters-bar";
 import { TablePagination } from "@/components/table-pagination";
@@ -73,7 +72,7 @@ import { DateSearchHelper } from "@/lib/date-search-helper";
 import { AppointmentFormFields } from "@/components/appointments/appointment-form-fields";
 import { AppointmentReminder, ReminderIcon } from "@/components/client-messages/AppointmentReminder";
 import { useReminderStates, type MessageSummary } from "@/lib/client-messages";
-import { flattenActiveExamLayouts } from "@/components/appointments/exam-layouts";
+import { useActiveExamLayouts, useOwnExamTypes, useStartAppointmentExam } from "@/hooks/useAppointmentExamTypes";
 import { NewClientAppointmentModal } from "@/components/appointments/new-client-appointment-modal";
 import { CustomModal } from "@/components/ui/custom-modal";
 import { useTranslation } from "react-i18next";
@@ -247,7 +246,9 @@ export function AppointmentsTable({
   const [appointmentToDelete, setAppointmentToDelete] =
     useState<Appointment | null>(null);
   const [users, setUsers] = useState<User[]>([]);
-  const [activeExamLayouts, setActiveExamLayouts] = useState<ExamLayout[]>([]);
+  const { layouts: activeExamLayouts } = useActiveExamLayouts(currentClinic?.id);
+  const { names: ownExamTypes } = useOwnExamTypes();
+  const startAppointmentExam = useStartAppointmentExam();
   const [optimisticAppointments, setOptimisticAppointments] = useState<
     Appointment[]
   >([]);
@@ -392,7 +393,7 @@ export function AppointmentsTable({
         key: "exam_name",
         label: "סוג בדיקה",
         kind: "options",
-        options: names([...activeExamLayouts.map((layout) => layout.name), ...allAppointments.map((appointment) => appointment.exam_name)]),
+        options: names([...activeExamLayouts.map((layout) => layout.name), ...ownExamTypes, ...allAppointments.map((appointment) => appointment.exam_name)]),
         getValue: (appointment) => appointment.exam_name,
       },
       {
@@ -404,7 +405,7 @@ export function AppointmentsTable({
       },
       { key: "note", label: "הערות", kind: "text", getValue: (appointment) => appointment.note },
     ];
-  }, [activeExamLayouts, allAppointments, clientId, users]);
+  }, [activeExamLayouts, ownExamTypes, allAppointments, clientId, users]);
 
   const finalFilteredData = React.useMemo(() => {
     const today = new Date();
@@ -543,17 +544,7 @@ export function AppointmentsTable({
     }, 100);
   };
 
-  const handleStartExam = () => {
-    if (!appointmentFormData.client_id || !appointmentFormData.exam_layout_id) {
-      toast.error("יש לבחור סוג בדיקה לפני התחלת בדיקה");
-      return;
-    }
-    navigate({
-      to: "/clients/$clientId/exams/new",
-      params: { clientId: String(appointmentFormData.client_id) },
-      search: { layoutId: String(appointmentFormData.exam_layout_id) },
-    });
-  };
+  const handleStartExam = () => void startAppointmentExam(appointmentFormData);
 
   const openDirectAppointmentDialog = () => {
     resetAllForms();
@@ -571,16 +562,6 @@ export function AppointmentsTable({
     };
     loadUsersOnce();
   }, []);
-
-  React.useEffect(() => {
-    if (!currentClinic?.id) {
-      setActiveExamLayouts([]);
-      return;
-    }
-    void getAllExamLayouts(currentClinic.id).then((layouts) =>
-      setActiveExamLayouts(flattenActiveExamLayouts(layouts)),
-    ).catch(() => toast.error(t("saveStatus.loadError"), { id: "form-lists-load" }));
-  }, [currentClinic?.id]);
 
   React.useEffect(() => {
     const handleOpenAppointmentModal = (e: CustomEvent) => {
@@ -1013,9 +994,9 @@ export function AppointmentsTable({
             <Button
               variant="secondary"
               onClick={handleStartExam}
-              disabled={!appointmentFormData.exam_layout_id}
+              disabled={!appointmentFormData.exam_layout_id && !appointmentFormData.exam_name}
               title={
-                !appointmentFormData.exam_layout_id
+                !appointmentFormData.exam_layout_id && !appointmentFormData.exam_name
                   ? "יש לבחור סוג בדיקה"
                   : "התחל בדיקה"
               }

@@ -18,6 +18,8 @@ interface MonthViewProps {
   visibleDates: Date[];
   currentDate: Date;
   getAppointmentsForDate: (date: Date) => Appointment[];
+  /** The type shown; by default the name kept on the appointment. */
+  getExamName?: (appointment: Appointment) => string | undefined;
   getEventsForDate: (date: Date) => CalendarEvent[];
   onEventClick: (event: CalendarEvent) => void;
   currentUser: User | null;
@@ -30,6 +32,7 @@ export function MonthView({
   visibleDates,
   currentDate,
   getAppointmentsForDate,
+  getExamName = (appointment) => appointment.exam_name,
   getEventsForDate,
   onEventClick,
   currentUser,
@@ -140,10 +143,10 @@ export function MonthView({
                 <div
                   key={appointment.id}
                   className="bg-primary/20 text-primary truncate rounded p-1 text-xs"
-                  title={`${formatAppointmentTime(appointment.time || "")} - ${appointment.exam_name}`}
+                  title={`${formatAppointmentTime(appointment.time || "")} - ${getExamName(appointment) ?? ""}`}
                 >
                   {formatAppointmentTime(appointment.time || "")}{" "}
-                  {appointment.exam_name}
+                  {getExamName(appointment)}
                 </div>
               ))}
               {dayAppointments.length > 3 && (

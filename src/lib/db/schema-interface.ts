@@ -969,6 +969,15 @@ export interface LookupGlassesType {
   created_at?: string;
 }
 
+/** An appointment type. One with a layout_id comes from that exam layout and cannot be changed in the list. */
+export interface LookupAppointmentExamType {
+  id?: number;
+  clinic_id?: number;
+  name: string;
+  created_at?: string;
+  layout_id?: number | null;
+}
+
 export interface LookupManufacturer {
   id?: number;
   clinic_id?: number;

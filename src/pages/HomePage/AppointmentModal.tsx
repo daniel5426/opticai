@@ -127,9 +127,9 @@ export function AppointmentModal({
           <Button
             variant="secondary"
             onClick={onStartExam}
-            disabled={!formData.exam_layout_id}
+            disabled={!formData.exam_layout_id && !formData.exam_name}
             title={
-              !formData.exam_layout_id ? "יש לבחור סוג בדיקה" : "התחל בדיקה"
+              !formData.exam_layout_id && !formData.exam_name ? "יש לבחור סוג בדיקה" : "התחל בדיקה"
             }
           >
             התחל בדיקה

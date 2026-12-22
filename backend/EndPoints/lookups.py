@@ -9,12 +9,13 @@ from models import (
     LookupCleaningSolution, LookupDisinfectionSolution, LookupRinsingSolution,
     LookupManufacturingLab, LookupAdvisor, LookupVAMeter, LookupVADecimal,
     LookupFrameSupplier, LookupContactLensSupplier, LookupFrameColor, LookupContactLensColor,
-    LookupGlassesType,
+    LookupGlassesType, LookupAppointmentExamType,
 )
 from pydantic import BaseModel
 from auth import get_current_user
 from models import User
 from security.scope import assert_clinic_scope
+from services.appointment_exam_types import EXAM_TYPES_LOOKUP, appointment_exam_types, is_layout_type_name
 from services.lookup_defaults import ADDITION_GLASSES_TYPE_VALUES
 
 router = APIRouter(prefix="/lookups", tags=["lookups"])
@@ -34,6 +35,7 @@ LOOKUP_MODELS = {
     'materials': LookupMaterial,
     'coatings': LookupCoating,
     'glasses-types': LookupGlassesType,
+    'appointment-exam-types': LookupAppointmentExamType,
     'manufacturers': LookupManufacturer,
     'frame-models': LookupFrameModel,
     'contact-lens-types': LookupContactLensType,
@@ -95,6 +97,14 @@ def _require_not_addition_glasses_type(lookup_type: str, lookup) -> None:
         raise HTTPException(status_code=400, detail="This glasses type comes from the Addition card and cannot be changed")
 
 
+def _require_not_layout_exam_type(db: Session, lookup_type: str, clinic_id: int, *, lookup_id: int | None = None, name: str | None = None) -> None:
+    """Types that come from exam layouts are listed with negative ids and change only with their layout."""
+    if lookup_type != EXAM_TYPES_LOOKUP:
+        return
+    if (lookup_id is not None and lookup_id < 0) or (name is not None and is_layout_type_name(db, clinic_id, name)):
+        raise HTTPException(status_code=400, detail="This exam type comes from an exam layout and cannot be changed here")
+
+
 def _get_scoped_lookup(db: Session, model_class, lookup_id: int, clinic_id: int):
     lookup = (
         db.query(model_class)
@@ -119,6 +129,8 @@ def get_all_lookups(
 ):
     assert_clinic_scope(db, current_user, clinic_id)
     model_class = _get_lookup_model(lookup_type)
+    if lookup_type == EXAM_TYPES_LOOKUP:
+        return appointment_exam_types(db, clinic_id)
     lookups = (
         db.query(model_class)
         .filter(model_class.clinic_id == clinic_id)
@@ -138,6 +150,7 @@ def create_lookup(
     assert_clinic_scope(db, current_user, lookup.clinic_id)
     model_class = _get_lookup_model(lookup_type)
     name = _normalize_name(lookup.name)
+    _require_not_layout_exam_type(db, lookup_type, lookup.clinic_id, name=name)
 
     existing = (
         db.query(model_class)
@@ -178,10 +191,13 @@ def update_lookup(
     _require_lookup_edit(current_user)
     assert_clinic_scope(db, current_user, clinic_id)
     model_class = _get_lookup_model(lookup_type)
+    _require_not_layout_exam_type(db, lookup_type, clinic_id, lookup_id=lookup_id)
     db_lookup = _get_scoped_lookup(db, model_class, lookup_id, clinic_id)
     name = _normalize_name(lookup.name)
     if name != db_lookup.name:
         _require_not_addition_glasses_type(lookup_type, db_lookup)
+        _require_not_layout_exam_type(db, lookup_type, clinic_id, name=db_lookup.name)
+        _require_not_layout_exam_type(db, lookup_type, clinic_id, name=name)
 
     existing = (
         db.query(model_class)
@@ -209,8 +225,10 @@ def delete_lookup(
     _require_lookup_delete(current_user)
     assert_clinic_scope(db, current_user, clinic_id)
     model_class = _get_lookup_model(lookup_type)
+    _require_not_layout_exam_type(db, lookup_type, clinic_id, lookup_id=lookup_id)
     lookup = _get_scoped_lookup(db, model_class, lookup_id, clinic_id)
     _require_not_addition_glasses_type(lookup_type, lookup)
+    _require_not_layout_exam_type(db, lookup_type, clinic_id, name=lookup.name)
     db.delete(lookup)
     db.commit()
     return {"message": "Lookup deleted successfully"}

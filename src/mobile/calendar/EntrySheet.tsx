@@ -6,9 +6,11 @@ import { AppointmentStatusSwitches } from "@/components/appointments/appointment
 import { Button } from "@/components/ui/button";
 import { useUser } from "@/contexts/UserContext";
 import { MAX_APPOINTMENT_DURATION, MIN_APPOINTMENT_DURATION, durationAfterLayoutChange, findAppointmentConflict } from "@/lib/appointment-duration";
+import { examTypeFromValue, examTypeOptions } from "@/lib/appointment-exam-type";
 import { clientFullName } from "@/lib/client-name";
 import { DuplicateClientSummary } from "@/components/ClientWarningModal";
 import { useNewClientAppointment } from "@/hooks/client/useNewClientAppointment";
+import { useOwnExamTypes } from "@/hooks/useAppointmentExamTypes";
 import { useRequestKey } from "@/hooks/shared/useRequestKey";
 import { appointmentFormChanges, appointmentSaveErrorMessage, createAppointment, updateAppointment } from "@/lib/db/appointments-db";
 import { saveCalendarEvent } from "@/lib/db/calendar-events-db";
@@ -33,6 +35,7 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
 }) {
   const { t } = useTranslation();
   const { currentUser } = useUser();
+  const { names: ownExamTypes } = useOwnExamTypes();
   const { item } = draft;
   const appointment = item?.kind === "appointment" ? item.source : undefined;
   const event = item?.kind === "event" ? item.source : undefined;
@@ -66,6 +69,8 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
     onSaved: (created) => calendar.keep(created),
   });
   const set = (changes: Partial<typeof form>) => setForm((previous) => ({ ...previous, ...changes }));
+
+  const examTypes = examTypeOptions(calendar.layouts, ownExamTypes, form);
 
   const isAppointment = kind === "appointment";
   const conflict = isAppointment ? findAppointmentConflict(form, calendar.appointments, appointment?.id, calendar.defaultDuration) : null;
@@ -240,19 +245,17 @@ export function EntrySheet({ draft, calendar, onClose, onSaved }: {
               <select
                 id="phone-exam-type"
                 className={cn(phoneFieldClassName, "phone-select")}
-                value={form.exam_layout_id ?? ""}
+                value={examTypes.value}
                 onChange={(change) => {
-                  const layout = calendar.layouts.find((candidate) => String(candidate.id) === change.target.value);
+                  const type = examTypeFromValue(change.target.value, calendar.layouts);
                   set({
-                    exam_layout_id: layout?.id ?? null,
-                    exam_name: layout?.name ?? "",
-                    duration: durationAfterLayoutChange(form.duration, form.exam_layout_id, layout?.id, calendar.layouts, calendar.defaultDuration),
+                    ...type,
+                    duration: durationAfterLayoutChange(form.duration, form.exam_layout_id, type.exam_layout_id, calendar.layouts, calendar.defaultDuration),
                   });
                 }}
               >
-                <option value="">{(!form.exam_layout_id && form.exam_name) || t("mobile.notChosen")}</option>
-                {form.exam_layout_id && !calendar.layouts.some((layout) => layout.id === form.exam_layout_id) && <option value={form.exam_layout_id}>{form.exam_name}</option>}
-                {calendar.layouts.map((layout) => <option key={layout.id} value={layout.id}>{layout.name}</option>)}
+                <option value="">{t("mobile.notChosen")}</option>
+                {examTypes.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </PhoneField>
             <PhoneField label={t("mobile.examiner")} htmlFor="phone-examiner">

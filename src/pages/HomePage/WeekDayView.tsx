@@ -148,6 +148,8 @@ interface WeekDayViewProps {
   getAppointmentBlocks: (date: Date) => AppointmentBlock[];
   /** The appointment's exam layout color, else its examiner's. */
   getAppointmentColor: (appointment: Appointment) => string;
+  /** The type shown on the card; by default the name kept on the appointment. */
+  getExamName?: (appointment: Appointment) => string | undefined;
   getAppointmentDuration: (appointment: Appointment) => number;
   getDynamicTimeRange: (appointment: Appointment) => string;
   handleTimeSlotClick: (
@@ -202,6 +204,7 @@ export function WeekDayView({
   clients,
   getAppointmentBlocks,
   getAppointmentColor,
+  getExamName = (appointment) => appointment.exam_name,
   getAppointmentDuration,
   getDynamicTimeRange,
   handleTimeSlotClick,
@@ -790,7 +793,7 @@ export function WeekDayView({
                                 displayedStartTime,
                               )}
                               client={client}
-                              examName={block.exam_name}
+                              examName={getExamName(block)}
                               note={block.note}
                             />
                           </div>
@@ -845,7 +848,7 @@ export function WeekDayView({
                               (client) =>
                                 client.id === draggedData.appointment.client_id,
                             )}
-                            examName={draggedData.appointment.exam_name}
+                            examName={getExamName(draggedData.appointment)}
                             note={draggedData.appointment.note}
                           />
                         </div>

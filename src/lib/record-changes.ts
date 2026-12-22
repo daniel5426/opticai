@@ -1,6 +1,10 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
 export const RECORDS_CHANGED = 'prysm:client-records-changed';
+/** An exam layout or a clinic's own appointment type was added, changed or deleted. */
+export const EXAM_TYPES_CHANGED = 'prysm:exam-types-changed';
+const changesExamTypes = (endpoint: string) =>
+  endpoint.startsWith('/lookups/appointment-exam-types') || (endpoint.startsWith('/exam-layouts') && !endpoint.includes('/instances'));
 export type RecordFamily = 'clients' | 'exams' | 'orders' | 'medical-logs' | 'referrals' | 'appointments' | 'files' | 'trash';
 export interface RecordChange {
   family: RecordFamily; ids: number[]; clientIds: number[];
@@ -15,6 +19,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 
 export function notifyRecordWrite(endpoint: string, options: RequestInit, data: any) {
   if (typeof window === 'undefined' || !options.method || options.method.toUpperCase() === 'GET' || endpoint.includes('recent-visit')) return;
+  if (changesExamTypes(endpoint)) window.dispatchEvent(new Event(EXAM_TYPES_CHANGED));
   const root = endpoint.split('/')[1];
   const family = families[root];
   if (!family) return;
@@ -66,6 +71,12 @@ export function affectedQuery(key: QueryKey, change: RecordChange, companyId?: n
     return ['orders', 'order-groups', 'order-group-count', 'inventory', 'inventory-allocations'].includes(root);
   }
   return root === change.family || (root === 'clients' && change.family !== 'files');
+}
+
+/** Every list of appointment types is read again, so none is left behind. */
+export function invalidateExamTypeQueries(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: ['exam-layouts'] });
+  void queryClient.invalidateQueries({ predicate: query => query.queryKey[0] === 'lookup' && query.queryKey[2] === 'appointmentExamType' });
 }
 
 export function invalidateRecordQueries(queryClient: QueryClient, event: Event, companyId?: number) {

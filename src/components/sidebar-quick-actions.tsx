@@ -14,7 +14,7 @@ import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 
 import { AppointmentFormFields } from "@/components/appointments/appointment-form-fields";
-import { flattenActiveExamLayouts } from "@/components/appointments/exam-layouts";
+import { useActiveExamLayouts } from "@/hooks/useAppointmentExamTypes";
 import { NewClientAppointmentModal } from "@/components/appointments/new-client-appointment-modal";
 import { durationAfterLayoutChange } from "@/lib/appointment-duration";
 import { useAppointmentConflict } from "@/hooks/useAppointmentConflict";
@@ -34,7 +34,6 @@ import { useUser } from "@/contexts/UserContext";
 import { useSettings } from "@/hooks/useSettings";
 import { appointmentSaveErrorMessage, createAppointment } from "@/lib/db/appointments-db";
 import { getClientById } from "@/lib/db/clients-db";
-import { getAllExamLayouts } from "@/lib/db/exam-layouts-db";
 import { createFile } from "@/lib/db/files-db";
 import { getAllUsers } from "@/lib/db/users-db";
 import { ROLE_LEVELS, isRoleAtLeast } from "@/lib/role-levels";
@@ -169,8 +168,9 @@ export function SidebarQuickActions({
   const [clientPickerFlow, setClientPickerFlow] =
     React.useState<ClientPickerFlow | null>(null);
   const [isClientPickerOpen, setIsClientPickerOpen] = React.useState(false);
-  const [examLayouts, setExamLayouts] = React.useState<ExamLayout[]>([]);
-  const [isExamLayoutsLoading, setIsExamLayoutsLoading] = React.useState(false);
+  const [examLayoutsNeeded, setExamLayoutsNeeded] = React.useState(false);
+  const { layouts: examLayouts, isLoading: isExamLayoutsLoading, refetch: refetchExamLayouts } =
+    useActiveExamLayouts(currentClinic?.id, examLayoutsNeeded);
   const [selectedExamLayoutId, setSelectedExamLayoutId] = React.useState<
     number | null
   >(null);
@@ -250,19 +250,10 @@ export function SidebarQuickActions({
     setClientPickerFlow(null);
   }, [clientPickerFlow]);
 
-  const loadExamLayouts = React.useCallback(async () => {
-    if (!currentClinic?.id || isExamLayoutsLoading) return;
-    setIsExamLayoutsLoading(true);
-    try {
-      const layouts = await getAllExamLayouts(currentClinic.id);
-      setExamLayouts(flattenActiveExamLayouts(layouts));
-    } catch (error) {
-      console.error("Error loading sidebar exam layouts:", error);
-      toast.error("שגיאה בטעינת סוגי הבדיקות");
-    } finally {
-      setIsExamLayoutsLoading(false);
-    }
-  }, [currentClinic?.id, isExamLayoutsLoading]);
+  const loadExamLayouts = React.useCallback(() => {
+    if (examLayoutsNeeded) void refetchExamLayouts();
+    else setExamLayoutsNeeded(true);
+  }, [examLayoutsNeeded, refetchExamLayouts]);
 
   const isUserOnVacation = React.useCallback(
     (userId: number | undefined, date: string | undefined) => {
@@ -557,7 +548,7 @@ export function SidebarQuickActions({
               <DropdownMenuItem
                 onClick={() => {
                   resetAppointmentDrafts();
-                  void loadExamLayouts();
+                  loadExamLayouts();
                   setIsNewClientAppointmentOpen(true);
                 }}
               >
@@ -567,7 +558,7 @@ export function SidebarQuickActions({
               <DropdownMenuItem
                 onClick={() => {
                   resetAppointmentDrafts();
-                  void loadExamLayouts();
+                  loadExamLayouts();
                   openClientPicker("appointment");
                 }}
               >
@@ -582,7 +573,7 @@ export function SidebarQuickActions({
         return (
           <DropdownMenu
             dir={direction}
-            onOpenChange={(open) => open && void loadExamLayouts()}
+            onOpenChange={(open) => open && loadExamLayouts()}
           >
             <DropdownMenuTrigger asChild>
               <QuickActionButton action={action} />
