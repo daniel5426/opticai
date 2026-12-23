@@ -184,6 +184,7 @@ export function RetinoscopDilationTab({
                 return (
                   <AxisWarningInput
                     {...colProps}
+                    step={step}
                     key={`r-${key}`}
                     eye="R"
                     field={key as "cyl" | "ax"}
@@ -280,6 +281,7 @@ export function RetinoscopDilationTab({
                 return (
                   <AxisWarningInput
                     {...colProps}
+                    step={step}
                     key={`l-${key}`}
                     eye="L"
                     field={key as "cyl" | "ax"}
