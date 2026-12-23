@@ -82,7 +82,10 @@ test.each([
 
   fireEvent.change(inputs[1], { target: { value: "דנה" } })
   expect(onChange).toHaveBeenLastCalledWith("firstName", "דנה")
-  fireEvent.click(within(group).getByRole("button", { name: `${i18n.t("clear")} ${labels[0]}` }))
+  const clearButton = within(group).getByRole("button", { name: `${i18n.t("clear")} ${labels[0]}` })
+  // Tab skips the X and goes on to the next field.
+  expect(clearButton).toHaveAttribute("tabindex", "-1")
+  fireEvent.click(clearButton)
   expect(onChange).toHaveBeenLastCalledWith("lastName", "")
   onChange.mockClear()
   fireEvent.keyDown(inputs[0], { key: "Escape" })
