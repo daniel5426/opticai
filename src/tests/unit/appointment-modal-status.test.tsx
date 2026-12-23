@@ -1,8 +1,11 @@
 import React from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render as renderUi, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import i18n from "@/localization/i18n";
 import { AppointmentFormFields } from "@/components/appointments/appointment-form-fields";
+
+const render = (ui: React.ReactElement) => renderUi(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
 
 afterEach(async () => {
   await i18n.changeLanguage("en");

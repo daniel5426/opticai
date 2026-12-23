@@ -1,4 +1,5 @@
 import { 
+  LookupAppointmentExamType,
   LookupSupplier,
   LookupClinic,
   LookupOrderType,
@@ -481,6 +482,16 @@ function makeGlassesTypeTable() {
   };
 }
 
+/** Appointment types: the clinic's own, and those of its exam layouts, which are locked here (the API refuses too). */
+function makeAppointmentExamTypeTable() {
+  return {
+    ...makeLookupTable<LookupAppointmentExamType>('appointment-exam-types', 'סוגי בדיקה (תורים)'),
+    labelKey: 'appointmentExamType.listTitle',
+    itemLabelKey: 'appointmentExamType.listItem',
+    lockedReasonKey: (_name: string, item?: { layout_id?: number | null }) => (item?.layout_id ? 'appointmentExamType.fromLayout' : undefined),
+  };
+}
+
 export const lookupTables = {
   supplier: {
     ...makeLookupTable<LookupSupplier>('suppliers', 'ספקי עדשות'),
@@ -531,6 +542,7 @@ export const lookupTables = {
     displayName: 'ציפויים'
   },
   glassesType: makeGlassesTypeTable(),
+  appointmentExamType: makeAppointmentExamTypeTable(),
   manufacturer: {
     ...makeLookupTable<LookupManufacturer>('manufacturers', 'יצרנים'),
     displayName: 'יצרנים'

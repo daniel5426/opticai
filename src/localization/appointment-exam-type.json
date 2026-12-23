@@ -1,0 +1,41 @@
+{
+  "en": {
+    "listTitle": "Exam types (appointments)",
+    "listItem": "Exam type",
+    "fromLayout": "Comes from an exam layout. To rename or delete it, change the layout.",
+    "placeholder": "Choose an exam type",
+    "search": "Search or type a new type",
+    "add": "Add \"{{name}}\"",
+    "added": "\"{{name}}\" was added to the exam types",
+    "addFailed": "\"{{name}}\" was chosen for this appointment, but could not be added to the exam types list",
+    "chooseFirst": "Choose an exam type before starting an exam",
+    "noLayout": "Cannot start an exam: \"{{name}}\" has no active exam layout",
+    "noLayoutHelp": "Choose another exam type for the appointment, or create an active layout with this name in Exam layouts."
+  },
+  "he": {
+    "listTitle": "סוגי בדיקה (תורים)",
+    "listItem": "סוג בדיקה",
+    "fromLayout": "מגיע מפריסת בדיקה. לשינוי שם או למחיקה יש לערוך את הפריסה.",
+    "placeholder": "בחר סוג בדיקה",
+    "search": "חיפוש או הקלדת סוג חדש",
+    "add": "הוספת \"{{name}}\"",
+    "added": "\"{{name}}\" נוסף לסוגי הבדיקה",
+    "addFailed": "\"{{name}}\" נבחר לתור הזה, אבל לא נוסף לרשימת סוגי הבדיקה",
+    "chooseFirst": "יש לבחור סוג בדיקה לפני התחלת בדיקה",
+    "noLayout": "אי אפשר להתחיל בדיקה: לסוג \"{{name}}\" אין פריסת בדיקה פעילה",
+    "noLayoutHelp": "אפשר לבחור לתור סוג בדיקה אחר, או ליצור פריסה פעילה בשם הזה במסך \"פריסות בדיקה\"."
+  },
+  "fr": {
+    "listTitle": "Types d’examen (rendez-vous)",
+    "listItem": "Type d’examen",
+    "fromLayout": "Provient d’un modèle d’examen. Pour le renommer ou le supprimer, modifiez le modèle.",
+    "placeholder": "Choisir un type d’examen",
+    "search": "Rechercher ou saisir un nouveau type",
+    "add": "Ajouter « {{name}} »",
+    "added": "« {{name}} » a été ajouté aux types d’examen",
+    "addFailed": "« {{name}} » a été choisi pour ce rendez-vous, mais n’a pas pu être ajouté à la liste des types d’examen",
+    "chooseFirst": "Choisissez un type d’examen avant de commencer un examen",
+    "noLayout": "Impossible de commencer un examen : « {{name}} » n’a pas de modèle d’examen actif",
+    "noLayoutHelp": "Choisissez un autre type d’examen pour le rendez-vous, ou créez un modèle actif portant ce nom dans « Modèles d’examen »."
+  }
+}

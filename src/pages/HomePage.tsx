@@ -14,7 +14,8 @@ import { ClientWarningModal } from "@/components/ClientWarningModal";
 import { LoadError } from "@/components/LoadError";
 import { useNewClientAppointment } from "@/hooks/client/useNewClientAppointment";
 import { useRequestKey } from "@/hooks/shared/useRequestKey";
-import { flattenActiveExamLayouts } from "@/components/appointments/exam-layouts";
+import { useActiveExamLayouts, useStartAppointmentExam } from "@/hooks/useAppointmentExamTypes";
+import { examTypeName } from "@/lib/appointment-exam-type";
 import {
   Loader2,
   Clipboard,
@@ -35,7 +36,6 @@ import {
   deleteAppointment,
 } from "@/lib/db/appointments-db";
 import { getClientById } from "@/lib/db/clients-db";
-import { getAllExamLayouts } from "@/lib/db/exam-layouts-db";
 import { requireValidDates, saveErrorMessage } from "@/lib/save-error-message";
 import { getDashboardHome } from "@/lib/db/dashboard-db";
 import { deleteCalendarEvent, saveCalendarEvent } from "@/lib/db/calendar-events-db";
@@ -113,7 +113,6 @@ export default function HomePage() {
   const [dashboardSettings, setDashboardSettings] = useState<Settings | null>(
     null,
   );
-  const [activeExamLayouts, setActiveExamLayouts] = useState<ExamLayout[]>([]);
   const [calendarHolidays, setCalendarHolidays] = useState<CalendarHoliday[]>(
     [],
   );
@@ -147,22 +146,8 @@ export default function HomePage() {
     }
   }, [currentUser?.id]);
 
-  useEffect(() => {
-    const loadExamLayouts = async () => {
-      if (!currentClinic?.id) {
-        setActiveExamLayouts([]);
-        return;
-      }
-      try {
-        const layouts = await getAllExamLayouts(currentClinic.id);
-        setActiveExamLayouts(flattenActiveExamLayouts(layouts));
-      } catch (error) {
-        console.error("Error loading exam layouts:", error);
-        toast.error(t("saveStatus.loadError"), { id: "form-lists-load" });
-      }
-    };
-    loadExamLayouts();
-  }, [currentClinic?.id]);
+  const { layouts: activeExamLayouts } = useActiveExamLayouts(currentClinic?.id);
+  const startAppointmentExam = useStartAppointmentExam();
 
   const [isClientSelectOpen, setIsClientSelectOpen] = useState(false);
   const [isNewClientAppointmentOpen, setIsNewClientAppointmentOpen] =
@@ -416,6 +401,8 @@ export default function HomePage() {
       (appointment.exam_layout_id && layoutColors.get(appointment.exam_layout_id)) || getUserColor(appointment.user_id),
     [layoutColors, getUserColor],
   );
+
+  const getExamName = useCallback((appointment: Appointment) => examTypeName(appointment, activeExamLayouts), [activeExamLayouts]);
 
   // Get appointment duration (from database or default)
   const getAppointmentDuration = useCallback(
@@ -1204,19 +1191,11 @@ export default function HomePage() {
 
   const handleStartExam = useCallback(
     (appointment?: Appointment | null) => {
-      const target = appointment || editingAppointment || formData;
-      if (!target.client_id || !target.exam_layout_id) {
-        toast.error("יש לבחור סוג בדיקה לפני התחלת בדיקה");
-        return;
-      }
+      // From the dialog, the type chosen in it now, even before it is saved.
       setAppointmentMenu(null);
-      navigate({
-        to: "/clients/$clientId/exams/new",
-        params: { clientId: String(target.client_id) },
-        search: { layoutId: String(target.exam_layout_id) },
-      });
+      void startAppointmentExam(appointment || formData);
     },
-    [editingAppointment, formData, navigate],
+    [formData, startAppointmentExam],
   );
 
   const handleAppointmentContextMenu = useCallback(
@@ -1406,6 +1385,7 @@ export default function HomePage() {
                     visibleDates={visibleDates}
                     currentDate={currentDate}
                     getAppointmentsForDate={getAppointmentsForDate}
+                    getExamName={getExamName}
                     getEventsForDate={getEventsForDate}
                     onEventClick={setEditingEvent}
                     currentUser={currentUser}
@@ -1425,6 +1405,7 @@ export default function HomePage() {
                     clients={clients}
                     getAppointmentBlocks={getAppointmentBlocks}
                     getAppointmentColor={getAppointmentColor}
+                    getExamName={getExamName}
                     getAppointmentDuration={getAppointmentDuration}
                     getDynamicTimeRange={getDynamicTimeRange}
                     handleTimeSlotClick={handleTimeSlotClick}
@@ -1545,7 +1526,7 @@ export default function HomePage() {
             <button
               type="button"
               className="hover:bg-muted flex w-full items-center gap-2 rounded-sm px-3 py-2 text-right disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={!appointmentMenu.appointment.exam_layout_id}
+              disabled={!appointmentMenu.appointment.exam_layout_id && !appointmentMenu.appointment.exam_name}
               onClick={() => handleStartExam(appointmentMenu.appointment)}
             >
               התחל בדיקה

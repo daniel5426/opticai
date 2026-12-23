@@ -1,6 +1,7 @@
 import React from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render as renderUi, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import i18n from "@/localization/i18n";
 import {
   AppointmentFormFields,
@@ -10,7 +11,10 @@ import {
 vi.mock("@/contexts/UserContext", () => ({
   useUser: () => ({ currentUser: { id: 5 }, currentClinic: { id: 1 } }),
 }));
+vi.mock("@/lib/db/lookup-db", () => ({ lookupTables: {} }));
 vi.mock("@/lib/db/users-db", () => ({ getAllUsers: async () => [], getUsersByClinic: async () => [] }));
+
+const render = (ui: React.ReactElement) => renderUi(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
 
 afterEach(() => {
   cleanup();

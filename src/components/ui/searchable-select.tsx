@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react"
-import { ChevronDownIcon } from "lucide-react"
+import { ChevronDownIcon, PlusIcon } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -34,11 +34,18 @@ interface SearchableSelectProps {
   id?: string
   className?: string
   center?: boolean
+  /** Always search, whatever the branch's quick pick setting. */
+  searchable?: boolean
+  searchPlaceholder?: string
+  /** The text of a row that adds what was typed, or nothing when it cannot be added. Needs `onCreate`. */
+  createLabel?: (typed: string) => string | undefined
+  onCreate?: (typed: string) => void
   "aria-label"?: string
   "aria-labelledby"?: string
 }
 
 const CLEAR_VALUE = "__clear__"
+const CREATE_VALUE = "__create__"
 
 /** Every typed word has to appear somewhere in the label. */
 function matchesLabel(_value: string, search: string, keywords?: string[]) {
@@ -48,7 +55,7 @@ function matchesLabel(_value: string, search: string, keywords?: string[]) {
 
 /**
  * A select for long lists. With quick pick on, opening it or typing on it
- * searches the options; with it off, it is an ordinary list.
+ * searches the options; with it off, it is an ordinary list unless `searchable`.
  */
 export function SearchableSelect({
   value,
@@ -63,12 +70,16 @@ export function SearchableSelect({
   id,
   className,
   center = false,
+  searchable = false,
+  searchPlaceholder,
+  createLabel,
+  onCreate,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledby,
 }: SearchableSelectProps) {
   const { t } = useTranslation()
   const { direction } = useAppLocale()
-  const quickPick = useQuickPick()
+  const quickPick = useQuickPick() || searchable
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
 
@@ -78,6 +89,8 @@ export function SearchableSelect({
     return [...unique.values()]
   }, [options, showUnknown, value])
   const selected = choices.find(option => option.value === value)
+  const typed = query.trim()
+  const addLabel = typed && onCreate ? createLabel?.(typed) : undefined
 
   const changeOpen = (next: boolean, text = "") => {
     setQuery(text)
@@ -163,7 +176,7 @@ export function SearchableSelect({
         onKeyDown={event => event.stopPropagation()}
       >
         <Command filter={matchesLabel} defaultValue={value}>
-          <CommandInput value={query} onValueChange={setQuery} placeholder={t("search")} aria-label={t("search")} />
+          <CommandInput value={query} onValueChange={setQuery} placeholder={searchPlaceholder ?? t("search")} aria-label={searchPlaceholder ?? t("search")} />
           <CommandList className="p-1">
             {choices.length === 0 && emptyContent
               ? emptyContent
@@ -185,6 +198,20 @@ export function SearchableSelect({
                 {option.label}
               </CommandItem>
             ))}
+            {addLabel && (
+              <CommandItem
+                value={CREATE_VALUE}
+                keywords={[typed]}
+                className="text-primary"
+                onSelect={() => {
+                  changeOpen(false)
+                  onCreate?.(typed)
+                }}
+              >
+                <PlusIcon aria-hidden className="size-4" />
+                {addLabel}
+              </CommandItem>
+            )}
           </CommandList>
         </Command>
       </PopoverContent>

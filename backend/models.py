@@ -1403,6 +1403,12 @@ class LookupGlassesType(ClinicScopedLookupMixin, Base):
     __tablename__ = "lookup_glasses_type"
 
 
+class LookupAppointmentExamType(ClinicScopedLookupMixin, Base):
+    """Appointment types a clinic added itself. Those of its exam layouts are read from the layouts
+    (services/appointment_exam_types.py). Appointments keep the chosen name themselves."""
+    __tablename__ = "lookup_appointment_exam_type"
+
+
 class LookupManufacturer(ClinicScopedLookupMixin, Base):
     __tablename__ = "lookup_manufacturer"
 

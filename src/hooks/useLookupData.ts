@@ -7,6 +7,8 @@ interface LookupItem {
   clinic_id?: number
   name: string
   created_at?: string
+  /** The exam layout this item comes from. */
+  layout_id?: number | null
 }
 
 interface UseLookupDataResult {
