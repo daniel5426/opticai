@@ -2,13 +2,17 @@
 
 Last Updated: 2026-12-24
 
-## Local candidate for PRs #171–#174 (2026-12-24)
+## Release v1.0.120
 
-Apply Alembic `0087_appointment_exam_types` after `0086_settings_quick_pick` before starting the updated API. It creates one empty table, `lookup_appointment_exam_type`, with row-level security. Existing appointments are not read or changed.
+Includes PRs #171–#174: Tab skips the clear button in client search, appointment exam types without a layout, a store logo on printouts, and correct number steps in three exam cards.
+
+Migration note: apply Alembic `0087_appointment_exam_types` through the API pre-deploy gate, after `0086_settings_quick_pick` and before starting the updated API. It creates one empty table, `lookup_appointment_exam_type`, with row-level security. Existing appointments are not read or changed.
 
 Deploy the API before the web and desktop apps: the exam type list and the printed store logo both come from it.
 
-`backend/tests/test_release_migrations.py` rehearses the upgrade on disposable PostgreSQL. Run it alongside `backend/tests/test_appointment_exam_types.py` and `backend/tests/test_settings_save_integrity.py`.
+`backend/tests/test_release_migrations.py` rehearses the upgrade on disposable PostgreSQL. Run it alongside `backend/tests/test_appointment_exam_types.py` (now in Backend CI) and `backend/tests/test_settings_save_integrity.py`.
+
+Staging verification checks each deployment every five seconds instead of ten, with the same fifteen-minute limit. The staging web build was its longest wait (173 of 183 seconds in v1.0.119).
 
 ## Release v1.0.119
 
