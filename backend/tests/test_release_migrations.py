@@ -22,6 +22,7 @@ def test_release_migrations_preserve_existing_clients_and_fit_version_table(pg_e
         connection.execute(text('ALTER TABLE clinics DROP COLUMN google_calendar_revision'))
         connection.execute(text('DROP TABLE google_calendar_sync'))
         connection.execute(text('DROP TABLE lookup_glasses_type'))
+        connection.execute(text('DROP TABLE lookup_appointment_exam_type'))
         connection.execute(text('ALTER TABLE appointments DROP COLUMN confirmed, DROP COLUMN arrived'))
         for table in ('lookup_frame_supplier', 'lookup_contact_lens_supplier', 'lookup_frame_color', 'lookup_contact_lens_color'):
             connection.execute(text(f'DROP TABLE {table}'))
@@ -95,6 +96,8 @@ def test_release_migrations_preserve_existing_clients_and_fit_version_table(pg_e
         assert connection.execute(text('SELECT exam_layout_id FROM appointments')).scalar_one() == 1
         assert connection.execute(text('SELECT confirmed, arrived FROM appointments')).one() == (None, None)
         assert connection.execute(text('SELECT clinic_id, count(*) FROM lookup_glasses_type GROUP BY clinic_id ORDER BY clinic_id')).all() == [(1, 7), (2, 7)]
+        assert connection.execute(text('SELECT count(*) FROM lookup_appointment_exam_type')).scalar_one() == 0
+        assert connection.execute(text("SELECT relrowsecurity FROM pg_class WHERE oid='lookup_appointment_exam_type'::regclass")).scalar_one() is True
         assert connection.execute(text('SELECT email_per_clinic,sms_per_clinic FROM messaging_catalog WHERE id=1')).one() == (1000,200)
         assert connection.execute(text('SELECT count(*) FROM messaging_consents')).scalar() == 0
         assert connection.execute(text('SELECT company_id, balance FROM messaging_accounts')).all() == [(1, 10_000_000)]
