@@ -1,4 +1,5 @@
 import PizZip from "pizzip";
+import { addWordLogo, wordLetterhead } from "@/lib/print/letterhead";
 import type { ReferralPrintModel } from "./types";
 
 // A4 with 2cm sides, in twentieths of a point.
@@ -21,8 +22,8 @@ function run(text: string, { bold = false, size = 21, color = INK }: RunStyle = 
 }
 
 // In a right-to-left paragraph Word reads "left" as the start, right, edge.
-function paragraph(runs: string, { center = false, before = 0, after = 0, rule = false, keep = false } = {}) {
-  return `<w:p><w:pPr>${keep ? "<w:keepNext/>" : ""}${rule ? `<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="6" w:color="${ACCENT}"/></w:pBdr>` : ""}<w:bidi/><w:spacing w:before="${before}" w:after="${after}"/><w:jc w:val="${center ? "center" : "left"}"/></w:pPr>${runs}</w:p>`;
+function paragraph(runs: string, { center = false, end = false, before = 0, after = 0, rule = false, keep = false } = {}) {
+  return `<w:p><w:pPr>${keep ? "<w:keepNext/>" : ""}${rule ? `<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="6" w:color="${ACCENT}"/></w:pBdr>` : ""}<w:bidi/><w:spacing w:before="${before}" w:after="${after}"/><w:jc w:val="${center ? "center" : end ? "right" : "left"}"/></w:pPr>${runs}</w:p>`;
 }
 
 function cell(content: string, width: number, fill = "") {
@@ -69,9 +70,21 @@ export function buildReferralWord(data: ReferralPrintModel): PizZip {
     data.has_client_contact ? data.client_contact : "",
     data.has_referral_details ? data.referral_details : "",
   ].filter(Boolean);
+  const title = run("מכתב הפניה", { bold: true, size: 40, color: ACCENT });
+  const top = data.letterhead
+    ? wordLetterhead({
+        logo: data.letterhead.logo,
+        width: WIDTH,
+        documentWidth: 2900,
+        rule: ACCENT,
+        store: paragraph(run(data.letterhead.storeName, { bold: true, size: 23 })) +
+          data.letterhead.storeLines.map((line) => paragraph(run(line, { size: 16, color: MUTED }))).join(""),
+        document: paragraph(title, { end: true }),
+      }) + paragraph("", { after: data.has_recipient ? 0 : 80 })
+    : paragraph(title, { after: data.has_clinic_info ? 30 : 160, rule: !data.has_clinic_info }) +
+      (data.has_clinic_info ? paragraph(run(data.clinic_info, { size: 19, color: MUTED }), { after: 160, rule: true }) : "");
   const body = [
-    paragraph(run("מכתב הפניה", { bold: true, size: 40, color: ACCENT }), { after: data.has_clinic_info ? 30 : 160, rule: !data.has_clinic_info }),
-    data.has_clinic_info ? paragraph(run(data.clinic_info, { size: 19, color: MUTED }), { after: 160, rule: true }) : "",
+    top,
     data.has_recipient ? paragraph(run(data.recipient_line, { bold: true, size: 24 }), { before: 80, after: 120 }) : "",
     details.length ? table(details.map((line) => cell(paragraph(run(line)), WIDTH, "F8FAFC")), [WIDTH], true) : "",
     data.has_referral_notes ? block("הערות", data.referral_notes) : "",
@@ -83,5 +96,6 @@ export function buildReferralWord(data: ReferralPrintModel): PizZip {
   const zip = new PizZip();
   Object.entries(FILES).forEach(([name, content]) => zip.file(name, content));
   zip.file("word/document.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:p/><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="900" w:right="1134" w:bottom="900" w:left="1134" w:header="0" w:footer="0" w:gutter="0"/><w:bidi/></w:sectPr></w:body></w:document>`);
+  if (data.letterhead) addWordLogo(zip, data.letterhead.logo);
   return zip;
 }

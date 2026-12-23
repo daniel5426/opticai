@@ -9,7 +9,8 @@ from models import User
 from services.default_exam_layouts import ensure_default_exam_layouts_for_clinic
 from services.lookup_defaults import seed_default_lookup_values_for_clinic
 from services.subscription_service import enforce_limit
-from services.workspace_fields import workspace_changes
+from services.workspace_fields import clinic_settings, workspace_changes
+from utils.storage import fresh_image_url
 from security.scope import assert_clinic_scope, assert_company_access, require_company_admin, resolve_company_id
 import uuid
 
@@ -88,8 +89,12 @@ def get_record_clinic_branding(clinic_id: int, db: Session = Depends(get_db), cu
     from security.scope import assert_record_clinic
     clinic = assert_record_clinic(db, current_user, clinic_id)
     fields = ("id", "company_id", "name", "location", "phone_number", "email", "clinic_name", "clinic_position",
-              "clinic_address", "clinic_city", "clinic_postal_code", "clinic_directions", "clinic_website", "manager_name", "license_number", "clinic_logo_path")
-    return {field: getattr(clinic, field, None) for field in fields}
+              "clinic_address", "clinic_city", "clinic_postal_code", "clinic_directions", "clinic_website", "manager_name", "license_number")
+    settings = clinic_settings(db, clinic_id)
+    # The logo printouts carry: the branch's own, or the company's while the branch has none.
+    logo = (settings and settings.clinic_logo_path) or (clinic.company and clinic.company.logo_path)
+    folders = (f"clinics/{clinic_id}/logos", f"companies/{clinic.company_id}")
+    return {**{field: getattr(clinic, field, None) for field in fields}, "clinic_logo_path": fresh_image_url(logo, folders)}
 
 
 @router.get("/{clinic_id}", response_model=ClinicSchema)

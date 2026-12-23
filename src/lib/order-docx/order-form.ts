@@ -1,4 +1,5 @@
 import i18n from "@/localization/i18n";
+import type { Letterhead } from "@/lib/print/letterhead";
 import type { ContactOrderPrintModel, OrderExportKind, RegularOrderPrintModel } from "./types";
 
 /**
@@ -43,6 +44,8 @@ export interface OrderForm {
   number: string;
   clinic: string;
   printDate: string;
+  /** Only when the store has a logo. */
+  letterhead?: Letterhead;
   blocks: FormBlock[];
 }
 
@@ -208,6 +211,7 @@ export function buildOrderForm(kind: OrderExportKind, data: OrderData, includeBi
     number: data.order_number,
     clinic: data.clinic_info || data.clinic_name,
     printDate: printDate(),
+    ...(data.logo ? { letterhead: { logo: data.logo, storeName: data.clinic_name, storeLines: data.clinic_lines ?? [] } } : {}),
     blocks: blocks.flatMap((block) => trimmed(block) ?? []),
   };
 }

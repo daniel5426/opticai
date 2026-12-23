@@ -1,4 +1,5 @@
 import { exportHtmlToPdf, printHtml } from "@/lib/pdf-exporter";
+import { LETTERHEAD_CSS, letterheadHtml } from "@/lib/print/letterhead";
 import type {
   ContactOrderPrintModel,
   OrderExportKind,
@@ -91,6 +92,10 @@ const PDF_CSS = `
   .notes { white-space: pre-wrap; }
   .notice { margin-top: 14px; color: #666; font-size: 10.5px; }
   .ltr { direction: ltr; unicode-bidi: isolate; }
+  ${LETTERHEAD_CSS}
+  .head.letterhead { align-items: center; gap: 5mm; padding-bottom: 8px; }
+  .letterhead .title, .letterhead .meta { display: block; }
+  .letterhead .meta { margin-top: 3px; }
 `;
 
 // English, numbers and codes keep their own order inside the right-to-left form ("1.6 DEFENDER", "-4.75").
@@ -149,6 +154,17 @@ function blockHtml(block: FormBlock): string {
   </table></div>`;
 }
 
+function headHtml(form: OrderForm) {
+  const title = `<span class="title">${htmlText(form.title)} ${htmlText(form.number)}</span>`;
+  if (form.letterhead) {
+    return `<div class="head letterhead">${letterheadHtml(form.letterhead, `${title}<span class="meta">הודפס ${htmlText(form.printDate)}</span>`)}</div>`;
+  }
+  return `<div class="head">
+          ${title}
+          <span class="meta">${htmlText(form.clinic)}${form.clinic ? " · " : ""}הודפס ${htmlText(form.printDate)}</span>
+        </div>`;
+}
+
 function formHtml(form: OrderForm) {
   return `<!doctype html>
     <html dir="rtl" lang="he">
@@ -158,10 +174,7 @@ function formHtml(form: OrderForm) {
         <style>${PDF_CSS}</style>
       </head>
       <body>
-        <div class="head">
-          <span class="title">${htmlText(form.title)} ${htmlText(form.number)}</span>
-          <span class="meta">${htmlText(form.clinic)}${form.clinic ? " · " : ""}הודפס ${htmlText(form.printDate)}</span>
-        </div>
+        ${headHtml(form)}
         ${form.blocks.map(blockHtml).join("")}
       </body>
     </html>`;

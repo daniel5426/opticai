@@ -1,3 +1,5 @@
+import { logoHtml } from "@/lib/print/letterhead";
+import type { PrintLogo } from "@/lib/print/print-logo";
 import type { PrescriptionPrintData } from "./model";
 
 export type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -12,7 +14,7 @@ export interface PrescriptionDocument {
     email?: string;
     website?: string;
     license?: string;
-    logo?: string;
+    logo?: PrintLogo | null;
   };
   clientName: string;
   clientIdNumber: string;
@@ -30,9 +32,6 @@ function htmlText(value?: string | number | null): string {
     .replace(/'/g, "&#39;");
 }
 
-// A logo the page can load on its own: a web address or an embedded image.
-const printableLogo = (logo?: string) => (logo && /^(https?:|data:image\/)/i.test(logo.trim()) ? logo.trim() : "");
-
 // The order and referral print styles: Arial, hairlines, muted labels, A4.
 const CSS = `
   @page { size: A4; margin: 15mm 18mm; }
@@ -43,7 +42,7 @@ const CSS = `
   .branch .printed { align-self: flex-start; text-align: end; white-space: nowrap; }
   .branch .printed .k { display: block; font-size: 8.5pt; color: #6b7280; }
   .branch .printed .v { font-size: 10.5pt; font-weight: 700; }
-  .branch img { max-height: 60px; max-width: 150px; object-fit: contain; }
+  .branch .store-logo { flex: none; }
   .branch .name { font-size: 17pt; font-weight: 700; color: #2256aa; }
   .branch .company { font-size: 10pt; color: #6b7280; }
   .branch .lines { font-size: 9.5pt; color: #4b5563; margin-top: 2px; }
@@ -69,7 +68,6 @@ const CSS = `
 export function renderPrescriptionHtml(doc: PrescriptionDocument, t: Translate, language: string, dir: "rtl" | "ltr"): string {
   const k = (key: string, options?: Record<string, unknown>) => htmlText(t(`examPrescriptionPrint.${key}`, options));
   const { branch, data } = doc;
-  const logo = printableLogo(branch.logo);
   const contact = [
     branch.address && htmlText(branch.address),
     branch.phone && `${k("phone")}: <span class="ltr">${htmlText(branch.phone)}</span>`,
@@ -80,7 +78,7 @@ export function renderPrescriptionHtml(doc: PrescriptionDocument, t: Translate, 
     .filter(Boolean)
     .map((part) => `<span>${part}</span>`)
     .join("");
-  const header = `<header class="branch">${logo ? `<img src="${htmlText(logo)}" alt="" />` : ""}<div class="main">
+  const header = `<header class="branch">${branch.logo ? logoHtml(branch.logo) : ""}<div class="main">
     <div class="name">${htmlText(branch.name)}</div>
     ${branch.company && branch.company !== branch.name ? `<div class="company">${htmlText(branch.company)}</div>` : ""}
     ${contact ? `<div class="lines">${contact}</div>` : ""}

@@ -36,6 +36,11 @@ vi.mock('@/components/settings/BarcodeScannerPreferences', () => ({ BarcodeScann
 vi.mock('@/components/settings/PrintingPreferences', () => ({ PrintingPreferences: () => null }));
 vi.mock('@/components/settings/AboutTab', () => ({ AboutTab: () => null }));
 vi.mock('@/components/UserModal', () => ({ UserModal: () => null }));
+const logoFile = vi.hoisted(() => ({ prepare: vi.fn() }));
+vi.mock('@/lib/print/print-logo', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/print/print-logo')>(), prepareLogoFile: logoFile.prepare,
+}));
+import { LogoFileError } from '@/lib/print/print-logo';
 import SettingsPage from '@/pages/SettingsPage';
 
 const leave = vi.fn();
@@ -101,6 +106,46 @@ describe('clinic settings page', () => {
     await waitFor(() => expect(api.saveAll).toHaveBeenCalledWith({
       clinic_id: 3, clinic: { phone_number: null, base_values: { phone_number: '031234567' } },
     }));
+  });
+
+  it('keeps a chosen logo in the form when its upload fails, then saves and removes it', async () => {
+    const picture = 'data:image/png;base64,iVBORw0KGgo=';
+    logoFile.prepare.mockResolvedValue(picture);
+    renderPage();
+    await screen.findByRole('tab', { name: i18n.t('clinicProfile') });
+    openTab('clinicProfile');
+    fireEvent.change(screen.getByLabelText(i18n.t('storeLogo.upload'), { selector: 'input' }), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
+    expect(await screen.findByAltText(i18n.t('storeLogo.alt'))).toHaveAttribute('src', picture);
+
+    api.saveAll.mockResolvedValueOnce({ error: 'HTTP 502', status: 502, errorDetail: { code: 'image_upload_failed' } });
+    save();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(i18n.t('storeLogo.uploadFailed')));
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(screen.getByAltText(i18n.t('storeLogo.alt'))).toHaveAttribute('src', picture);
+
+    const address = 'https://files.test/logo.png?token=1';
+    api.saveAll.mockResolvedValueOnce({ data: { settings: { ...stored.settings, clinic_logo_path: address } }, status: 200 });
+    save();
+    await waitFor(() => expect(api.saveAll).toHaveBeenLastCalledWith({
+      settings_id: 5, settings: { clinic_logo_path: picture, base_values: { clinic_logo_path: null } },
+    }));
+    await waitFor(() => expect(screen.getByAltText(i18n.t('storeLogo.alt'))).toHaveAttribute('src', address));
+
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('storeLogo.remove') }));
+    save();
+    await waitFor(() => expect(api.saveAll).toHaveBeenLastCalledWith({
+      settings_id: 5, settings: { clinic_logo_path: null, base_values: { clinic_logo_path: address } },
+    }));
+  });
+
+  it('explains why a file cannot be used as a logo', async () => {
+    logoFile.prepare.mockRejectedValue(new LogoFileError('size'));
+    renderPage();
+    await screen.findByRole('tab', { name: i18n.t('clinicProfile') });
+    openTab('clinicProfile');
+    fireEvent.change(screen.getByLabelText(i18n.t('storeLogo.upload'), { selector: 'input' }), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(i18n.t('storeLogo.size')));
+    expect(screen.queryByAltText(i18n.t('storeLogo.alt'))).toBeNull();
   });
 
   it('shows the error on a required field and sends nothing', async () => {

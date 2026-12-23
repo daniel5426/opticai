@@ -26,6 +26,7 @@ import { UserModal } from "@/components/UserModal";
 import { useSettings } from "@/hooks/useSettings";
 import { useUser } from "@/contexts/UserContext";
 import { apiClient } from "@/lib/api-client";
+import { StoreLogoCard } from "@/components/settings/StoreLogoCard";
 import { ProfileTab } from "@/components/settings/ProfileTab";
 import { PreferencesTab } from "@/components/settings/PreferencesTab";
 import { ClientMessagesTab } from "@/components/settings/ClientMessagesTab";
@@ -105,7 +106,7 @@ export default function SettingsPage() {
   const clearTopupStart = useCallback(() => void navigate({ to: "/settings", search: {}, replace: true }), [navigate]);
   const { direction } = useAppLocale();
   const { t } = useTranslation();
-  const { updateSettings: updateBaseSettings } = useSettings();
+  const { company, updateSettings: updateBaseSettings } = useSettings();
   const { currentUser, currentClinic, setCurrentUser } = useUser();
   const queryClient = useQueryClient();
   const isWindowsElectron = window.electronAPI?.platform === "win32";
@@ -401,6 +402,14 @@ export default function SettingsPage() {
                   style={{ scrollbarWidth: "none" }}
                 >
                   <TabsContent value="profile" className="mt-0 space-y-6">
+                    {clinicId && (
+                      <StoreLogoCard
+                        value={records.settings?.clinic_logo_path}
+                        savedValue={form.savedSettings?.clinic_logo_path}
+                        companyLogo={company?.logo_path}
+                        onChange={(value) => form.change("settings", "clinic_logo_path", value)}
+                      />
+                    )}
                     <ProfileTab
                       localClinic={records.clinic as Partial<Clinic>}
                       onClinicChange={(field, value) => form.change("clinic", field, value)}

@@ -1,4 +1,5 @@
 import { exportHtmlToPdf, printHtml } from "@/lib/pdf-exporter";
+import { LETTERHEAD_CSS, letterheadHtml } from "@/lib/print/letterhead";
 import type { ReferralPrintModel } from "./types";
 
 type FieldPair = [string, string | undefined | null];
@@ -37,6 +38,8 @@ const PDF_CSS = `
   .eyes th.eye { width: 32px; color: #1f2937; font-size: 10.5pt; }
   .combined { color: #6b7280; font-size: 10pt; margin-top: 5px; }
   .signature { margin-top: 32px; white-space: pre-wrap; }
+  ${LETTERHEAD_CSS}
+  header.letterhead { padding-bottom: 9px; }
 `;
 
 function textTable(lines: string[], className: string) {
@@ -64,7 +67,7 @@ export function renderReferralPdfHtml(data: ReferralPrintModel): string {
     data.has_referral_details ? data.referral_details : "",
   ].filter(Boolean);
   const body = [
-    `<header><h1>מכתב הפניה</h1>${data.has_clinic_info ? `<div class="clinic">${htmlText(data.clinic_info)}</div>` : ""}</header>`,
+    data.letterhead ? `<header class="letterhead">${letterheadHtml(data.letterhead, "<h1>מכתב הפניה</h1>")}</header>` : `<header><h1>מכתב הפניה</h1>${data.has_clinic_info ? `<div class="clinic">${htmlText(data.clinic_info)}</div>` : ""}</header>`,
     data.has_recipient ? `<p class="recipient">${htmlText(data.recipient_line)}</p>` : "",
     details.length ? textTable(details, "details") : "",
     data.has_referral_notes ? block("הערות", data.referral_notes) : "",

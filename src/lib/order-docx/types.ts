@@ -8,6 +8,8 @@ import type {
   User,
 } from "@/lib/db/schema-interface";
 
+import type { PrintLogo } from "@/lib/print/print-logo";
+
 export type OrderExportKind = "regular" | "contact";
 
 export interface LoadedOrderExportContext {
@@ -18,6 +20,7 @@ export interface LoadedOrderExportContext {
   billing?: Billing | null;
   lineItems: OrderLineItem[];
   clinicsById: Record<number, Clinic>;
+  logo?: PrintLogo | null;
 }
 
 export interface RegularOrderPrintLineItem {
@@ -32,6 +35,9 @@ export interface RegularOrderPrintLineItem {
 export interface RegularOrderPrintModel {
   clinic_name: string;
   clinic_info: string;
+  /** The store's address and contact details, printed beside its logo. */
+  clinic_lines?: string[];
+  logo?: PrintLogo | null;
   delivery_clinic_name: string;
   order_number: string;
   bag_number: string;
@@ -113,6 +119,9 @@ export interface RegularOrderPrintModel {
 export interface ContactOrderPrintModel {
   clinic_name: string;
   clinic_info: string;
+  /** The store's address and contact details, printed beside its logo. */
+  clinic_lines?: string[];
+  logo?: PrintLogo | null;
   supply_clinic_name: string;
   order_number: string;
   order_date: string;

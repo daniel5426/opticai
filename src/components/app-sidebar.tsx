@@ -201,7 +201,7 @@ export function AppSidebar({
           src={logoPath}
           alt="לוגו המרפאה"
           className={cn(
-            "h-auto max-h-10 w-auto rounded object-contain",
+            "h-auto max-h-10 w-auto max-w-1/2 rounded object-contain",
             state === "expanded" && "transition-opacity duration-300",
             isLogoLoaded && isLogoVisible ? "opacity-100" : "opacity-0",
           )}

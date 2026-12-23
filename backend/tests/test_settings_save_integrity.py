@@ -230,3 +230,88 @@ def test_an_exam_layout_edited_on_two_computers_asks_instead_of_overwriting(app)
     assert (stored.name, stored.layout_data, stored.appointment_duration) == ("Short", "[2]", 45)
     # Published desktops still send the whole layout.
     assert app.http.put(url, json={"name": "Desktop", "layout_data": "[4]", "type": "glass", "clinic_id": app.clinic}).json()["layout_data"] == "[4]"
+
+
+PNG = "data:image/png;base64,iVBORw0KGgo="
+
+
+class FakeStorage:
+    """The storage service: answers like supabase-py, and can be out of order."""
+
+    def __init__(self, broken=False):
+        self.broken, self.uploads, self.signed = broken, [], []
+        self.storage = self
+
+    def from_(self, bucket):
+        return self
+
+    def upload(self, file, path, file_options):
+        if self.broken:
+            raise RuntimeError("storage is down")
+        self.uploads.append(path)
+
+    def create_signed_url(self, path, expires_in):
+        if self.broken:
+            raise RuntimeError("storage is down")
+        self.signed.append((path, expires_in))
+        return {"signedURL": f"https://files.test/storage/v1/object/sign/opticai/{path}?token=new"}
+
+
+@pytest.fixture
+def storage(monkeypatch):
+    fake = FakeStorage()
+    monkeypatch.setattr("utils.storage.get_supabase_client", lambda: fake)
+    return fake
+
+
+def save_logo(app, settings_id, value, before=None):
+    return app.http.post("/settings/save-all", json={
+        "settings_id": settings_id, "settings": {"clinic_logo_path": value, "base_values": {"clinic_logo_path": before}},
+    })
+
+
+def test_branch_logo_is_uploaded_printed_and_removed(app, storage):
+    settings_id = app.add(Settings(clinic_id=app.clinic))
+    response = save_logo(app, settings_id, PNG)
+    assert response.status_code == 200
+    stored = app.stored(Settings, settings_id).clinic_logo_path
+    # A plain address, not the storage client's whole answer, and one that outlives a year.
+    assert stored == f"https://files.test/storage/v1/object/sign/opticai/{storage.uploads[0]}?token=new"
+    assert storage.uploads[0].startswith(f"clinics/{app.clinic}/logos/")
+    assert storage.signed[0][1] > 10 * 365 * 24 * 3600
+    assert response.json()["settings"]["clinic_logo_path"] == stored
+    assert app.http.get(f"/clinics/record-directory/{app.clinic}").json()["clinic_logo_path"] == stored
+
+    assert save_logo(app, settings_id, None, stored).status_code == 200
+    assert not app.stored(Settings, settings_id).clinic_logo_path
+    assert app.http.get(f"/clinics/record-directory/{app.clinic}").json()["clinic_logo_path"] is None
+
+
+def test_a_logo_that_could_not_be_uploaded_is_refused(app, storage):
+    storage.broken = True
+    settings_id = app.add(Settings(clinic_id=app.clinic, clinic_logo_path="https://old.test/logo.png"))
+    response = save_logo(app, settings_id, PNG, "https://old.test/logo.png")
+    assert response.status_code == 502
+    assert response.json()["detail"] == {"code": "image_upload_failed"}
+    assert app.stored(Settings, settings_id).clinic_logo_path == "https://old.test/logo.png"
+
+
+@pytest.mark.parametrize("stored", [
+    "https://files.test/storage/v1/object/sign/opticai/companies/1/a.png?token=expired",
+    "{'signedURL': 'https://files.test/storage/v1/object/sign/opticai/companies/1/a.png?token=expired'}",
+])
+def test_printouts_fall_back_to_the_company_logo_with_a_working_address(app, storage, stored):
+    app.set(Company, app.company, logo_path=stored)
+    url = f"/clinics/record-directory/{app.clinic}"
+    assert app.http.get(url).json()["clinic_logo_path"] == "https://files.test/storage/v1/object/sign/opticai/companies/1/a.png?token=new"
+    # Storage being down never stops a printout from loading its clinic.
+    storage.broken = True
+    assert app.http.get(url).json()["clinic_logo_path"] == stored
+
+
+@pytest.mark.parametrize("key", ["companies/2/a.png", "clinics/9/files/scan.pdf", "companies/1/../2/a.png", "companies/1/private/a.pdf"])
+def test_only_the_own_logo_folders_get_a_new_address(app, storage, key):
+    stored = f"https://files.test/storage/v1/object/sign/opticai/{key}?token=made-up"
+    app.add(Settings(clinic_id=app.clinic, clinic_logo_path=stored))
+    assert app.http.get(f"/clinics/record-directory/{app.clinic}").json()["clinic_logo_path"] == stored
+    assert storage.signed == []

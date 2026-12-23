@@ -14,6 +14,7 @@ import clientMessageTranslations from "./client-messages.json";
 import saveStatusTranslations from "./save-status.json";
 import recoveryTranslations from "./recovery.json";
 import settingsSaveTranslations from "./settings-save.json";
+import storeLogoTranslations from "./store-logo.json";
 import vaPickerTranslations from "./va-picker.json";
 import contactLensDetailsTranslations from "./contact-lens-details.json";
 import clientContactTranslations from "./client-contact.json";
@@ -1494,6 +1495,9 @@ for (const [language, translations] of Object.entries(clientRecordTranslations))
 
 for (const [language, translations] of Object.entries(settingsSaveTranslations)) {
   i18n.addResourceBundle(language, "translation", { settingsSave: translations }, true, true);
+}
+for (const [language, translations] of Object.entries(storeLogoTranslations)) {
+  i18n.addResourceBundle(language, "translation", { storeLogo: translations }, true, true);
 }
 
 for (const [language, translations] of Object.entries(campaignTranslations)) {

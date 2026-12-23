@@ -4,6 +4,7 @@ import { getClientById } from "@/lib/db/clients-db";
 import { getContactLensOrderById, getOrderById } from "@/lib/db/orders-db";
 import { getUserById } from "@/lib/db/users-db";
 import type { Clinic } from "@/lib/db/schema-interface";
+import { loadPrintLogo } from "@/lib/print/print-logo";
 import type { LoadedOrderExportContext, OrderExportKind } from "./types";
 
 async function loadClinic(id?: number | null): Promise<Clinic | null> {
@@ -63,5 +64,6 @@ export async function loadOrderExportContext({
     billing,
     lineItems,
     clinicsById,
+    logo: order.clinic_id ? await loadPrintLogo(clinicsById[order.clinic_id]?.clinic_logo_path) : null,
   };
 }

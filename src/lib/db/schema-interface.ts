@@ -20,6 +20,8 @@ export interface Company {
 }
 
 export interface Clinic {
+  /** The logo printouts carry (the branch's, or its company's); only the record directory answers with it. */
+  clinic_logo_path?: string | null;
   id?: number;
   company_id: number;
   name: string;

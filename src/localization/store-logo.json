@@ -1,0 +1,53 @@
+{
+  "he": {
+    "title": "לוגו החנות",
+    "description": "הלוגו מופיע בראש מכתבי ההפניה, המרשמים וההזמנות, בהדפסה ובקובצי PDF ו-Word.",
+    "upload": "העלאת לוגו",
+    "replace": "החלפת לוגו",
+    "remove": "הסרת לוגו",
+    "hint": "PNG, JPG, WebP או SVG, עד 10MB. מומלץ PNG עם רקע שקוף.",
+    "empty": "עדיין לא הועלה לוגו",
+    "company": "כרגע מודפס לוגו החברה. אפשר להעלות לוגו לסניף הזה.",
+    "unsaved": "הלוגו ישתנה בהדפסות אחרי לחיצה על \"{{save}}\".",
+    "processing": "מכין את התמונה…",
+    "alt": "לוגו החנות",
+    "type": "סוג הקובץ לא נתמך. אפשר להעלות PNG, JPG, WebP או SVG.",
+    "size": "הקובץ גדול מדי. אפשר להעלות עד 10MB.",
+    "unreadable": "לא ניתן לקרוא את התמונה. נסו קובץ אחר.",
+    "uploadFailed": "העלאת הלוגו נכשלה ושום שינוי לא נשמר. נסו לשמור שוב."
+  },
+  "en": {
+    "title": "Store logo",
+    "description": "Shown at the top of referral letters, prescriptions and orders, in print and in PDF and Word files.",
+    "upload": "Upload logo",
+    "replace": "Replace logo",
+    "remove": "Remove logo",
+    "hint": "PNG, JPG, WebP or SVG, up to 10MB. A PNG with a transparent background works best.",
+    "empty": "No logo yet",
+    "company": "The company logo is printed for now. You can upload one for this branch.",
+    "unsaved": "Printouts change after you press \"{{save}}\".",
+    "processing": "Preparing the image…",
+    "alt": "Store logo",
+    "type": "This file type is not supported. Use PNG, JPG, WebP or SVG.",
+    "size": "The file is too large. The limit is 10MB.",
+    "unreadable": "The image could not be read. Try another file.",
+    "uploadFailed": "The logo could not be uploaded and nothing was saved. Try saving again."
+  },
+  "fr": {
+    "title": "Logo du magasin",
+    "description": "Affiché en haut des lettres d’orientation, ordonnances et commandes, à l’impression et dans les fichiers PDF et Word.",
+    "upload": "Importer un logo",
+    "replace": "Remplacer le logo",
+    "remove": "Supprimer le logo",
+    "hint": "PNG, JPG, WebP ou SVG, 10 Mo maximum. Un PNG à fond transparent est idéal.",
+    "empty": "Aucun logo pour l’instant",
+    "company": "Le logo de l’entreprise est imprimé pour l’instant. Vous pouvez en importer un pour ce magasin.",
+    "unsaved": "Les impressions changeront après avoir cliqué sur « {{save}} ».",
+    "processing": "Préparation de l’image…",
+    "alt": "Logo du magasin",
+    "type": "Ce type de fichier n’est pas pris en charge. Utilisez PNG, JPG, WebP ou SVG.",
+    "size": "Le fichier est trop volumineux. La limite est de 10 Mo.",
+    "unreadable": "Impossible de lire l’image. Essayez un autre fichier.",
+    "uploadFailed": "Le logo n’a pas pu être importé et rien n’a été enregistré. Réessayez d’enregistrer."
+  }
+}
