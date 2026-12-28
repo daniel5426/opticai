@@ -403,7 +403,7 @@ export function OrderFinalPrescriptionTab({
                       {/* The sum reads left to right, with each number named above its column. */}
                       <div className="mt-2 grid grid-cols-[auto_auto_auto_auto_auto_auto] items-center justify-items-center gap-x-2 gap-y-1 tabular-nums" dir="ltr">
                         <span />
-                        <span className="text-[10px] opacity-60">{t("orderSphAdditionFar")}</span>
+                        <span className="text-[10px] opacity-60">SPH</span>
                         <span />
                         <span className="text-[10px] opacity-60">ADD {ORDER_GLASSES_TYPE_LABELS[sphAdditions[0].view.type]}</span>
                         <span />
