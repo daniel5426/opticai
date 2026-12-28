@@ -35,7 +35,7 @@ export function ClientSelectModal({ preferredClient, triggerText, onClientSelect
   const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
   const [internalOpen, setInternalOpen] = useState(false)
-  // First name, last name, ID and phone; committed after a short pause while typing.
+  // Last name, first name, phone and ID; committed after a short pause while typing.
   const [committedSearch, setCommittedSearch] = useState<ClientSearchValues>(EMPTY_CLIENT_SEARCH)
   const clientSearch = useClientSearchFields(committedSearch, setCommittedSearch)
   const resetSearch = () => { clientSearch.clear(); setCommittedSearch(EMPTY_CLIENT_SEARCH) }

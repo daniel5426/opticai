@@ -204,6 +204,15 @@ it("adds an appointment for a recently seen client, by the client's own id", asy
   expect(await screen.findByRole("button", { name: /^12:00–12:45 Cohen Avi/ })).toBeInTheDocument();
   expect(apiClient.createAppointment).toHaveBeenCalledWith(expect.objectContaining({ client_id: 502, clinic_id: 1, user_id: 7, date: today, time: "12:00", duration: 45, confirmed: true }), expect.any(String));
 });
+it("asks for the phone before the ID number when choosing a client", async () => {
+  vi.mocked(apiClient.getRecentClients).mockResolvedValue({ data: [] } as any);
+  app();
+  await screen.findByRole("button", { name: /Levi Noa/ });
+  fireEvent.click(screen.getByRole("button", { name: "Add to calendar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Choose a client" }));
+  const fields = within(await screen.findByRole("group", { name: "Search by client" })).getAllByRole("searchbox");
+  expect(fields.map((field) => field.getAttribute("aria-label"))).toEqual(["Last name", "First name", "Phone", "ID number"]);
+});
 
 const newClient = async () => {
   app();

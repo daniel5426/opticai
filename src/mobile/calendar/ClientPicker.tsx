@@ -18,8 +18,8 @@ import { phoneFieldClassName } from "../PhoneSheet";
 const FIELDS: { key: ClientSearchKey; label: string; numeric?: boolean }[] = [
   { key: "lastName", label: "clientSearch.lastName" },
   { key: "firstName", label: "clientSearch.firstName" },
-  { key: "idNumber", label: "clientSearch.nationalId", numeric: true },
   { key: "phone", label: "clientSearch.phone", numeric: true },
+  { key: "idNumber", label: "clientSearch.nationalId", numeric: true },
 ];
 
 export function ClientPicker({ onPick, onNew }: { onPick: (client: Client) => void; onNew: (typed: ClientSearchFields) => void }) {

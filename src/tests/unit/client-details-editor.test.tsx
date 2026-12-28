@@ -189,6 +189,18 @@ describe("ClientDetailsTab select display", () => {
     expect(screen.queryByDisplayValue("03-5555555")).not.toBeInTheDocument()
   })
 
+  test.each(["edit", "new"] as const)("the house number comes before the postal code, in Tab order too (%s)", async (mode) => {
+    render(
+      <ClientDetailsTab draft={{ id: 1 } as Client} isEditing mode={mode === "new" ? "new" : undefined} formRef={{ current: null }} onFieldChange={vi.fn()} />
+    )
+    const input = (name: string) => document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!
+    input("address_street").focus()
+    for (const name of ["address_number", "postal_code", "phone_mobile"]) {
+      await userEvent.tab()
+      expect(input(name)).toHaveFocus()
+    }
+  })
+
   test("the fax field shows only for a client with a fax, editing or not", () => {
     const props = { formRef: { current: null }, onFieldChange: vi.fn() }
     const view = render(<ClientDetailsTab draft={{ id: 1 } as Client} isEditing={false} {...props} />)
