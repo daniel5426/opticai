@@ -5,7 +5,7 @@ const FIELD_WEIGHTS: Record<string, number> = {
 };
 
 /** As wide as the longest value, "6/7.5+2" with the +/- buttons. A wide card gives the rest to the other fields. */
-export const VA_TRACK = "minmax(3.75rem, 5.25rem)";
+export const VA_TRACK = "minmax(3.75rem, 4.5rem)";
 
 /** Keep headers and eye rows aligned while sizing each field to its content. */
 export function getExamInputGridTemplate(

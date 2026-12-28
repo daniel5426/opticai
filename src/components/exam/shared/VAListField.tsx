@@ -80,7 +80,7 @@ export function VAListField({
           <SelectTrigger dir="ltr"
             className={cn(
               "border-none focus:ring-0 focus:ring-offset-0 h-full w-full !bg-transparent data-[disabled]:!bg-transparent shadow-none",
-              showLetters ? "px-0.5" : "pl-4 pr-1",
+              showLetters ? "px-0" : "pl-4 pr-0.5",
             )}
             // The letters need the arrow's room; the whole field opens the list.
             hideIcon={showLetters}
