@@ -1,3 +1,4 @@
+import { PrismAxisCompatibility } from '@/lib/prism-axis-compatibility';
 import { SyncRule, FieldChange, SyncContext, FieldUpdates } from '../types';
 
 export class SubjectiveToFinalSyncRule implements SyncRule {
@@ -48,6 +49,7 @@ export class SubjectiveToFinalSyncRule implements SyncRule {
     const targetField = this.fieldMapping[change.fieldName];
     if (!targetField) return {};
 
+    const linkedField = PrismAxisCompatibility.linkedField('final-subjective', targetField);
     const updates: FieldUpdates = {};
     
     // Helper to process data bucket
@@ -57,6 +59,7 @@ export class SubjectiveToFinalSyncRule implements SyncRule {
                 if (!updates[instanceId]) updates[instanceId] = {};
                 if (!updates[instanceId][key]) updates[instanceId][key] = {};
                 updates[instanceId][key][targetField] = change.newValue;
+                if (linkedField) updates[instanceId][key][linkedField] = change.newValue;
             }
          });
     };

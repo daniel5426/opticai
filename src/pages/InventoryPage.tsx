@@ -122,6 +122,7 @@ import type {
   InventoryInsightItem,
 } from "@/lib/analytics";
 import {
+  frameAttributes,
   CatalogVariant,
   DiscoveryCandidate,
   DiscoveryRun,
@@ -398,16 +399,8 @@ function CatalogDialog({
     setSaving(true);
     const attributes =
       form.category === "frame"
-        ? {
-            color: form.color,
-            eye_size: form.eye_size ? Number(form.eye_size) : undefined,
-            bridge: form.bridge ? Number(form.bridge) : undefined,
-            temple_length: form.temple_length
-              ? Number(form.temple_length)
-              : undefined,
-            height: form.height ? Number(form.height) : undefined,
-          }
-        : form.category === "spectacle_lens" ? { color: form.color, coating: form.coating, diameter: form.diameter }
+        ? frameAttributes(form, editing?.attributes)
+        : form.category === "spectacle_lens" ? { ...editing?.attributes, color: form.color, coating: form.coating, diameter: form.diameter }
         : {
             ...legacyContactAttributes,
             color: form.color,

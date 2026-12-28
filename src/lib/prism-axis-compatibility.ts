@@ -71,6 +71,13 @@ export class PrismAxisCompatibility {
     return normalized as T;
   }
 
+  /** The other name an eye's horizontal prism field is stored under, e.g. `r_pr_h` for `r_pris`. */
+  static linkedField(componentType: string, field: string) {
+    if (!this.isComponentKey(componentType) || !/^[rl]_/.test(field)) return undefined;
+    const linked = EYE_HORIZONTAL_LINKS[field.slice(2)];
+    return linked && `${field.slice(0, 2)}${linked}`;
+  }
+
   static linkedHorizontalField(field: string) {
     return EYE_HORIZONTAL_LINKS[field];
   }

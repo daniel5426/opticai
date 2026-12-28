@@ -2,7 +2,7 @@ import { OPTICPLUS_CARD_TYPES } from './opticplus-cards'
 import { OPTITECH_CARD_TYPES } from './optitech-cards'
 // @ts-nocheck
 import { apiClient } from './api-client'
-import { ExamComponentType } from './exam-field-mappings'
+import { hasTabContent, type ExamComponentType } from './exam-field-mappings'
 import { normalizeNpcExamData } from './npc-compatibility'
 import { normalizeMaddoxRodExamData } from './maddox-compatibility'
 import { PrismAxisCompatibility } from './prism-axis-compatibility'
@@ -159,12 +159,7 @@ export class ExamComponentRegistry {
                 if (fixedData.__deleted) {
                   continue
                 }
-                const meaningfulFields = ['deviation_type','deviation_direction','fv_1','fv_2','nv_1','nv_2']
-                const hasContent = meaningfulFields.some(f => {
-                  const v = (fixedData as any)[f]
-                  return v !== undefined && v !== null && String(v).trim() !== ''
-                })
-                if (!hasContent) {
+                if (!hasTabContent(fixedData)) {
                   continue
                 }
               }
@@ -174,16 +169,7 @@ export class ExamComponentRegistry {
                 if (fixedData.__deleted) {
                   continue
                 }
-                const meaningfulFields = [
-                  'r_sph', 'r_cyl', 'r_ax', 'r_pris', 'r_base', 'r_va', 'r_ad', 'r_j',
-                  'l_sph', 'l_cyl', 'l_ax', 'l_pris', 'l_base', 'l_va', 'l_ad', 'l_j',
-                  'comb_va', 'comb_j'
-                ]
-                const hasContent = meaningfulFields.some(f => {
-                  const v = (fixedData as any)[f]
-                  return v !== undefined && v !== null && String(v).trim() !== ''
-                })
-                if (!hasContent) {
+                if (!hasTabContent(fixedData)) {
                   continue
                 }
               }
@@ -210,6 +196,15 @@ export const examComponentRegistry = new ExamComponentRegistry()
 
 // Register all exam components with UI configuration only
 // Note: Components will be imported dynamically when needed
+// Saving drops cards that are not registered here. To retire a card from the layout editor,
+// set showInLayoutEditor to false: layouts that already contain it still need it saved.
+
+examComponentRegistry.register('old-ref', {
+  name: 'רפרנס ישן',
+  component: () => import('../components/exam/OldRefTab'),
+  order: 1,
+  showInLayoutEditor: false
+})
 
 examComponentRegistry.register('old-refraction', {
   name: 'רפרקציה ישנה',
@@ -251,6 +246,13 @@ examComponentRegistry.register('final-prescription', {
   component: () => import('../components/exam/FinalPrescriptionTab'),
   order: 7,
   showInLayoutEditor: true
+})
+
+examComponentRegistry.register('compact-prescription', {
+  name: 'מרשם קומפקטי',
+  component: () => import('../components/exam/CompactPrescriptionTab'),
+  order: 8,
+  showInLayoutEditor: false
 })
 
 examComponentRegistry.register('retinoscop', {

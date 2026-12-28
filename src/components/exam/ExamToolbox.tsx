@@ -307,12 +307,8 @@ export function createToolboxActions(
     const targetData = getDataByType(targetType, targetKey) || { layout_instance_id: 0 }
     const targetChangeHandler = getChangeHandlerByType(targetType, targetKey)
     if (!sourceData || !targetChangeHandler) return
-    const copiedData = ExamFieldMapper.copyData(sourceData, targetData, sourceType, targetType)
-    Object.entries(copiedData).forEach(([key, value]) => {
-      if (key !== 'id' && key !== 'layout_instance_id' && value !== undefined) {
-        targetChangeHandler(key, String(value))
-      }
-    })
+    ExamFieldMapper.copyChanges(sourceData, targetData, sourceType, targetType)
+      .forEach(([field, value]) => targetChangeHandler(field, value))
   }
 
   const copyToRight = (sourceType: ExamComponentType, targetType: ExamComponentType, sourceKey?: string, targetKey?: string) => {
@@ -321,12 +317,8 @@ export function createToolboxActions(
     const targetData = getDataByType(targetType, targetKey)
     const targetChangeHandler = getChangeHandlerByType(targetType, targetKey)
     if (!sourceData || !targetData || !targetChangeHandler) return
-    const copiedData = ExamFieldMapper.copyData(sourceData, targetData, sourceType, targetType)
-    Object.entries(copiedData).forEach(([key, value]) => {
-      if (key !== 'id' && key !== 'layout_instance_id' && value !== undefined) {
-        targetChangeHandler(key, String(value))
-      }
-    })
+    ExamFieldMapper.copyChanges(sourceData, targetData, sourceType, targetType)
+      .forEach(([field, value]) => targetChangeHandler(field, value))
   }
 
   const copyToBelow = (sourceType: ExamComponentType, targetType: ExamComponentType, sourceKey?: string, targetKey?: string) => {
