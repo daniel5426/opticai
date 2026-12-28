@@ -1674,9 +1674,12 @@ class ApiClient {
       barcode?: string;
       includeArchived?: boolean;
       stockableOnly?: boolean;
+      /** Only the first matches, instead of every page. */
+      limit?: number;
     },
   ) {
     const params = new URLSearchParams({ clinic_id: String(clinicId) });
+    if (options?.limit) params.set("limit", String(options.limit));
     if (options?.orderId) { params.set("order_id", String(options.orderId)); params.set("order_kind", options.orderKind ?? "regular"); }
     if (options?.category) params.set("category", options.category);
     if (options?.search) params.set("search", options.search);
@@ -1689,7 +1692,7 @@ class ApiClient {
       const response = await this.request<{ items: CatalogVariant[]; total: number; clinic_id: number; has_more?: boolean }>("/inventory/variants?" + params.toString());
       if (response.error || !response.data) return response;
       items.push(...response.data.items);
-      if (!response.data.has_more) return { ...response, data: { ...response.data, items, total: items.length } };
+      if (!response.data.has_more || options?.limit) return { ...response, data: { ...response.data, items, total: items.length } };
     }
   }
 

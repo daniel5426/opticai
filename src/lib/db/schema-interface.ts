@@ -807,6 +807,7 @@ export interface BillingPayment {
 }
 
 export interface OrderLineItem {
+  source_entry_id?: number | null;
   source_slot?: string | null;
   id?: number;
   billings_id: number;

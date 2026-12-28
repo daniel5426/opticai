@@ -1,5 +1,6 @@
 import { getExamPageData, getExamsByClientId } from "@/lib/db/exams-db";
 import { getOrdersByClientId } from "@/lib/db/orders-db";
+import { isProductsOrder } from "@/lib/products-order";
 import type { OpticalExam, Order } from "@/lib/db/schema-interface";
 import {
   extractAdditionAddSourcesFromExamPageData,
@@ -83,7 +84,7 @@ export function prescriptionSummary(block: Record<string, any>): string {
 /** The client's orders of a kind, newest first. */
 export async function loadOrders(clientId: number, kind: PrescriptionKind): Promise<Order[]> {
   return (await getOrdersByClientId(clientId))
-    .filter((order) => isContactOrder(order) === (kind === "contact"))
+    .filter((order) => isContactOrder(order) === (kind === "contact") && !isProductsOrder(order))
     .sort((a, b) => String(b.order_date || "").localeCompare(String(a.order_date || "")) || (b.id || 0) - (a.id || 0));
 }
 

@@ -5,7 +5,7 @@ import type {
   OrderExportKind,
   RegularOrderPrintModel,
 } from "./types";
-import { buildOrderForm, summaryLabelColumn, type FormBlock, type FormPair, type FormValue, type OrderForm } from "./order-form";
+import { buildOrderForm, orderFileLabel, summaryLabelColumn, type FormBlock, type FormPair, type FormValue, type OrderForm } from "./order-form";
 
 
 function htmlText(value?: string | number | null): string {
@@ -23,7 +23,7 @@ function buildPdfFileName(
   data: RegularOrderPrintModel | ContactOrderPrintModel,
 ) {
   const parts = [
-    kind === "contact" ? "הזמנת_עדשות_מגע" : "הזמנה_רגילה",
+    orderFileLabel(kind, data),
     data.client_name,
     data.order_number,
   ].filter(Boolean);

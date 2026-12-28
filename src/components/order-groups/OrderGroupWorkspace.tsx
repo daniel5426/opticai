@@ -22,6 +22,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { UnsavedChangesDialog } from '@/components/unsaved-changes-dialog';
 import { OrderField } from '@/components/orders/layout/OrderSheet';
 import { lensDetailsMatch } from '@/components/orders/regular/types';
+import { ProductsOrderEntry } from './ProductsOrderEntry';
+import { isProductsOrder, newOrderKind, PRODUCTS_ORDER_TYPE, type NewOrderKind } from '@/lib/products-order';
 import { OrderGroupPanelSkeleton, OrderGroupTabs, OrderGroupToolbar } from './OrderGroupChrome';
 import { useKeyboardSave } from "@/hooks/shared/useKeyboardSave";
 import { useUnsavedChanges } from '@/hooks/shared/useUnsavedChanges';
@@ -94,7 +96,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  const [removed,setRemoved]=useState<number[]>([]);const [snapshots,setSnapshots]=useState<Record<string,string>>({});
  const [editing,setEditing]=useState(props.mode==='new');const [loading,setLoading]=useState(true);const [problem,setProblem]=useState<Problem|null>(null);const [loadFailed,setLoadFailed]=useState(false);
  const billingOpen=clientSidebarOpen&&panelMode==='billing';
- const [pendingKind,setPendingKind]=useState<OrderKind|null>(null);const [removing,setRemoving]=useState<DraftEntry|null>(null);
+ const [pendingKind,setPendingKind]=useState<NewOrderKind|null>(null);const [removing,setRemoving]=useState<DraftEntry|null>(null);
  const [printing,setPrinting]=useState(false);
  const messagesEnabled=useClientMessagesEnabled();const [notifying,setNotifying]=useState<NotifyTarget|null>(null);const latestMessage=useLatestOrderMessages(entries.map(entry=>({kind:entry.kind,id:entry.order.id})));
  const handles=useRef(new Map<string,EntryHandle>());const pendingBaseline=useRef(false);const stateRef=useRef({group,entries,billing,lines,snapshots,payerId});stateRef.current={group,entries,billing,lines,snapshots,payerId};
@@ -133,6 +135,11 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
   const requested=next.find(entry=>entry.id===preferEntry)||next.find(entry=>entry.order.client_id===contextClientId)||next[0];setActive(requested?.key||'');
   guard.baselineInitializedRef.current=false;pendingBaseline.current=true;
  },[contextClientId]);
+ const newEntry=(choice:NewOrderKind,client:Client,clinicId?:number)=>{
+  const kind:OrderKind=choice==='contact'?'contact':'regular';
+  const type=choice==='products'?PRODUCTS_ORDER_TYPE:t(choice==='contact'?'orderGroupContact':'orderGroupGlasses');
+  return{client,kind,order:{client_id:client.id,clinic_id:clinicId,type,order_date:new Date().toLocaleDateString('en-CA'),user_id:currentUser?.id}};
+ };
  const loadGeneration=useRef(0);
  const load=useCallback(async(force=false)=>{
   if(!force&&stateRef.current.group&&routeOrder===`group-${stateRef.current.group.id}`&&stateRef.current.entries.some(entry=>entry.client.id===contextClientId))return;
@@ -154,8 +161,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
     const client=currentClient?.id===contextClientId?currentClient:await getClientById(contextClientId);
     if(stale())return;
     if(!client)throw new Error('orderGroupClientMissing');
-    const kind:OrderKind=search.type==='contact'?'contact':'regular';
-    setEntries([{key:'initial',client,kind,position:0,order:{client_id:client.id,clinic_id:currentClinic?.id,type:kind==='contact'?t('orderGroupContact'):t('orderGroupGlasses'),order_date:new Date().toLocaleDateString('en-CA'),user_id:currentUser?.id}}]);
+    setEntries([{key:'initial',position:0,...newEntry(newOrderKind(search.type),client,currentClinic?.id)}]);
     setActive('initial');setEditing(true);
    }
   }catch(reason){if(!stale()){setLoadFailed(true);setProblem({key:hasCode(reason,'orderGroupImportPending')?'orderGroupImportPending':'orderGroupLoadError'})}}finally{if(!stale())setLoading(false)}
@@ -202,6 +208,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
   if(entries.some(entry=>!handles.current.get(entry.key)?.ready)){toast.error(t("orderGroupWait"));return;}
   const drafts=entries.map((entry,index)=>{const handle=handles.current.get(entry.key);if(!handle?.ready)throw new Error('orderGroupWait');return{...handle.serialize(),id:entry.id,position:index}});
   if(drafts.some(entry=>!entry.order.type)){toast.error(t('orderGroupChooseType'));return}
+  if(entries.some(entry=>!entry.id&&isProductsOrder(entry.order)&&!lines.some(line=>line.source_client_key===entry.key))){toast.error(t('productsOrder.needsProduct'));return}
   const requestGeneration=loadGeneration.current;
   const billingLines=settleLineAmounts(lines,billingOf(savedBilling.current).lines);
   guard.setIsSaveInFlight(true);setProblem(null);
@@ -239,7 +246,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  useKeyboardSave({enabled:editing&&!loading,isSaving:guard.isSaveInFlight,canSave:editable,onSave:save});
  const addClient=async(clientId:number)=>{
   const kind=pendingKind;setPendingKind(null);if(!kind)return;
-  try{const client=await getClientById(clientId);if(!client)throw new Error();const key=crypto.randomUUID();setEntries(previous=>[...previous,{key,client,kind,position:previous.length,order:{client_id:client.id,clinic_id:group?.clinic_id||currentClinic?.id,type:kind==='contact'?t('orderGroupContact'):t('orderGroupGlasses'),order_date:new Date().toLocaleDateString('en-CA'),user_id:currentUser?.id}}]);setActive(key);setEditing(true)}catch{toast.error(t('orderGroupClientMissing'))}
+  try{const client=await getClientById(clientId);if(!client)throw new Error();const key=crypto.randomUUID();setEntries(previous=>[...previous,{key,position:previous.length,...newEntry(kind,client,group?.clinic_id||currentClinic?.id)}]);setActive(key);setEditing(true)}catch{toast.error(t('orderGroupClientMissing'))}
  };
  const remove=()=>{if(!removing)return;if(removing.id)setRemoved(previous=>[...previous,removing.id!]);setEntries(previous=>previous.filter(entry=>entry.key!==removing.key));if(active===removing.key)setActive(entries.find(entry=>entry.key!==removing.key)?.key||'');setRemoving(null)};
  // Payments save immediately, so while editing they adjust the draft without touching its other unsaved changes.
@@ -345,6 +352,13 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  const activeEntry=entries.find(entry=>entry.key===active);
  const removeLine=(id:number)=>setLines(previous=>{const line=previous.find(item=>item.id===id);if(line?.source_client_key&&line.source_slot)suppressed.current.add(`${line.source_client_key}:${line.source_slot}`);return previous.filter(item=>item.id!==id)});
 
+ const billingProps={discountClinicId:group?.clinic_id||currentClinic?.id,billingFormData:billing,setBillingFormData:setBilling,orderLineItems:lines,setOrderLineItems:setLines as any,compactDisabled:loading||guard.isSaveInFlight||billingSaving,canPay:editable&&Boolean(group)&&!guard.isSaveInFlight&&!billingSaving&&!orderSavePending(),paymentAdapter,
+  terminalChargeDisabled:billingDirty||payerId!==group?.payer_client_id,
+  onTerminalPaymentChange:()=>{if(group)void refreshPayments().catch(()=>toast.error(t('orderGroupPaymentHistoryError')))},
+  handleDeleteOrderLineItem:removeLine};
+ // A products order on its own shows the whole invoice in its page, so it needs no billing panel.
+ const soleProducts=entries.length===1&&isProductsOrder(entries[0].order);
+
  // The header keeps 'orders' highlighted until the unsaved-changes prompt lets the client tab open.
  const openClientTab=(tab:string)=>{if(tab!=='orders')guard.handleNavigationAttempt(()=>navigate({to:'/clients/$clientId',params:{clientId:String(contextClientId)},search:{tab}}))};
  return <><SiteHeader title={t('clients')} backLink="/clients" clientBackLink={`/clients/${contextClientId}`} examInfo={<span>{t('orderGroupTitle')}</span>} hasUnsavedChanges={guard.hasUnsavedChanges} tabs={{activeTab:'orders',onTabChange:openClientTab}}/>
@@ -352,22 +366,19 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  <div className={workspaceColumnClassName}>
  <div className="flex shrink-0 items-end gap-3">
  <OrderGroupTabs entries={tabEntries} activeKey={active} editing={editing&&!guard.isSaveInFlight} addDisabled={loading||!editable||guard.isSaveInFlight} direction={direction} onSelect={setActive} onReorder={reorder} onRemove={key=>setRemoving(entries.find(entry=>entry.key===key)||null)} onMetadataChange={(key,patch)=>handles.current.get(key)?.setMetadata(patch as Record<string, unknown>)} onAdd={setPendingKind}/>
- <SaveStatus hideSaved state={saveController.state==='conflict'?'clean':saveController.state} onRetry={()=>void save()}/><OrderGroupToolbar notify={activeEntry?.order.id?<NotifyClientButton key={activeEntry.key} kind={activeEntry.kind} orderId={activeEntry.order.id} latest={latestMessage(activeEntry.kind,activeEntry.order.id)} variant="outline" size="icon"/>:undefined} direction={direction} printDisabled={!group||!entries.length} printBlockedReason={guard.hasUnsavedChanges?t('orderGroupSaveBeforePrint'):undefined} printing={printing} onPrint={all=>void print(all)} onExportWord={()=>void exportWord()} billingOpen={billingOpen} billingDisabled={loading} onToggleBilling={()=>{if(billingOpen)closeSidebar();else openBillingPanel()}} editing={editing} saving={guard.isSaveInFlight} editDisabled={loading||!editable||(editing&&billingSaving)||loadFailed} onEditOrSave={()=>{if(editing)void save();else setEditing(true)}}/>
+ <SaveStatus hideSaved state={saveController.state==='conflict'?'clean':saveController.state} onRetry={()=>void save()}/><OrderGroupToolbar notify={activeEntry?.order.id?<NotifyClientButton key={activeEntry.key} kind={activeEntry.kind} orderId={activeEntry.order.id} latest={latestMessage(activeEntry.kind,activeEntry.order.id)} variant="outline" size="icon"/>:undefined} direction={direction} printDisabled={!group||!entries.length} printBlockedReason={guard.hasUnsavedChanges?t('orderGroupSaveBeforePrint'):undefined} printing={printing} onPrint={all=>void print(all)} onExportWord={()=>void exportWord()} billingOpen={billingOpen} billingDisabled={loading} onToggleBilling={soleProducts&&!billingOpen?undefined:()=>{if(billingOpen)closeSidebar();else openBillingPanel()}} editing={editing} saving={guard.isSaveInFlight} editDisabled={loading||!editable||(editing&&billingSaving)||loadFailed} onEditOrSave={()=>{if(editing)void save();else setEditing(true)}}/>
  </div>
  <div data-order-surface className={cn(workspaceSurfaceClassName,entries[0]?.key===active&&'rounded-ss-none')} style={{scrollbarWidth:'none'}}>
  {problem&&<div role="alert" className="flex shrink-0 items-center justify-between gap-3 border-b border-destructive/20 bg-destructive/5 px-4 py-2 text-sm text-destructive"><span>{t(problem.key,problem.values)}</span><Button variant="ghost" size="sm" onClick={()=>guard.handleNavigationAttempt(()=>void load(true))}>{t('orderGroupReload')}</Button></div>}
  {!loading&&editable&&activeEntry&&(!group||group.opened_date?.slice(0,10)===new Date().toLocaleDateString('en-CA'))&&<OffersQuestion key={`offers-${activeEntry.client.id}`} clientId={activeEntry.client.id!}/>}
  {loading?<OrderGroupPanelSkeleton/>:entries.length?entries.map(entry=><div key={entry.key} hidden={active!==entry.key} id={`order-panel-${entry.key}`} aria-labelledby={`order-tab-${entry.key}`} role="tabpanel">
- <LegacyOrderDetailPage mode={entry.order.id?'view':'new'} clientId={String(entry.client.id)} orderId={entry.order.id?.toString()} examId={entry.key==='initial'?props.examId:undefined} workspace={entryWorkspaces.get(entry.key)!}/>
+ {isProductsOrder(entry.order)?<ProductsOrderEntry workspace={entryWorkspaces.get(entry.key)!} clinicId={group?.clinic_id||currentClinic?.id} sole={soleProducts} billing={billingProps}/>:<LegacyOrderDetailPage mode={entry.order.id?'view':'new'} clientId={String(entry.client.id)} orderId={entry.order.id?.toString()} examId={entry.key==='initial'?props.examId:undefined} workspace={entryWorkspaces.get(entry.key)!}/>}
  </div>):<div className="flex flex-1 flex-col items-center justify-center gap-3 py-16 text-center"><span className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground"><Plus className="size-5"/></span><p className="text-sm text-muted-foreground">{t('orderGroupEmpty')}</p></div>}
  </div></div>
  {billingOpen&&panelHost&&createPortal(<>
  <div className="flex h-12 shrink-0 items-center justify-center px-12"><h2 className="text-sm font-medium">{t('orderGroupBilling')}</h2></div>
  <div className="shrink-0 px-4 pb-4"><OrderField label={t('orderGroupPayer')}><Select dir={direction} disabled={!editable||loading||guard.isSaveInFlight||billingSaving} value={String(payerId)} onValueChange={value=>value==='other'?setPayerPicker(true):void saveBilling(undefined,undefined,Number(value))}><SelectTrigger aria-label={t('orderGroupPayer')}><SelectValue/></SelectTrigger><SelectContent>{payerOptions.map(client=><SelectItem key={client.id} value={String(client.id)}>{clientFullName(client)}</SelectItem>)}<SelectItem value="other">{t('orderGroupOtherPayer')}</SelectItem></SelectContent></Select></OrderField></div>
- <BillingTab compact discountClinicId={group?.clinic_id||currentClinic?.id} billingFormData={billing} setBillingFormData={setBilling} orderLineItems={lines} setOrderLineItems={setLines as any} isEditing={editable} compactDisabled={loading||guard.isSaveInFlight||billingSaving} onSaveBilling={saveBilling} canPay={editable&&Boolean(group)&&!guard.isSaveInFlight&&!billingSaving&&!orderSavePending()} paymentAdapter={paymentAdapter}
- terminalChargeDisabled={billingDirty||payerId!==group?.payer_client_id}
- onTerminalPaymentChange={()=>{if(group)void refreshPayments().catch(()=>toast.error(t('orderGroupPaymentHistoryError')))}}
- handleDeleteOrderLineItem={removeLine}/>
+ <BillingTab compact {...billingProps} isEditing={editable} onSaveBilling={saveBilling}/>
  </>,panelHost)}
  </div></ClientSpaceLayout>
  <ClientSelectModal isOpen={pendingKind!==null||payerPicker} onClose={()=>{setPendingKind(null);setPayerPicker(false)}} onClientSelect={id=>{if(payerPicker){setPayerPicker(false);void getClientById(id).then(client=>{if(client){setOtherPayers(previous=>[...previous,client]);void saveBilling(undefined,undefined,id)}}).catch(()=>toast.error(t('orderGroupClientMissing')))}else void addClient(id)}} preferredClient={currentClient||entries.find(entry=>entry.client.id===contextClientId)?.client||group?.clients.find(client=>client.id===contextClientId)}/>

@@ -1,6 +1,6 @@
 import i18n from "@/localization/i18n";
 import type { Letterhead } from "@/lib/print/letterhead";
-import type { ContactOrderPrintModel, OrderExportKind, RegularOrderPrintModel } from "./types";
+import type { ContactOrderPrintModel, OrderExportKind, ProductsPrintModel, RegularOrderPrintModel } from "./types";
 
 /**
  * The printed order: a light one-page form with hairlines instead of boxes, showing only what the order holds.
@@ -137,6 +137,33 @@ function regularForm(data: RegularOrderPrintModel, includeBilling: boolean): For
   ];
 }
 
+/** A products order: what was bought, what was paid and what is left, with nothing clinical. */
+function productsForm(data: RegularOrderPrintModel, products: ProductsPrintModel, includeBilling: boolean): FormBlock[] {
+  return [
+    clientBox(data),
+    { type: "info", pairs: [["תאריך", data.order_date]] },
+    {
+      type: "grid",
+      title: "מוצרים",
+      labels: ["תיאור", "כמות", "מחיר", "הנחה", 'סה"כ'],
+      rows: includeBilling ? products.invoice_rows : products.rows,
+      widths: [45, 10, 14, 17, 14],
+      allColumns: true,
+    },
+    ...(includeBilling ? [
+      { type: "grid" as const, title: "תשלומים", labels: ["תאריך", "סוג", "סכום"], rows: products.payments, widths: [34, 33, 33] },
+      {
+        type: "charges" as const,
+        pairs: ([
+          ...(products.discount ? [["סכום ביניים", products.subtotal], ["הנחה", products.discount]] : []),
+          ['סה"כ', data.total_price], ["התקבל", data.amount_paid], ["יתרה", data.balance_due], ["סטטוס תשלום", data.payment_status],
+        ]) as FormPair[],
+      },
+    ] : []),
+    { type: "notes", notes: [["הערות", data.clinic_notes]] },
+  ];
+}
+
 function contactForm(data: ContactOrderPrintModel, includeBilling: boolean): FormBlock[] {
   return [
     clientBox(data),
@@ -181,6 +208,11 @@ function contactForm(data: ContactOrderPrintModel, includeBilling: boolean): For
   ];
 }
 
+export const productsOf = (data: OrderData) => "products" in data ? data.products : undefined;
+
+/** The order's part of the exported file's name. */
+export const orderFileLabel = (kind: OrderExportKind, data: OrderData) =>
+  kind === "contact" ? "הזמנת_עדשות_מגע" : productsOf(data) ? "הזמנת_מוצרים" : "הזמנה_רגילה";
 
 /** A block without its empty pairs and columns; null when nothing is left to show. */
 function trimmed(block: FormBlock): FormBlock | null {
@@ -203,11 +235,13 @@ function trimmed(block: FormBlock): FormBlock | null {
 }
 
 export function buildOrderForm(kind: OrderExportKind, data: OrderData, includeBilling = true): OrderForm {
+  const products = productsOf(data);
   const blocks = kind === "contact"
     ? contactForm(data as ContactOrderPrintModel, includeBilling)
+    : products ? productsForm(data as RegularOrderPrintModel, products, includeBilling)
     : regularForm(data as RegularOrderPrintModel, includeBilling);
   return {
-    title: kind === "contact" ? "הזמנת עדשות מגע" : "הזמנת משקפיים",
+    title: kind === "contact" ? "הזמנת עדשות מגע" : products ? "הזמנת מוצרים" : "הזמנת משקפיים",
     number: data.order_number,
     clinic: data.clinic_info || data.clinic_name,
     printDate: printDate(),

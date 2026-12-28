@@ -1,5 +1,5 @@
 import { saveAs } from "file-saver";
-import { buildOrderForm } from "./order-form";
+import { buildOrderForm, orderFileLabel } from "./order-form";
 import { orderFormDocx } from "./render-order-word";
 import type {
   ContactOrderPrintModel,
@@ -12,7 +12,7 @@ function buildFileName(
   data: RegularOrderPrintModel | ContactOrderPrintModel,
 ) {
   const parts = [
-    kind === "contact" ? "הזמנת_עדשות_מגע" : "הזמנה_רגילה",
+    orderFileLabel(kind, data),
     data.client_name,
     data.order_number,
   ].filter(Boolean);

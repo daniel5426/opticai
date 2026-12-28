@@ -6,7 +6,7 @@ import { printHtml } from '@/lib/pdf-exporter';
 
 export async function printOrderGroup(entries: GroupEntry[]) {
   if (!entries.length) throw new Error('No saved orders to print');
-  const contexts = await Promise.all(entries.map(entry => loadOrderExportContext({orderId:entry.order.id,kind:entry.kind})));
+  const contexts = await Promise.all(entries.map(entry => loadOrderExportContext({orderId:entry.order.id,kind:entry.kind}).then(context=>({...context,entryId:entry.id}))));
   const documents = contexts.map((context,index) => {
     const data=context.kind==='regular'?buildRegularOrderPrintModel(context):buildContactOrderPrintModel(context);
     return new DOMParser().parseFromString(renderOrderPdfHtml({kind:context.kind,data,includeBilling:index===contexts.length-1}),'text/html');

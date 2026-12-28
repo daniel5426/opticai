@@ -8,6 +8,7 @@ import { cn } from "@/utils/tailwind";
 import { OrderField, OrderSegmented } from "./layout/OrderSheet";
 import { clientFullName } from "@/lib/client-name";
 import { importedOrderName } from "@/lib/opticplus-cards";
+import { isProductsOrder } from "@/lib/products-order";
 
 export interface OrderMetaValues {
   type?: string;
@@ -82,10 +83,11 @@ interface OrderMetaFieldsProps {
 export function OrderMetaFields({ values, editing, onChange, className }: OrderMetaFieldsProps) {
   const { t } = useTranslation();
   const { direction } = useAppLocale();
+  const products = isProductsOrder(values);
 
   return (
     <div className={cn("grid gap-3", className)} dir={direction}>
-        <OrderField label={t("orderWorkspace.orderType")}>
+        {!products && <OrderField label={t("orderWorkspace.orderType")}>
           <LookupSelect
             ariaLabel={t("orderWorkspace.orderType")}
             dir={direction}
@@ -96,7 +98,7 @@ export function OrderMetaFields({ values, editing, onChange, className }: OrderM
             disabled={!editing}
             onChange={(type) => onChange({ type })}
           />
-        </OrderField>
+        </OrderField>}
         <OrderField label={t("orderGroupDate")}>
           <DateInput
             name="order_date"
@@ -106,7 +108,7 @@ export function OrderMetaFields({ values, editing, onChange, className }: OrderM
             onChange={(event) => onChange({ order_date: event.target.value })}
           />
         </OrderField>
-        <OrderField label={t("orderGroupExaminer")}>
+        {!products && <><OrderField label={t("orderGroupExaminer")}>
           <UserSelect
             placeholder=""
             dir={direction}
@@ -130,7 +132,7 @@ export function OrderMetaFields({ values, editing, onChange, className }: OrderM
               { value: "L", label: t("orderGroupLeftEye") },
             ]}
           />
-        </OrderField>
+        </OrderField></>}
     </div>
   );
 }

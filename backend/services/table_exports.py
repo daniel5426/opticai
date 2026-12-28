@@ -72,7 +72,7 @@ class ExportRequest(BaseModel):
             key, _, direction = self.sort.rpartition('_')
             if key not in SORTS[self.table] or direction not in ('asc', 'desc'):
                 raise ValueError('tableExport.invalidRequest')
-        enums = {'gender': ('all', 'זכר', 'נקבה'), 'kind': ('all', 'regular', 'contact'),
+        enums = {'gender': ('all', 'זכר', 'נקבה'), 'kind': ('all', 'regular', 'contact', 'products'),
             'date_scope': ('all', 'today', 'upcoming', 'past'), 'urgency_level': ('all', 'routine', 'urgent', 'emergency'),
             'file_category': ('all', 'image', 'document', 'video', 'audio', 'archive', 'other'),
             'category': ('all', 'frame', 'contact_lens'), 'visibility': ('all', 'active', 'archived')}

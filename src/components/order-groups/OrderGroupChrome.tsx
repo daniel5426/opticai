@@ -1,6 +1,6 @@
 import React, { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Edit, Eye, FileText, Glasses, Loader2, MoreVertical, Plus, Printer, Receipt, Save } from "lucide-react";
+import { Edit, Eye, FileText, Glasses, Loader2, MoreVertical, Package, Plus, Printer, Receipt, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { OrderSheetSkeleton } from "@/components/orders/OrderSheetSkeleton";
 import {
@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { Client } from "@/lib/db/schema-interface";
-import type { OrderKind } from "@/lib/order-groups";
+import type { NewOrderKind } from "@/lib/products-order";
 import { OrderMetaFields, type OrderMetaValues } from "@/components/orders/OrderMetaStrip";
 import { formatIsoDate } from "@/lib/iso-date";
 import { toast } from "sonner";
@@ -35,7 +35,7 @@ interface OrderGroupTabsProps {
   onReorder: (from: string, to: string) => void;
   onRemove: (key: string) => void;
   onMetadataChange: (key: string, patch: Partial<OrderMetaValues>) => void;
-  onAdd: (kind: OrderKind) => void;
+  onAdd: (kind: NewOrderKind) => void;
 }
 
 const initialsOf = (client: Client) =>
@@ -198,6 +198,10 @@ export function OrderGroupTabs({
             <Eye className="size-4" />
             {t("orderGroupContact")}
           </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onAdd("products")}>
+            <Package className="size-4" />
+            {t("orderGroupProducts")}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
@@ -217,7 +221,8 @@ interface OrderGroupToolbarProps {
   onExportWord?: () => void;
   billingOpen: boolean;
   billingDisabled: boolean;
-  onToggleBilling: () => void;
+  /** Left out where the order itself shows its billing. */
+  onToggleBilling?: () => void;
   editing: boolean;
   saving: boolean;
   editDisabled: boolean;
@@ -286,7 +291,7 @@ export function OrderGroupToolbar({
         </DropdownMenuContent>
       </DropdownMenu>
       )}
-      <Button
+      {onToggleBilling && <Button
         variant={billingOpen ? "secondary" : "outline"}
         size="icon"
         disabled={billingDisabled}
@@ -296,7 +301,7 @@ export function OrderGroupToolbar({
         onClick={onToggleBilling}
       >
         <Receipt className="size-4" />
-      </Button>
+      </Button>}
       <Button
         variant={editing ? "default" : "outline"}
         size="icon"
