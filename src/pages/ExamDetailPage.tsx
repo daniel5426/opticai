@@ -120,6 +120,7 @@ import {
   type OrderGlassesType,
 } from "@/lib/addition-add-sources";
 import { ExamOrderMenu } from "@/components/exam/ExamOrderMenu";
+import { fillOldRefractionTab, oldRefractionFromOrder } from "@/lib/old-refraction-source";
 import { buildFullDataLayoutDataFromExamData } from "./exam-detail/imported-layout";
 
 function makeImportedExamView(data: Record<string, any>, instanceId: number, softoptic: boolean) {
@@ -1134,107 +1135,17 @@ function ExamForm({
         });
 
         const latestOrder = sortedOrders[0];
-        if (!latestOrder.order_data) return;
+        const fill = oldRefractionFromOrder(latestOrder);
+        if (!fill) return;
 
-        const isContact =
-          latestOrder.type === "עדשות מגע" || (latestOrder as any).__contact;
-        let orderDataRaw = latestOrder.order_data || {};
-        if (typeof orderDataRaw === "string") {
-          try {
-            orderDataRaw = JSON.parse(orderDataRaw);
-          } catch (e) {}
-        }
-        const orderData = orderDataRaw as Record<string, any>;
-
-        let sourceData: any = {};
-        if (isContact) {
-          sourceData =
-            orderData["contact-lens-exam"] &&
-            Object.keys(orderData["contact-lens-exam"]).length > 0
-              ? orderData["contact-lens-exam"]
-              : orderData["final-prescription"] &&
-                  Object.keys(orderData["final-prescription"]).length > 0
-                ? orderData["final-prescription"]
-                : orderData;
-        } else {
-          sourceData =
-            orderData["final-prescription"] &&
-            Object.keys(orderData["final-prescription"]).length > 0
-              ? orderData["final-prescription"]
-              : orderData["contact-lens-exam"] &&
-                  Object.keys(orderData["contact-lens-exam"]).length > 0
-                ? orderData["contact-lens-exam"]
-                : orderData;
-        }
-
-        setExamFormData((prev) => {
-          const nextState = { ...prev };
-          let changed = false;
-
-          Object.keys(computedOldRefractionTabs).forEach((cardId) => {
-            // Find existing tabs in PREV state to ensure we target the correct one
-            const prefix = `old-refraction-${cardId}-`;
-            const tabKeys = Object.keys(prev).filter((k) =>
-              k.startsWith(prefix),
-            );
-
-            if (tabKeys.length === 0) return;
-
-            // Sort by tab_index to find the first/default tab
-            tabKeys.sort((a, b) => {
-              const idxA = prev[a]?.tab_index ?? 0;
-              const idxB = prev[b]?.tab_index ?? 0;
-              return idxA - idxB;
-            });
-
-            const targetKey = tabKeys[0];
-            const prevTab = prev[targetKey] || {};
-            const nextTab = { ...prevTab };
-
-            if (nextTab.layout_instance_id == null) {
-              nextTab.layout_instance_id = activeInstanceId;
-            }
-
-            const updateFieldRaw = (key: string, value: any) => {
-              if (value !== undefined && value !== null) {
-                nextTab[key] = String(value);
-                changed = true;
-              }
-            };
-
-            ["r_sph", "l_sph", "r_cyl", "l_cyl", "r_ax", "l_ax"].forEach(
-              (key) => {
-                updateFieldRaw(key, sourceData[key]);
-              },
-            );
-
-            if (!isContact) {
-              ["r_pris", "l_pris", "r_base", "l_base"].forEach((key) => {
-                updateFieldRaw(key, sourceData[key]);
-              });
-            }
-
-            if (isContact) {
-              if (sourceData["r_read_ad"] !== undefined)
-                updateFieldRaw("r_ad", sourceData["r_read_ad"]);
-              if (sourceData["l_read_ad"] !== undefined)
-                updateFieldRaw("l_ad", sourceData["l_read_ad"]);
-            } else {
-              ["r_ad", "l_ad"].forEach((key) => {
-                updateFieldRaw(key, sourceData[key]);
-              });
-            }
-
-            if (changed) {
-              nextState[targetKey] = nextTab;
-            }
-          });
-
-          if (changed) {
-            return nextState;
-          }
-          return prev;
-        });
+        setExamFormData((prev) =>
+          Object.keys(computedOldRefractionTabs).reduce((next, cardId) => {
+            const [firstTab] = getTabsForCard(next, "old-refraction", cardId);
+            if (!firstTab || !next[`old-refraction-${cardId}-${firstTab.id}`]) return next;
+            return fillOldRefractionTab(next, cardId, firstTab.id, fill,
+              { key: `order-${latestOrder.id}`, date: latestOrder.order_date || "" }, activeInstanceId);
+          }, prev),
+        );
       } catch (error) {
         console.error("Failed to auto-import order data", error);
       }
@@ -2005,6 +1916,13 @@ function ExamForm({
     [clientId, exam?.id, handleNavigationAttempt, navigate],
   );
 
+  const openExam = (id: number) => {
+    if (isSaveInFlight) return;
+    handleNavigationAttempt(() => {
+      navigate({ to: "/clients/$clientId/exams/$examId", params: { clientId: String(clientId), examId: String(id) } });
+    });
+  };
+
   const openRegularOrderFromCurrentExam = useCallback(
     (addType: OrderGlassesType) => {
       if (!exam?.id) return;
@@ -2133,7 +2051,7 @@ function ExamForm({
       <SiteHeader
         title={t("clients")}
         backLink="/clients"
-        examInfo={<ExamBreadcrumbFields detailProps={detailPropsWithOverrides} />}
+        examInfo={<ExamBreadcrumbFields detailProps={detailPropsWithOverrides} onOpenExam={openExam} />}
         hasUnsavedChanges={hasUnsavedChanges}
         tabs={{ activeTab, onTabChange: handleTabChange }}
       />

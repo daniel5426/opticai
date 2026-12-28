@@ -107,6 +107,8 @@ import { v4 as uuidv4 } from "uuid";
 import { ExamDetailsCard } from "@/components/exam/ExamDetailsCard";
 import { NotesCard } from "@/components/ui/notes-card";
 import { PrescriptionSourceModal } from "@/components/exam/PrescriptionSourceModal";
+import { OldRefractionStepper } from "@/components/exam/OldRefractionStepper";
+import { fillOldRefractionTab, oldRefractionAddition, oldRefractionFromOrder } from "@/lib/old-refraction-source";
 import { contactOrderLenses } from "@/lib/old-contact-lenses-source";
 import { Order } from "@/lib/db/schema-interface";
 import { inputSyncManager } from "./shared/OptimizedInputs";
@@ -874,7 +876,7 @@ const ExamCardRendererContent = React.memo<RenderCardProps>(
     const [isOrdersHistoryOpen, setIsOrdersHistoryOpen] = useState(false);
     const [, forceUpdate] = React.useReducer((x) => x + 1, 0);
 
-    const handleSelectOrder = (order: Order) => {
+    const handleSelectOrder = (order: Order, from?: { key: string; date: string }) => {
       setIsOrdersHistoryOpen(false);
       if (item.type === "old-contact-lenses") {
         const lenses = contactOrderLenses(order);
@@ -927,95 +929,12 @@ const ExamCardRendererContent = React.memo<RenderCardProps>(
         return;
       }
 
-      const isContact = order.type === "עדשות מגע" || (order as any).__contact;
-      let orderDataRaw = order.order_data || {};
-      if (typeof orderDataRaw === "string") {
-        try {
-          orderDataRaw = JSON.parse(orderDataRaw);
-        } catch (e) {}
+      const fill = oldRefractionFromOrder(order);
+      if (!fill) {
+        toast.info(t("prescriptionSourceEmpty"));
+        return;
       }
-      const orderData = orderDataRaw || {};
-
-      let sourceData: any = {};
-      if (isContact) {
-        sourceData =
-          orderData["contact-lens-exam"] &&
-          Object.keys(orderData["contact-lens-exam"]).length > 0
-            ? orderData["contact-lens-exam"]
-            : orderData["final-prescription"] &&
-                Object.keys(orderData["final-prescription"]).length > 0
-              ? orderData["final-prescription"]
-              : orderData;
-      } else {
-        sourceData =
-          orderData["final-prescription"] &&
-          Object.keys(orderData["final-prescription"]).length > 0
-            ? orderData["final-prescription"]
-            : orderData["contact-lens-exam"] &&
-                Object.keys(orderData["contact-lens-exam"]).length > 0
-              ? orderData["contact-lens-exam"]
-              : orderData;
-      }
-
-      // Perform bulk update
-      setFormData((prev) => {
-        const prevTab = (prev[targetKey] as any) || {};
-        const activeTabIndex = tabId ? oldRefTabs.indexOf(tabId) : 0;
-
-        // Construct next tab, preserving existing metadata
-        const nextTab = {
-          ...prevTab,
-          card_id: item.id,
-          card_instance_id: tabId,
-          tab_index: activeTabIndex >= 0 ? activeTabIndex : 0,
-          layout_instance_id:
-            prevTab.layout_instance_id ?? detailProps.layoutInstanceId,
-        };
-
-        const updateFieldRaw = (key: string, value: any) => {
-          if (value !== undefined && value !== null) {
-            nextTab[key] = String(value);
-          }
-        };
-
-        // Map standard fields
-        ["r_sph", "l_sph", "r_cyl", "l_cyl", "r_ax", "l_ax"].forEach((key) => {
-          updateFieldRaw(key, sourceData[key]);
-        });
-
-        // Map prism fields (if not contact)
-        if (!isContact) {
-          ["r_pris", "l_pris", "r_base", "l_base"].forEach((key) => {
-            updateFieldRaw(key, sourceData[key]);
-          });
-        }
-
-        // Map ADD and VA/J fields
-        if (isContact) {
-          // Contact lens orders use read_ad/va/j
-          if (sourceData["r_read_ad"] !== undefined)
-            updateFieldRaw("r_ad", sourceData["r_read_ad"]);
-          if (sourceData["l_read_ad"] !== undefined)
-            updateFieldRaw("l_ad", sourceData["l_read_ad"]);
-          if (sourceData["r_va"] !== undefined)
-            updateFieldRaw("r_va", sourceData["r_va"]);
-          if (sourceData["l_va"] !== undefined)
-            updateFieldRaw("l_va", sourceData["l_va"]);
-          if (sourceData["r_j"] !== undefined)
-            updateFieldRaw("r_j", sourceData["r_j"]);
-          if (sourceData["l_j"] !== undefined)
-            updateFieldRaw("l_j", sourceData["l_j"]);
-          if (sourceData["comb_va"] !== undefined)
-            updateFieldRaw("comb_va", sourceData["comb_va"]);
-        } else {
-          // A glasses prescription shows no VA (any stored there is hidden), so only ADD is taken.
-          ["r_ad", "l_ad"].forEach((key) => {
-            updateFieldRaw(key, sourceData[key]);
-          });
-        }
-
-        return { ...prev, [targetKey]: nextTab };
-      });
+      setFormData((prev) => fillOldRefractionTab(prev, item.id, tabId!, fill, from!, detailProps.layoutInstanceId));
 
       toast.success("נתוני הבדיקה נמשכו מההזמנה");
     };
@@ -1482,6 +1401,17 @@ const ExamCardRendererContent = React.memo<RenderCardProps>(
               allTabsData={allTabsData}
               onShowOrdersHistory={showOrdersHistory}
             />
+            {showOrdersHistory && tabId && (
+              <OldRefractionStepper
+                clientId={sourceClientId}
+                examId={detailProps?.exam?.id}
+                examDate={detailProps?.formData?.exam_date || ""}
+                data={oldRefData}
+                onFill={(entry) =>
+                  detailProps?.setExamFormData?.((prev) => fillOldRefractionTab(prev, item.id, tabId, entry.fill, entry, detailProps.layoutInstanceId))
+                }
+              />
+            )}
             {isOrdersHistoryOpen && (
               <PrescriptionSourceModal
                 key={sourceClientId}
@@ -1489,6 +1419,7 @@ const ExamCardRendererContent = React.memo<RenderCardProps>(
                 onClose={() => setIsOrdersHistoryOpen(false)}
                 clientId={sourceClientId}
                 kind="glasses"
+                defaultAddition={oldRefractionAddition}
                 onSelect={handleSelectOrder}
               />
             )}

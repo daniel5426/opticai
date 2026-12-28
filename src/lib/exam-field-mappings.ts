@@ -42,7 +42,7 @@ import {
 } from './db/schema-interface'
 
 /** Bookkeeping that says where a card is drawn, not what was measured. */
-export const CARD_BOOKKEEPING: ReadonlySet<string> = new Set(['layout_instance_id', 'source_layout_instance_id', 'card_instance_id', 'card_id', 'tab_index', 'title', 'id', IMPORTED_COPY_FLAG])
+export const CARD_BOOKKEEPING: ReadonlySet<string> = new Set(['layout_instance_id', 'source_layout_instance_id', 'card_instance_id', 'card_id', 'tab_index', 'title', 'id', '__source', IMPORTED_COPY_FLAG])
 
 // The type of an old-refraction tab is kept with the tab, and a new tab already has one.
 const TAB_TYPE_FIELDS = new Set(['r_glasses_type', 'l_glasses_type'])

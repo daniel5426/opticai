@@ -20,6 +20,7 @@ import { AxisWarningInput } from "./shared/AxisWarningInput";
 import { ToggleTextNumberInput } from "./shared/ToggleTextNumberInput";
 import { copyEyeRowFields } from "./shared/copyEyeRowFields";
 import { RefractionTabsHeader } from "./shared/RefractionTabsHeader";
+import { oldRefractionSourceDate } from "@/lib/old-refraction-source";
 
 interface OldRefractionTabProps {
   oldRefractionData: OldRefractionExam;
@@ -239,7 +240,6 @@ export const OldRefractionTab = React.memo(function OldRefractionTab({
         <div className="space-y-3">
           <RefractionTabsHeader
             title="Old Refraction"
-            emptyTabLabel={t("refractionSelectType")}
             tabCount={tabCount}
             activeTab={activeTab}
             tabTypes={allTabsData.map(
@@ -253,6 +253,7 @@ export const OldRefractionTab = React.memo(function OldRefractionTab({
             onUpdateType={onUpdateType}
             hideTabs={hideTabs}
             onShowOrdersHistory={onShowOrdersHistory}
+            sourceDate={oldRefractionSourceDate(oldRefractionData)}
             tabLabel={(oldRefractionData as { legacy_glasses_type?: string }).legacy_glasses_type || oldRefractionData.r_glasses_type}
           />
 

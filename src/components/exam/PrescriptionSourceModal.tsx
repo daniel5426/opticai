@@ -40,7 +40,9 @@ interface PrescriptionSourceModalProps {
   clientId: number;
   kind: PrescriptionKind;
   /** Fills the card from an order, or from an exam's prescription given in an order's shape. */
-  onSelect: (order: Order) => void;
+  onSelect: (order: Order, from: { key: string; date: string }) => void;
+  /** The addition an exam row takes before the user picks one. */
+  defaultAddition?: typeof defaultAdditionFor;
   /** The order being edited, left out of its own sources. */
   excludeOrderId?: number;
 }
@@ -130,7 +132,7 @@ function PrescriptionPreview({ kind, source }: { kind: PrescriptionKind; source:
 const SLIDING_TAB = "relative z-10 data-[state=active]:bg-transparent data-[state=active]:shadow-none text-muted-foreground data-[state=active]:text-foreground transition-colors duration-300";
 
 /** Where a card's earlier prescription comes from: the client's orders or the prescription of an earlier exam. */
-export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSelect, excludeOrderId }: PrescriptionSourceModalProps) {
+export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSelect, excludeOrderId, defaultAddition = defaultAdditionFor }: PrescriptionSourceModalProps) {
   const { t } = useTranslation();
   const { direction } = useAppLocale();
   const [source, setSource] = useState<Source>("orders");
@@ -181,10 +183,10 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
       summary: prescriptionSummary(prescription),
       source: prescriptionAsOrder(prescription, kind),
       additions: kind === "glasses" ? additions : undefined,
-      defaultAddition: kind === "glasses" ? defaultAdditionFor(prescription, additions) : undefined,
+      defaultAddition: kind === "glasses" ? defaultAddition(prescription, additions) : undefined,
       empty: rowHasNoPrescription(kind, prescriptionAsOrder(prescription, kind), kind === "glasses" ? additions : undefined),
     })) ?? null;
-  }, [source, orders, exams, kind, t, examTabLabel]);
+  }, [source, orders, exams, kind, t, examTabLabel, defaultAddition]);
   // The row asking which ADD to take before it fills the card.
   const [askingKey, setAskingKey] = useState<string | null>(null);
   // An exam with ADD for several glasses asks which to take, unless one was picked in the preview.
@@ -263,7 +265,7 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
               <button
                 type="button"
                 aria-expanded={askingKey === row.key || undefined}
-                onClick={() => (needsAdditionChoice(row) ? setAskingKey(askingKey === row.key ? null : row.key) : onSelect(fillFrom(row)))}
+                onClick={() => (needsAdditionChoice(row) ? setAskingKey(askingKey === row.key ? null : row.key) : onSelect(fillFrom(row), row))}
                 className="focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-start focus-visible:ring-2 focus-visible:outline-none"
               >
                 <div className="min-w-0 flex-1">
@@ -324,7 +326,7 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
                   <div className="text-muted-foreground mb-2 text-xs">{t("prescriptionSourcePreviewTitle")}</div>
                   <PrescriptionPreview kind={kind} source={fillFrom(row)} />
                   {row.additions && getAdditionAddTypeOptions(row.additions).length > 0 && (
-                    <Button size="sm" className="mt-3 w-full" onClick={() => onSelect(fillFrom(row))}>
+                    <Button size="sm" className="mt-3 w-full" onClick={() => onSelect(fillFrom(row), row)}>
                       {t("prescriptionSourceFill")}
                     </Button>
                   )}
@@ -342,7 +344,7 @@ export function PrescriptionSourceModal({ isOpen, onClose, clientId, kind, onSel
                         <button
                           key={type}
                           type="button"
-                          onClick={() => onSelect(withAddition(row.source, type, row.additions!))}
+                          onClick={() => onSelect(withAddition(row.source, type, row.additions!), row)}
                           className="bg-background hover:border-primary hover:bg-primary/5 focus-visible:ring-ring flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
                         >
                           <span className="font-medium">{ADDITION_ADD_TYPE_LABELS[type]}</span>
