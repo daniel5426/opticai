@@ -1,5 +1,5 @@
 import { arrangeOpticPlusExam } from "@/lib/opticplus-exam-layout";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import {
   ExamCardRenderer,
   CardItem,
@@ -91,17 +91,6 @@ export function ExamLayoutRenderer({
   const isImportedLayout = savedLayoutItems.some(card => card.type.startsWith("opticplus-"));
   const layoutItems = useMemo(() => isImportedLayout ? arrangeOpticPlusExam(savedLayoutItems) : savedLayoutItems, [isImportedLayout, savedLayoutItems]);
 
-  const rowRenderKey = useMemo(
-    () =>
-      layoutItems
-        .map(
-          (item) =>
-            `${item.id}:${item.type}:${item.title || ""}:${item.x}:${item.y}:${item.w}:${item.showEyeLabels ? "1" : "0"}`,
-        )
-        .join("|"),
-    [layoutItems],
-  );
-
   const lanes = useMemo(() => {
     const maxLane = layoutItems.reduce(
       (max, item) => Math.max(max, item.y),
@@ -112,41 +101,6 @@ export function ExamLayoutRenderer({
       (_, index) => index,
     );
   }, [layoutItems]);
-  const [visibleRowCount, setVisibleRowCount] = useState(() =>
-    Math.min(3, lanes.length),
-  );
-
-  useEffect(() => {
-    const initialCount = Math.min(3, lanes.length);
-    setVisibleRowCount(initialCount);
-    if (lanes.length <= initialCount) return;
-
-    let frameId = 0;
-    let nextCount = initialCount;
-    const mountNextBatch = () => {
-      nextCount = Math.min(lanes.length, nextCount + 4);
-      setVisibleRowCount(nextCount);
-      if (nextCount < lanes.length) {
-        frameId = window.requestAnimationFrame(mountNextBatch);
-      }
-    };
-
-    frameId = window.requestAnimationFrame(mountNextBatch);
-    return () => {
-      if (frameId) window.cancelAnimationFrame(frameId);
-    };
-  }, [rowRenderKey, lanes.length]);
-
-  const visibleLaneSet = useMemo(
-    () => new Set(lanes.slice(0, visibleRowCount)),
-    [lanes, visibleRowCount],
-  );
-
-  const visibleItems = useMemo(
-    () => layoutItems.filter((item) => visibleLaneSet.has(item.y)),
-    [layoutItems, visibleLaneSet],
-  );
-
   const layoutRows = useMemo(() => {
     const sortedItems = sortGridItems(layoutItems);
     return lanes.map((lane) =>
@@ -233,10 +187,10 @@ export function ExamLayoutRenderer({
       style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
     >
       <ExamGridLayout
-        items={isImportedLayout ? layoutItems : visibleItems}
+        // Every row is there from the first paint: the page is scaled to the height of the whole exam.
+        items={layoutItems}
         compact={false}
-        deferOffscreen={!isImportedLayout}
-        lanes={lanes.slice(0, visibleRowCount)}
+        lanes={lanes}
         renderItem={(item, cardIndex, laneItems) => {
           const rowIndex = lanes.findIndex((lane) => lane === item.y);
           return (

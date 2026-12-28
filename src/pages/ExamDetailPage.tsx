@@ -2,7 +2,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { LoadError } from "@/components/LoadError";
 import { SaveStatus } from "@/components/SaveStatus";
 import { useLayoutWidth } from "@/hooks/exam/useLayoutWidth";
-import { useExamContentZoom } from "@/hooks/exam/useExamContentZoom";
+import { useExamFit } from "@/hooks/exam/useExamContentZoom";
+import { inputSyncManager } from "@/lib/input-sync-manager";
 import React, {
   useState,
   useRef,
@@ -252,7 +253,6 @@ function ExamForm({
   const layoutContentRef = useRef<HTMLDivElement>(null);
   const activeLayoutTab = layoutTabs.find(tab => tab.id === activeInstanceId);
   const usesTemplateLayout = activeLayoutTab?.layout_id != null;
-  const examContentZoom = useExamContentZoom(layoutContentRef, !usesTemplateLayout);
 
   useEffect(() => {
     const content = layoutContentRef.current;
@@ -429,18 +429,37 @@ function ExamForm({
       ...prev,
       [instanceKey]: initialData,
     }));
+    if (isNewMode) void fillAddedLayout(instanceKey, initialData);
   };
+
+  /** The client's last ordered lenses, when a new exam's layout has a card for them. */
+  const findLensesFor = async (initialData: Record<string, any>) =>
+    clientId && Object.keys(initialData).some((key) => key.startsWith("old-contact-lenses-"))
+      ? queryClient.fetchQuery({
+          queryKey: ["exam-old-contact-lenses-source", clientId, currentClinic?.id],
+          queryFn: () => findLatestContactLensOrderLenses(Number(clientId)),
+        })
+      : null;
 
   const prepareNewExamFormData = async (instanceKey: number, layoutData?: string) => {
     const initialData = createInitialFormDataBucket(instanceKey, layoutData);
-    if (!clientId || !Object.keys(initialData).some((key) => key.startsWith("old-contact-lenses-"))) {
-      return initialData;
-    }
-    const lenses = await queryClient.fetchQuery({
-      queryKey: ["exam-old-contact-lenses-source", clientId, currentClinic?.id],
-      queryFn: () => findLatestContactLensOrderLenses(Number(clientId)),
-    });
+    const lenses = await findLensesFor(initialData);
     return lenses ? fillOldContactLenses(initialData, lenses) : initialData;
+  };
+
+  /** A layout added to a new exam gets the values it would have had if the exam had opened with it. */
+  const fillAddedLayout = async (instanceKey: number, initialData: Record<string, any>) => {
+    const lenses = await findLensesFor(initialData).catch((error) => {
+      console.error("Error loading the client's last lenses:", error);
+      return null;
+    });
+    if (!lenses) return;
+    // The tab is already open: what was typed into it meanwhile stays.
+    inputSyncManager.flush();
+    setExamFormDataByInstance((prev) => prev[instanceKey]
+      ? { ...prev, [instanceKey]: fillOldContactLenses(prev[instanceKey], lenses) }
+      : prev);
+    if (activeInstanceIdRef.current === instanceKey) setExamFormData((prev) => fillOldContactLenses(prev, lenses));
   };
 
   const applyLayoutStructure = (layoutData?: string) => {
@@ -633,6 +652,8 @@ function ExamForm({
     if (!activeSoftopticTab) return { rows: cardRows, customWidths, items: gridItems };
     return parseLayoutData(serializeGridLayoutData(packSoftopticCards(activeSoftopticTab.cards)));
   }, [activeSoftopticTab, cardRows, customWidths, gridItems]);
+  useExamFit(layoutContentRef, formRef, !usesTemplateLayout,
+    [displayedLayout, activeInstanceId, activeSoftopticTab?.key, contactEntry, linkedOrder, isEditing, loadVersion]);
   const activeLayoutWidth = useMemo(() =>
     parseLayoutData(activeLayoutTab?.layout_data),
     [activeLayoutTab?.layout_data],
@@ -2172,12 +2193,13 @@ function ExamForm({
                   }}
                 />
               ) : undefined}
-              addLayoutAction={!isNewMode && !isOptitechExam && !isContactOrderEntry ? (
+              addLayoutAction={!isOptitechExam && !isContactOrderEntry ? (
                 <LayoutSelectorDropdown
                   availableLayouts={availableLayouts}
                   onSelectLayout={id => {if (!isSaveInFlight) {setIsEditing(true); return handleSelectLayoutOption(id)}}}
                   onRequestLayouts={handleRequestLayouts}
                   isLoading={isAddingLayouts || isSaveInFlight}
+                  disabled={isSaveInFlight}
                   extraMenuItems={isEditing && isSoftopticView ? (
                     <>
                       <DropdownMenuSeparator />
@@ -2200,7 +2222,7 @@ function ExamForm({
               className="no-scrollbar h-full overflow-y-auto overscroll-contain rounded-[inherit]"
               style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
             >
-              <form ref={formRef} className="flex min-h-full flex-col" style={{ zoom: examContentZoom }} aria-busy={isSaveInFlight} onSubmit={event => {event.preventDefault(); void handleSave();}}><fieldset disabled={isSaveInFlight} className="contents">
+              <form ref={formRef} className="flex flex-col" aria-busy={isSaveInFlight} onSubmit={event => {event.preventDefault(); void handleSave();}}><fieldset disabled={isSaveInFlight} className="contents">
                 {isContactOrderEntry ? (
                   <>
                     {linkedOrder && <SoftopticContactLensTab orders={[linkedOrder]} />}

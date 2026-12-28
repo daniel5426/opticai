@@ -17,7 +17,6 @@ interface ExamGridLayoutProps {
   itemClassName?: string;
   separators?: boolean;
   compact?: boolean;
-  deferOffscreen?: boolean;
   renderItem: (
     item: GridLayoutItem,
     index: number,
@@ -33,7 +32,6 @@ export function ExamGridLayout({
   itemClassName,
   separators = false,
   compact = false,
-  deferOffscreen = false,
   renderItem,
 }: ExamGridLayoutProps) {
   const [heights, setHeights] = React.useState<Record<string, number>>({});
@@ -77,12 +75,10 @@ export function ExamGridLayout({
           const hasCards = laneItems.length > 0;
           // Keep the card shadows inside the scroll and paint bounds without shifting the cards.
           return (
-            <ExamLayoutLane key={lane} items={laneItems} columns={columns}
+            <ExamLayoutLane key={lane} items={laneItems} columns={columns} stretch
               className={hasCards ? "-m-1.5 p-1.5" : undefined}
               style={{
                 minHeight: hasCards ? undefined : EXAM_LAYOUT_LANE_MIN_HEIGHT_PX,
-                contentVisibility: hasCards && deferOffscreen ? "auto" : undefined,
-                containIntrinsicBlockSize: hasCards && deferOffscreen ? "auto 190px" : undefined,
               }}>
               {(item, index, style) => (
                 <div className={cn("min-w-0", item.type === "notes" && "h-full self-stretch", separators && "border-border border px-5 py-3", itemClassName)} style={style}>

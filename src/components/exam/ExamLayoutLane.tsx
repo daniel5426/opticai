@@ -26,9 +26,11 @@ export function examLaneColumnLimit(lane: HTMLElement | null, items: GridLayoutI
 export const ExamLayoutLane = React.forwardRef<HTMLDivElement, {
   items: GridLayoutItem[];
   columns?: number;
+  /** Follow the card stretch set by useExamFit. The layout editor shows the saved widths. */
+  stretch?: boolean;
   children: (item: GridLayoutItem, index: number, style: React.CSSProperties) => React.ReactNode;
 } & Omit<React.HTMLAttributes<HTMLDivElement>, "children">>(function ExamLayoutLane(
-  { items, columns = EXAM_LAYOUT_GRID_COLUMNS, className, children, ...props }, ref,
+  { items, columns = EXAM_LAYOUT_GRID_COLUMNS, stretch = false, className, children, ...props }, ref,
 ) {
   const cardWidths = items.map(item => {
     const minColumns = Math.min(item.w, computeCardMinGridCols(item.type, columns));
@@ -37,9 +39,11 @@ export const ExamLayoutLane = React.forwardRef<HTMLDivElement, {
       minimum: examCardWidth(minColumns, columns),
     };
   });
-  const minWidth = cardWidths.reduce((total, card) => total + card.minimum, 0)
-    + Math.max(0, items.length - 1) * EXAM_CARD_GAP_PX;
-  const totalStretch = cardWidths.reduce((total, card) => total + card.preferred - card.minimum, 0);
+  const sum = (key: "preferred" | "minimum") => cardWidths.reduce((total, card) => total + card[key], 0);
+  const minWidth = sum("minimum") + Math.max(0, items.length - 1) * EXAM_CARD_GAP_PX;
+  // An exam that is shrunk to fit the screen widens its cards by the same factor, so they keep their place on it.
+  const factor = stretch ? "var(--exam-card-stretch, 1)" : "1";
+  const stretched = (px: number) => stretch ? `calc(${px}px * ${factor})` : `${px}px`;
   return (
     <div tabIndex={0} {...props} ref={ref} data-exam-lane className={cn("app-scrollbar min-w-0 overflow-x-auto rounded-sm focus-visible:outline-2 focus-visible:outline-ring", className)} dir="ltr">
       <div className="flex w-full items-stretch" style={{ minWidth }}>
@@ -48,16 +52,15 @@ export const ExamLayoutLane = React.forwardRef<HTMLDivElement, {
           const emptyColumns = Math.max(0, item.x - (previous ? previous.x + previous.w : 0));
           const gap = previous ? EXAM_CARD_GAP_PX : 0;
           const { preferred, minimum } = cardWidths[index];
-          const stretch = preferred - minimum;
+          const width = stretched(preferred);
           // Cards share available width above the row minimum. Saved gaps can
           // shrink independently and never reserve room ahead of a wider card.
-          const maxWidth = stretch > 0
-            ? `clamp(${minimum}px, ${minimum}px + (100% - ${minWidth}px) * ${stretch / totalStretch}, ${preferred}px)`
-            : undefined;
+          const share = `(${preferred} * ${factor} - ${minimum}) / max(0.001, ${sum("preferred")} * ${factor} - ${sum("minimum")})`;
+          const maxWidth = `clamp(${minimum}px, ${minimum}px + (100% - ${minWidth}px) * (${share}), ${width})`;
           return (
             <React.Fragment key={item.id}>
-              <div aria-hidden="true" style={{ flexBasis: emptyColumns * examColumnPitch(columns) + gap, flexShrink: 1, minWidth: gap }} />
-              {children(item, index, { width: preferred, maxWidth, flexShrink: 0 })}
+              <div aria-hidden="true" style={{ flexBasis: `calc(${stretched(emptyColumns * examColumnPitch(columns))} + ${gap}px)`, flexShrink: 1, minWidth: gap }} />
+              {children(item, index, { width, maxWidth, flexShrink: 0 })}
             </React.Fragment>
           );
         })}

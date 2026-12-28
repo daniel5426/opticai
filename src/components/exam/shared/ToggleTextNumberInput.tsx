@@ -183,8 +183,9 @@ export function ToggleTextNumberInput({
       return;
     }
 
-    const measured = measureRef.current?.getBoundingClientRect().width ?? 0;
-    setTextWidthPx(Math.ceil(measured));
+    // Unlike getBoundingClientRect, offsetWidth is not affected by the exam's zoom.
+    const measured = measureRef.current?.offsetWidth ?? 0;
+    setTextWidthPx(measured + 1);
   }, [shownValue, isShownAsText]);
 
   const dynamicTextWidth =
