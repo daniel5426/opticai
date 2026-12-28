@@ -31,8 +31,6 @@ export function ExamHistoryMenu({ exams, examId, onOpenExam, date }: ExamHistory
   const [open, setOpen] = useState(false);
   const [previewId, setPreviewId] = useState<number | null>(null);
   const sorted = useMemo<ListedExam[]>(() => exams.filter((exam) => exam.id).sort(byExamDateDesc), [exams]);
-  const yearOf = (exam?: OpticalExam) => exam?.exam_date?.slice(0, 4) ?? "—";
-  const severalYears = yearOf(sorted[0]) !== yearOf(sorted[sorted.length - 1]);
 
   // The exam on screen may hold unsaved changes, so it is not offered as a preview.
   const previewable = sorted.filter((exam) => exam.id !== examId);
@@ -55,12 +53,12 @@ export function ExamHistoryMenu({ exams, examId, onOpenExam, date }: ExamHistory
             title={t("examList.history.open")}
             aria-label={date ? undefined : t("examList.history.open")}
             className={cn(
-              "focus-visible:ring-ring hover:bg-accent data-[state=open]:bg-accent inline-flex shrink-0 items-center gap-1 rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none",
-              date ? "h-7 px-1.5" : "text-muted-foreground hover:text-foreground size-6 justify-center",
+              "focus-visible:ring-ring hover:bg-accent data-[state=open]:bg-accent inline-flex shrink-0 items-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none",
+              // The negative margin keeps the header as wide as with plain text.
+              date ? "-mx-1 h-7 px-1" : "text-muted-foreground hover:text-foreground size-6 justify-center",
             )}
           >
-            {date}
-            <ChevronDown className={cn("text-muted-foreground size-3.5 transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")} aria-hidden="true" />
+            {date ?? <ChevronDown className={cn("size-3.5 transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")} aria-hidden="true" />}
           </button>
         </PopoverTrigger>
         <PopoverContent
@@ -82,17 +80,14 @@ export function ExamHistoryMenu({ exams, examId, onOpenExam, date }: ExamHistory
             <span className="text-muted-foreground text-xs tabular-nums">{sorted.length}</span>
           </div>
           <ul className="max-h-[min(24rem,60vh)] overflow-y-auto px-1.5 pb-1.5" style={{ scrollbarWidth: "thin" }}>
-            {sorted.map((exam, index) => {
+            {sorted.map((exam) => {
               const id = exam.id!;
               const current = id === examId;
               const details = [fullExamName(t, exam), exam.full_name || exam.username].filter(Boolean).join(" · ");
               const shownDate = exam.exam_date ? formatIsoDate(exam.exam_date) : "—";
               return (
-                <React.Fragment key={id}>
-                  {severalYears && (index === 0 || yearOf(exam) !== yearOf(sorted[index - 1])) ? (
-                    <li className="text-muted-foreground px-2.5 pt-2 pb-1 text-[11px] font-medium tabular-nums">{yearOf(exam)}</li>
-                  ) : null}
                   <li
+                    key={id}
                     className={cn("flex items-center rounded-lg pe-1 transition-colors", current ? "bg-primary/8" : "hover:bg-muted/70")}
                     onPointerEnter={() => !current && load(id)}
                     onFocus={() => !current && load(id)}
@@ -121,7 +116,6 @@ export function ExamHistoryMenu({ exams, examId, onOpenExam, date }: ExamHistory
                       </button>
                     )}
                   </li>
-                </React.Fragment>
               );
             })}
           </ul>

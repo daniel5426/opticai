@@ -111,12 +111,12 @@ const showDate = (examId: number | undefined, onOpen = vi.fn()) => {
   return onOpen
 }
 
-test("pressing the date lists every exam, newest first by year, and opens the chosen one", async () => {
+test("pressing the date lists every exam, newest first, and opens the chosen one", async () => {
   const onOpen = showDate(4)
   await userEvent.click(await screen.findByRole("button", { name: "date" }))
   const list = screen.getByRole("list")
-  expect(Array.from(list.children, (row) => row.querySelector("[dir=ltr]")?.textContent ?? row.textContent))
-    .toEqual(["2026", "01/05/2026", "01/05/2026", "2025", "02/01/2025", "—", "—"])
+  expect(Array.from(list.children, (row) => row.querySelector("[dir=ltr]")!.textContent))
+    .toEqual(["01/05/2026", "01/05/2026", "02/01/2025", "—"])
   const current = list.querySelector<HTMLElement>("[aria-current]")!
   expect(current).toHaveFocus()
   expect(current).toHaveTextContent("מוצגת עכשיו")
@@ -138,7 +138,7 @@ test("the eye previews an exam without opening it, and closing goes back to the 
   await userEvent.click(await screen.findByRole("button", { name: "date" }))
   expect(screen.getAllByRole("button", { name: /צפייה מהירה/ })).toHaveLength(3)
   await userEvent.click(screen.getByRole("button", { name: /צפייה מהירה · 02\/01\/2025/ }))
-  expect(screen.getByRole("dialog", { name: "פרטי בדיקה" })).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: "מעבר לבדיקה" })).toBeInTheDocument()
   expect(onOpen).not.toHaveBeenCalled()
   await userEvent.keyboard("{Escape}")
   expect(await screen.findByRole("list")).toBeInTheDocument()

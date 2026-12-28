@@ -15,8 +15,9 @@ import { formatIsoDate } from "@/lib/iso-date";
 
 // The pencil on its own, right beside the menu button (size-7, with the row's gap taken back).
 const PENCIL_WIDTH = 28;
-// The arrows on both sides of the date, and the one that opens the list of exams.
-const STEPPER_WIDTH = 82;
+// The arrows on both sides of the date, and beside a date field the one that opens the list of exams.
+const STEPPER_WIDTH = 52;
+const LIST_ARROW_WIDTH = 26;
 
 /** `onOpenExam` adds arrows to the client's other exams around the date. */
 export function ExamBreadcrumbFields({ detailProps, onOpenExam }: { detailProps: DetailProps; onOpenExam?: (examId: number) => void }) {
@@ -175,7 +176,7 @@ export function ExamBreadcrumbFields({ detailProps, onOpenExam }: { detailProps:
         <span className="shrink-0 text-base font-medium md:text-sm" style={{ width: nameBoxWidth }} />
         <span className="flex shrink-0 items-center gap-1">
           <span className="px-1">/</span>
-          <span style={{ width: `calc(9rem + ${STEPPER_WIDTH}px)` }} />
+          <span style={{ width: `calc(9rem + ${STEPPER_WIDTH + LIST_ARROW_WIDTH}px)` }} />
         </span>
         <span className="w-8 shrink-0" />
         <span className="flex shrink-0 text-sm tabular-nums" style={{ paddingInlineEnd: STEPPER_WIDTH }}>{shownDate}</span>
