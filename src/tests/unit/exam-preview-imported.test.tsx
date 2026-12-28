@@ -1,4 +1,5 @@
 import React from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ExamPreviewModal } from "@/components/exam/ExamPreviewModal";
@@ -7,7 +8,7 @@ import { parseLayoutData } from "@/pages/exam-detail/utils";
 
 const fixture = vi.hoisted(() => ({ pageData: vi.fn() }));
 
-vi.mock("@/lib/db/exams-db", () => ({ getExamPageData: fixture.pageData }));
+vi.mock("@/lib/db/exams-db", () => ({ getExamPageData: fixture.pageData, examPageDataQueryKey: (id: number) => ["exam-page-data", id] }));
 vi.mock("@/hooks/client/useClientDominantEye", () => ({
   normalizeDominantEye: (eye: string | null) => eye,
   useClientDominantEye: () => ({ data: null }),
@@ -20,6 +21,12 @@ vi.mock("@/components/exam/ExamGridLayout", () => ({
 }));
 
 afterEach(cleanup);
+
+const renderPreview = () => render(
+  <QueryClientProvider client={new QueryClient()}>
+    <ExamPreviewModal isOpen examId={5} onClose={() => {}} />
+  </QueryClientProvider>,
+);
 
 // A SoftOptic glasses exam: no layout of its own, filled components only.
 const softopticExam = {
@@ -54,7 +61,7 @@ test("does not show the imported copy of the final prescription as a second card
 
 test("the quick preview shows the cards of an imported exam without a layout", async () => {
   fixture.pageData.mockResolvedValue(softopticExam);
-  render(<ExamPreviewModal isOpen examId={5} onClose={() => {}} />);
+  renderPreview();
   const cards = await screen.findAllByTestId("card");
   expect(cards.map((card) => card.textContent)).toEqual(expect.arrayContaining(["subjective", "final-subjective"]));
 });
@@ -63,7 +70,7 @@ test("names the dominant eye in the preview header in the app's language", async
   const i18n = (await import("@/localization/i18n")).default;
   await i18n.changeLanguage("he");
   fixture.pageData.mockResolvedValue(softopticExam);
-  render(<ExamPreviewModal isOpen examId={5} onClose={() => {}} />);
+  renderPreview();
   expect(await screen.findByText(/עין שמאל/)).toBeTruthy();
   expect(screen.queryByText(/: left/)).toBeNull();
 });

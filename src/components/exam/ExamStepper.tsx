@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useExamNeighbors } from "@/hooks/exam/useExamNeighbors";
 import type { OpticalExam } from "@/lib/db/schema-interface";
 import { formatIsoDate } from "@/lib/iso-date";
+import { ExamHistoryMenu } from "./ExamHistoryMenu";
 import { StepArrow } from "./shared/StepArrow";
 
 // Opening an exam mounts a new page, so an arrow pressed from the keyboard takes the focus back there.
@@ -17,12 +18,14 @@ interface ExamStepperProps {
   onOpenExam?: (examId: number) => void;
   /** The date of the exam on screen, between the arrows. */
   children: React.ReactNode;
+  /** The date is plain text, so pressing it opens the list of exams. A date field gets a small arrow for that. */
+  dateIsText?: boolean;
 }
 
 /** The exam's date between arrows to the client's previous and next exams. */
-export function ExamStepper({ clientId, examId, onOpenExam, children }: ExamStepperProps) {
+export function ExamStepper({ clientId, examId, onOpenExam, children, dateIsText = false }: ExamStepperProps) {
   const { t } = useTranslation();
-  const neighbors = useExamNeighbors(clientId, examId, Boolean(onOpenExam));
+  const { exams, neighbors } = useExamNeighbors(clientId, examId, Boolean(onOpenExam));
   const ref = useRef<HTMLDivElement>(null);
   const ready = Boolean(neighbors);
   useEffect(() => {
@@ -46,7 +49,14 @@ export function ExamStepper({ clientId, examId, onOpenExam, children }: ExamStep
   return (
     <div ref={ref} role="group" aria-label={t("examList.step.label")} className="flex shrink-0 items-center gap-0.5">
       {neighbors && arrow("older", neighbors.older)}
-      {children}
+      {neighbors && exams && dateIsText ? (
+        <ExamHistoryMenu exams={exams} examId={examId} onOpenExam={onOpenExam!} date={children} />
+      ) : (
+        <>
+          {children}
+          {neighbors && exams && <ExamHistoryMenu exams={exams} examId={examId} onOpenExam={onOpenExam!} />}
+        </>
+      )}
       {neighbors && arrow("newer", neighbors.newer)}
     </div>
   );

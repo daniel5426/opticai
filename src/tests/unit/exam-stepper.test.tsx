@@ -101,3 +101,48 @@ test("Hebrew points to older exams on the right, English on the left", async () 
   show(4)
   await waitFor(() => expect(older().querySelector("svg")).toHaveClass("lucide-chevron-left"))
 })
+
+const showDate = (examId: number | undefined, onOpen = vi.fn()) => {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ExamStepper clientId={5} examId={examId} onOpenExam={onOpen} dateIsText><span>date</span></ExamStepper>
+    </QueryClientProvider>,
+  )
+  return onOpen
+}
+
+test("pressing the date lists every exam, newest first by year, and opens the chosen one", async () => {
+  const onOpen = showDate(4)
+  await userEvent.click(await screen.findByRole("button", { name: "date" }))
+  const list = screen.getByRole("list")
+  expect(Array.from(list.children, (row) => row.querySelector("[dir=ltr]")?.textContent ?? row.textContent))
+    .toEqual(["2026", "01/05/2026", "01/05/2026", "2025", "02/01/2025", "—", "—"])
+  const current = list.querySelector<HTMLElement>("[aria-current]")!
+  expect(current).toHaveFocus()
+  expect(current).toHaveTextContent("מוצגת עכשיו")
+  await userEvent.click(screen.getByRole("button", { name: "02/01/2025" }))
+  expect(onOpen.mock.calls).toEqual([[9]])
+  expect(screen.queryByRole("list")).toBeNull()
+})
+
+test("pressing the exam on screen only closes the list", async () => {
+  const onOpen = showDate(4)
+  await userEvent.click(await screen.findByRole("button", { name: "date" }))
+  await userEvent.click(screen.getByRole("list").querySelector("[aria-current]")!)
+  expect(onOpen).not.toHaveBeenCalled()
+  expect(screen.queryByRole("list")).toBeNull()
+})
+
+test("the eye previews an exam without opening it, and closing goes back to the list", async () => {
+  const onOpen = showDate(4)
+  await userEvent.click(await screen.findByRole("button", { name: "date" }))
+  expect(screen.getAllByRole("button", { name: /צפייה מהירה/ })).toHaveLength(3)
+  await userEvent.click(screen.getByRole("button", { name: /צפייה מהירה · 02\/01\/2025/ }))
+  expect(screen.getByRole("dialog", { name: "פרטי בדיקה" })).toBeInTheDocument()
+  expect(onOpen).not.toHaveBeenCalled()
+  await userEvent.keyboard("{Escape}")
+  expect(await screen.findByRole("list")).toBeInTheDocument()
+  await userEvent.click(screen.getByRole("button", { name: /צפייה מהירה · 02\/01\/2025/ }))
+  await userEvent.click(screen.getByRole("button", { name: "מעבר לבדיקה" }))
+  expect(onOpen.mock.calls).toEqual([[9]])
+})

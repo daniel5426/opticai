@@ -22,5 +22,5 @@ export function useExamNeighbors(clientId: number, examId: number | undefined, e
       if (id) void queryClient.prefetchQuery({ queryKey: examPageDataQueryKey(id), queryFn: () => getExamPageData(id), staleTime: 60_000 });
     }
   }, [queryClient, olderId, newerId]);
-  return neighbors;
+  return { exams, neighbors };
 }

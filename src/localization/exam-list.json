@@ -40,6 +40,12 @@
       "replaceText": "The values typed in this card will be replaced by the prescription from {{date}}.",
       "replace": "Replace",
       "keep": "Keep my values"
+    },
+    "history": {
+      "title": "All exams",
+      "open": "Show all the client's exams",
+      "current": "On screen",
+      "openExam": "Open exam"
     }
   },
   "he": {
@@ -83,6 +89,12 @@
       "replaceText": "הערכים שהוקלדו בכרטיס יוחלפו במרשם מתאריך {{date}}.",
       "replace": "החלפה",
       "keep": "השארת הערכים"
+    },
+    "history": {
+      "title": "כל הבדיקות",
+      "open": "הצגת כל הבדיקות של הלקוח",
+      "current": "מוצגת עכשיו",
+      "openExam": "מעבר לבדיקה"
     }
   },
   "fr": {
@@ -126,6 +138,12 @@
       "replaceText": "Les valeurs saisies dans cette fiche seront remplacées par la prescription du {{date}}.",
       "replace": "Remplacer",
       "keep": "Garder mes valeurs"
+    },
+    "history": {
+      "title": "Tous les examens",
+      "open": "Afficher tous les examens du client",
+      "current": "Affiché",
+      "openExam": "Ouvrir l’examen"
     }
   }
 }

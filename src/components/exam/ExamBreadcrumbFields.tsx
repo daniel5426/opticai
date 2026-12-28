@@ -15,8 +15,8 @@ import { formatIsoDate } from "@/lib/iso-date";
 
 // The pencil on its own, right beside the menu button (size-7, with the row's gap taken back).
 const PENCIL_WIDTH = 28;
-// The arrows on both sides of the date.
-const STEPPER_WIDTH = 52;
+// The arrows on both sides of the date, and the one that opens the list of exams.
+const STEPPER_WIDTH = 82;
 
 /** `onOpenExam` adds arrows to the client's other exams around the date. */
 export function ExamBreadcrumbFields({ detailProps, onOpenExam }: { detailProps: DetailProps; onOpenExam?: (examId: number) => void }) {
@@ -164,8 +164,9 @@ export function ExamBreadcrumbFields({ detailProps, onOpenExam }: { detailProps:
   );
 
   const shownDate = formData.exam_date ? formatIsoDate(formData.exam_date) : "—";
-  const stepper = (date: React.ReactNode) => (
-    <ExamStepper clientId={Number(formData.client_id) || 0} examId={exam?.id} onOpenExam={onOpenExam}>{date}</ExamStepper>
+  const dateText = <span className="text-sm tabular-nums" dir="ltr">{shownDate}</span>;
+  const stepper = (date: React.ReactNode, dateIsText = false) => (
+    <ExamStepper clientId={Number(formData.client_id) || 0} examId={exam?.id} onOpenExam={onOpenExam} dateIsText={dateIsText}>{date}</ExamStepper>
   );
 
   return (
@@ -183,9 +184,10 @@ export function ExamBreadcrumbFields({ detailProps, onOpenExam }: { detailProps:
       {!hideDate ? (
         <div className="flex shrink-0 items-center gap-1">
           <span className="text-muted-foreground px-1" aria-hidden="true">/</span>
-          {stepper(<div className="w-36">{dateInput}</div>)}
+          {/* A saved date that is not being edited is text, as in a narrow header. */}
+          {isEditing || !onOpenExam ? stepper(<div className="w-36">{dateInput}</div>) : stepper(dateText, true)}
         </div>
-      ) : stepper(<span className="text-sm tabular-nums" dir="ltr">{shownDate}</span>)}
+      ) : stepper(dateText, true)}
       {density === "pencil" ? renameButton("-me-1 size-7 shrink-0") : null}
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverTrigger asChild>

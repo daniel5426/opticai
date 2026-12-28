@@ -3,7 +3,8 @@ import { importedExamName } from "@/lib/opticplus-cards";
 import { arrangeOpticPlusExam } from "@/lib/opticplus-exam-layout";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { CustomModal } from "@/components/ui/custom-modal";
-import { getExamPageData } from "@/lib/db/exams-db";
+import { useQueryClient } from "@tanstack/react-query";
+import { examPageDataQueryKey, getExamPageData } from "@/lib/db/exams-db";
 import { normalizeDominantEye, useClientDominantEye } from "@/hooks/client/useClientDominantEye";
 import { withOptitechNotesUnlabeled } from "@/lib/optitech-exam-notes";
 import { optitechExamKind } from "@/lib/optitech-exam-tabs";
@@ -33,6 +34,8 @@ interface ExamPreviewModalProps {
   onPrev?: () => void;
   hasNext?: boolean;
   hasPrev?: boolean;
+  /** Adds a button that opens the previewed exam. */
+  onOpenExam?: () => void;
 }
 
 interface LayoutTab {
@@ -62,8 +65,12 @@ export function ExamPreviewModal({
   onPrev,
   hasNext,
   hasPrev,
+  onOpenExam,
 }: ExamPreviewModalProps) {
   const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  // The exam asked for last: a slower answer for an earlier one must not replace it.
+  const requestedId = useRef<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [examData, setExamData] = useState<any>(null);
@@ -174,10 +181,13 @@ export function ExamPreviewModal({
   }, [isOpen, hasNext, hasPrev, onNext, onPrev]);
 
   const loadData = async (id: number) => {
+    requestedId.current = id;
     setLoading(true);
     setLoadFailed(false);
     try {
-      const pageData = await getExamPageData(id);
+      // Shared with the exam page, so an exam loaded ahead shows at once.
+      const pageData = await queryClient.fetchQuery({ queryKey: examPageDataQueryKey(id), queryFn: () => getExamPageData(id), staleTime: 60_000 });
+      if (requestedId.current !== id) return;
       if (pageData) {
         setExamData(pageData.exam);
 
@@ -220,10 +230,11 @@ export function ExamPreviewModal({
         }
       }
     } catch (error) {
+      if (requestedId.current !== id) return;
       console.error("Error loading preview data:", error);
       setLoadFailed(true);
     } finally {
-      setLoading(false);
+      if (requestedId.current === id) setLoading(false);
     }
   };
 
@@ -295,6 +306,7 @@ export function ExamPreviewModal({
             </Tabs>
           </div>
         )}
+        {onOpenExam && <Button size="sm" className="h-8" onClick={onOpenExam}>{t("examList.history.openExam")}</Button>}
         <div className="flex items-center gap-1">
           <Button
             variant="ghost"
@@ -319,7 +331,7 @@ export function ExamPreviewModal({
         </div>
       </div>
     ),
-    [layoutTabs, activeInstanceId, onNext, onPrev, hasNext, hasPrev],
+    [layoutTabs, activeInstanceId, onNext, onPrev, hasNext, hasPrev, onOpenExam, t],
   );
 
   // An exam that recorded no dominant eye shows the client's, as the client sidebar does.
