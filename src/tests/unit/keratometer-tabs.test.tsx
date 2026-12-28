@@ -107,3 +107,30 @@ describe("keratometer unit toggles", () => {
     });
   });
 });
+
+describe("contact lens keratometer AVG", () => {
+  const avgInvalid = (data: Partial<KeratometerContactLens>) => {
+    const { container, unmount } = render(
+      <KeratometerContactLensTab
+        keratometerContactLensData={{ layout_instance_id: 1, ...data }}
+        isEditing={true}
+        onKeratometerContactLensChange={() => {}}
+      />,
+    );
+    const result = ["r", "l"].map(
+      (eye) => container.querySelector(`[data-tab-stop="${eye}-avg"]`)!.getAttribute("aria-invalid") === "true",
+    );
+    unmount();
+    return result;
+  };
+
+  test("is marked only in the eye where it is not the average of the two readings", () => {
+    expect(avgInvalid({ r_rh: 7.8, r_rv: 7.9, r_avg: 7.85, l_rh: 7.8, l_rv: 7.9, l_avg: 3 })).toEqual([false, true]);
+    expect(avgInvalid({ r_rh: 7.8, r_rv: 7.9, r_avg: 7.86, l_rh: 43, l_rv: 44, l_avg: 43.5 })).toEqual([true, false]);
+  });
+
+  test("accepts either rounding, and is not marked while a value is missing", () => {
+    expect(avgInvalid({ r_rh: 7.8, r_rv: 7.91, r_avg: 7.85, l_rh: 7.8, l_rv: 7.91, l_avg: 7.86 })).toEqual([false, false]);
+    expect(avgInvalid({ r_rh: 7.8, r_avg: 3, l_rh: 7.8, l_rv: 7.9 })).toEqual([false, false]);
+  });
+});

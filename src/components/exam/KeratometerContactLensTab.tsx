@@ -11,7 +11,7 @@ import { AxisWarningInput } from "./shared/AxisWarningInput"
 import { KERATOMETER_CONTACT_LENS_TAB_PATH, tabPathProps } from "./shared/examTabPaths"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAppLocale } from "@/localization/use-app-locale"
-import { convertKeratometerValue, deriveKeratometerAvgAndCyl, getKeratometerRange, getKeratometerStep, KeratometerUnit } from "@/utils/keratometer-utils"
+import { convertKeratometerValue, deriveKeratometerAvgAndCyl, getKeratometerRange, getKeratometerStep, isKeratometerAvgMismatch, KeratometerUnit } from "@/utils/keratometer-utils"
 
 interface KeratometerContactLensTabProps {
   keratometerContactLensData: KeratometerContactLens;
@@ -102,6 +102,9 @@ export function KeratometerContactLensTab({
     const eyeField = `${eye.toLowerCase()}_${field}` as keyof KeratometerContactLens;
     return keratometerContactLensData[eyeField]?.toString() || "";
   };
+
+  const isAvgWrong = (eye: "R" | "L") =>
+    isKeratometerAvgMismatch(getFieldValue(eye, "rh"), getFieldValue(eye, "rv"), getFieldValue(eye, "avg"));
 
   const handleChange = (eye: "R" | "L", field: string, value: string) => {
     if (field === "cyl" || field === "ax") {
@@ -234,6 +237,7 @@ export function KeratometerContactLensTab({
                   min={min}
                   max={max}
                   value={getFieldValue("R", key)}
+                  aria-invalid={key === "avg" && isAvgWrong("R") ? true : undefined}
                   onChange={(val) => handleChange("R", key, val)}
                   disabled={!isEditing}
                   suffix={(key === "rh" || key === "rv") ? unit : undefined}
@@ -294,6 +298,7 @@ export function KeratometerContactLensTab({
                   min={min}
                   max={max}
                   value={getFieldValue("L", key)}
+                  aria-invalid={key === "avg" && isAvgWrong("L") ? true : undefined}
                   onChange={(val) => handleChange("L", key, val)}
                   disabled={!isEditing}
                   suffix={(key === "rh" || key === "rv") ? unit : undefined}
