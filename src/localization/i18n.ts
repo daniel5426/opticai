@@ -18,6 +18,7 @@ import storeLogoTranslations from "./store-logo.json";
 import vaPickerTranslations from "./va-picker.json";
 import contactLensDetailsTranslations from "./contact-lens-details.json";
 import clientContactTranslations from "./client-contact.json";
+import streetLookupTranslations from "./street-lookup.json";
 import examPreviewTranslations from "./exam-preview.json";
 import discountTranslations from "./discounts.json";
 import barcodeTranslations from "./barcode.json";
@@ -1472,6 +1473,9 @@ for (const [language, translations] of Object.entries(examPreviewTranslations)) 
   i18n.addResourceBundle(language, "translation", { examPreview: translations }, true, true);
 }
 
+for (const [language, translations] of Object.entries(streetLookupTranslations)) {
+  i18n.addResourceBundle(language, "translation", { streetLookup: translations }, true, true);
+}
 for (const [language, translations] of Object.entries(clientContactTranslations)) {
   i18n.addResourceBundle(language, "translation", { clientContact: translations }, true, true);
 }
