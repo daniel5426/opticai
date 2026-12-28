@@ -19,6 +19,7 @@ from schemas import (
 from security.scope import (
     assert_record_clinic, assert_record_scope, normalize_clinic_id_for_company, resolve_company_id,
 )
+from services.appointment_exam_types import keeping_exam_names
 from services.exam_layout_catalog import (
     build_layout_tree, clinic_layouts, find_layout, layout_activations, layout_catalog, layout_tree,
     serialize_layout, set_clinic_activation, usable_layout,
@@ -194,7 +195,8 @@ def update_exam_layout_activation(
     clinic_id = normalize_clinic_id_for_company(db, current_user, activation.clinic_id)
     company_id = lock_company(db, current_user)
     layout = require_layout(db, company_id, layout_id)
-    set_clinic_activation(db, layout.id, clinic_id, activation.is_active)
+    with keeping_exam_names(db, clinic_id):
+        set_clinic_activation(db, layout.id, clinic_id, activation.is_active)
     db.commit()
     return layout_response(db, company_id, layout, clinic_id)
 
@@ -216,7 +218,8 @@ def update_exam_layout(
     clinic_id = clinic_context(db, current_user, layout.clinic_id)
     if "is_active" in layout.model_fields_set:
         clinic_id = normalize_clinic_id_for_company(db, current_user, clinic_id)
-        set_clinic_activation(db, row.id, clinic_id, layout.is_active)
+        with keeping_exam_names(db, clinic_id):
+            set_clinic_activation(db, row.id, clinic_id, layout.is_active)
     catalog = layout_catalog(db, company_id)
     if payload.get("is_group") is False and siblings(catalog, row.id).first():
         raise HTTPException(400, "Cannot unset group while children exist")

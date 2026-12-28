@@ -48,7 +48,9 @@ const CLEAR_VALUE = "__clear__"
 const CREATE_VALUE = "__create__"
 
 /** Every typed word has to appear somewhere in the label. */
-function matchesLabel(_value: string, search: string, keywords?: string[]) {
+function matchesLabel(value: string, search: string, keywords?: string[]) {
+  // The adding row always holds what is typed, while the list still knows it by its first letter.
+  if (value === CREATE_VALUE) return 1
   const label = (keywords ?? []).join(" ").toLowerCase()
   return search.toLowerCase().split(/\s+/).every(word => label.includes(word)) ? 1 : 0
 }
@@ -171,7 +173,8 @@ export function SearchableSelect({
       <PopoverContent
         dir={dir ?? direction}
         align="start"
-        className="w-max max-w-80 min-w-[max(var(--radix-popover-trigger-width),12rem)] p-0"
+        // While it closes, an open list still blocks the page: without this, a quick click on "Save" is lost.
+        className="w-max max-w-80 min-w-[max(var(--radix-popover-trigger-width),12rem)] p-0 data-[state=closed]:hidden"
         // Typing a search must not reach the exam card's or the form's own keys.
         onKeyDown={event => event.stopPropagation()}
       >

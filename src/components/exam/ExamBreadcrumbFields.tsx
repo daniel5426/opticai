@@ -1,6 +1,6 @@
 import { importedExamName } from "@/lib/opticplus-cards";
-import React, { useLayoutEffect, useRef, useState } from "react";
-import { MoreVertical } from "lucide-react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { MoreVertical, Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date";
@@ -8,21 +8,27 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { UserSelect } from "@/components/ui/user-select";
 import type { DetailProps } from "@/components/exam/ExamCardRenderer";
 import { useAppLocale } from "@/localization/use-app-locale";
+import { ExamNameField } from "./ExamNameField";
 import { FastInput } from "./shared/OptimizedInputs";
+
+// The pencil on its own, right beside the menu button (size-7, with the row's gap taken back).
+const PENCIL_WIDTH = 28;
 
 export function ExamBreadcrumbFields({ detailProps }: { detailProps: DetailProps }) {
   const { direction } = useAppLocale();
   const { t } = useTranslation();
-  const { formData, isEditing, handleInputChange, handleSelectChange, setFormData } = detailProps;
-  const [density, setDensity] = useState<"full" | "name" | "menu">("full");
+  const { exam, formData, isEditing, handleInputChange, handleSelectChange, setFormData } = detailProps;
+  const [density, setDensity] = useState<"full" | "name" | "pencil" | "menu">("full");
   const densityRef = useRef(density);
   const fieldsRef = useRef<HTMLDivElement>(null);
   const measurementRef = useRef<HTMLDivElement>(null);
-  const examName = importedExamName(t, formData.test_name);
+  const examName = importedExamName(t, formData.test_name, formData.type);
   const isContactOrder = formData.type === "softoptic_contact_order";
   const nameWidth = `${Math.min(isContactOrder ? 42 : 24, Math.max(10, (examName || t("examName")).length + (isContactOrder ? 5 : 2)))}ch`;
+  // Room for the pencil, which stays at the end of the name.
+  const nameBoxWidth = `calc(${nameWidth} + 1.75rem)`;
   const hideDate = density !== "full";
-  const hideName = density === "menu";
+  const hideName = density === "pencil" || density === "menu";
 
   useLayoutEffect(() => {
     const fields = fieldsRef.current;
@@ -41,19 +47,20 @@ export function ExamBreadcrumbFields({ detailProps }: { detailProps: DetailProps
       const otherWidth = occupiedWidth - fields.getBoundingClientRect().width;
       const fullWidth = measurement.getBoundingClientRect().width;
       const measuredChildren = measurement.children;
-      const nameOnlyWidth = measuredChildren[0].getBoundingClientRect().width
-        + measuredChildren[2].getBoundingClientRect().width
+      const menuWidth = measuredChildren[2].getBoundingClientRect().width;
+      const nameOnlyWidth = measuredChildren[0].getBoundingClientRect().width + menuWidth
         + parseFloat(getComputedStyle(measurement).columnGap);
       const availableWidth = row.clientWidth + 1;
       const nextDensity = otherWidth + fullWidth <= availableWidth
         ? "full"
-        : otherWidth + nameOnlyWidth <= availableWidth ? "name" : "menu";
+        : otherWidth + nameOnlyWidth <= availableWidth ? "name"
+          : otherWidth + PENCIL_WIDTH + menuWidth <= availableWidth ? "pencil" : "menu";
 
       if (nextDensity === densityRef.current) return;
       // Commit an in-progress field before moving it between header and popover.
       const focused = document.activeElement;
       if (focused instanceof HTMLInputElement
-        && ["test_name", "exam_date"].includes(focused.name)
+        && focused.name === "exam_date"
         && (fields.contains(focused) || focused.closest("[data-exam-breadcrumb-popover]"))) {
         focused.blur();
       }
@@ -76,21 +83,67 @@ export function ExamBreadcrumbFields({ detailProps }: { detailProps: DetailProps
     };
   }, []);
 
+  const nameRef = useRef<HTMLDivElement>(null);
+  const renameRequested = useRef(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const openNames = () => nameRef.current?.querySelector<HTMLElement>("[role=combobox]")?.click();
+  useEffect(() => {
+    // Inside the menu the field may not be there yet; the menu opens its list once it is.
+    if (!isEditing || !renameRequested.current || !nameRef.current) return;
+    renameRequested.current = false;
+    openNames();
+  }, [isEditing]);
+  const rename = () => {
+    if (isEditing && nameRef.current) return openNames();
+    renameRequested.current = true;
+    if (hideName) setMenuOpen(true);
+    if (isEditing) return;
+    // The page's own way into edit mode, which also takes the baseline for unsaved changes.
+    window.dispatchEvent(new Event("prysm:scan-edit-exam"));
+  };
+
+  const renameButton = (className: string) => (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className={`text-muted-foreground hover:text-foreground ${className}`}
+      aria-label={t("examList.rename")}
+      title={t("examList.rename")}
+      onClick={rename}
+    >
+      <Pencil className="size-3.5" />
+    </Button>
+  );
   const nameInput = (
-    <FastInput
-      name="test_name"
-      aria-label={t("examName")}
-      placeholder={t("examName")}
-      value={examName}
-      title={examName}
-      onChange={isEditing ? (value) => handleSelectChange(value, "test_name") : undefined}
-      readOnly={!isEditing}
-      disabled={!isEditing}
-      dir={direction}
-      wrapperClassName={hideName ? undefined : "w-auto shrink-0"}
-      className={hideName ? "h-9 w-full text-sm" : "h-8 min-w-0 border-transparent bg-transparent px-2 text-start text-base font-medium shadow-none hover:bg-muted/50 disabled:bg-transparent disabled:opacity-100"}
-      style={hideName ? undefined : { width: nameWidth }}
-    />
+    <div ref={nameRef} className={`relative ${hideName ? "w-full" : "shrink-0"}`}>
+      {isEditing ? (
+        <ExamNameField
+          exam={exam}
+          name={formData.test_name}
+          type={formData.type}
+          onChange={(name) => handleSelectChange(name, "test_name")}
+          className={hideName ? "h-9" : "hover:bg-muted h-8 px-2 text-base font-medium"}
+          style={hideName ? undefined : { width: nameBoxWidth }}
+        />
+      ) : (
+        <>
+          <FastInput
+            name="test_name"
+            aria-label={t("examName")}
+            placeholder={t("examName")}
+            value={examName}
+            title={examName}
+            readOnly
+            disabled
+            dir={direction}
+            className={hideName ? "h-9 w-full pe-8 text-sm" : "h-8 min-w-0 border-transparent bg-transparent ps-2 pe-8 text-start text-base font-medium shadow-none disabled:bg-transparent disabled:opacity-100"}
+            style={hideName ? undefined : { width: nameBoxWidth }}
+          />
+          {renameButton("absolute inset-y-0 end-0.5 my-auto size-7")}
+        </>
+      )}
+    </div>
   );
   const dateInput = (
     <DateInput
@@ -107,7 +160,7 @@ export function ExamBreadcrumbFields({ detailProps }: { detailProps: DetailProps
   return (
     <div ref={fieldsRef} className="flex shrink-0 items-center gap-1" dir={direction} data-exam-breadcrumb-density={density}>
       <div ref={measurementRef} aria-hidden="true" className="pointer-events-none invisible fixed top-0 start-0 flex w-max items-center gap-1">
-        <span className="shrink-0 text-base font-medium md:text-sm" style={{ width: nameWidth }} />
+        <span className="shrink-0 text-base font-medium md:text-sm" style={{ width: nameBoxWidth }} />
         <span className="flex shrink-0 items-center gap-1">
           <span className="px-1">/</span>
           <span className="w-36" />
@@ -121,13 +174,26 @@ export function ExamBreadcrumbFields({ detailProps }: { detailProps: DetailProps
           <div className="w-36">{dateInput}</div>
         </div>
       ) : null}
-      <Popover>
+      {density === "pencil" ? renameButton("-me-1 size-7 shrink-0") : null}
+      <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverTrigger asChild>
           <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label={t("examDetails")} title={t("examDetails")}>
             <MoreVertical className="h-4 w-4" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" dir={direction} className="w-64 space-y-4 text-start" data-exam-breadcrumb-popover="">
+        <PopoverContent
+          align="end"
+          dir={direction}
+          className="w-64 space-y-4 text-start"
+          data-exam-breadcrumb-popover=""
+          onOpenAutoFocus={(event) => {
+            if (!renameRequested.current) return;
+            event.preventDefault();
+            if (!isEditing) return;
+            renameRequested.current = false;
+            openNames();
+          }}
+        >
           {hideName ? (
             <div className="space-y-1.5">
               <label className="text-muted-foreground text-xs">{t("examName")}</label>

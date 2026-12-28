@@ -118,7 +118,8 @@ export function matchesColumnFilters<Row>(
     if (definition.kind === "text" && typeof filter === "string") {
       if (!String(value ?? "").toLowerCase().includes(filter.trim().toLowerCase())) return false
     } else if (Array.isArray(filter)) {
-      if (!filter.includes(String(value ?? ""))) return false
+      const values = Array.isArray(value) ? value : [value]
+      if (!values.some((item) => filter.includes(String(item ?? "")))) return false
     } else if (definition.kind === "date" && filter && typeof filter === "object" && !Array.isArray(filter)) {
       const day = toIsoDate(value)
       if (!day) return false

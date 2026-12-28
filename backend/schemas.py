@@ -1029,6 +1029,8 @@ class ExamWorkspaceSaved(BaseModel):
 
 class OpticalExam(OpticalExamBase):
     clinic_name: Optional[str] = None
+    layout_names: Optional[List[Optional[str]]] = None
+    source_test_name: Optional[str] = None
     company_id: int
     id: int
     

@@ -1,10 +1,10 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
 export const RECORDS_CHANGED = 'prysm:client-records-changed';
-/** An exam layout or a clinic's own appointment type was added, changed or deleted. */
+/** An exam layout, or a clinic's own appointment type or exam name, was added, changed or deleted. */
 export const EXAM_TYPES_CHANGED = 'prysm:exam-types-changed';
 const changesExamTypes = (endpoint: string) =>
-  endpoint.startsWith('/lookups/appointment-exam-types') || (endpoint.startsWith('/exam-layouts') && !endpoint.includes('/instances'));
+  endpoint.startsWith('/lookups/appointment-exam-types') || endpoint.startsWith('/lookups/exam-names') || (endpoint.startsWith('/exam-layouts') && !endpoint.includes('/instances'));
 export type RecordFamily = 'clients' | 'exams' | 'orders' | 'medical-logs' | 'referrals' | 'appointments' | 'files' | 'trash';
 export interface RecordChange {
   family: RecordFamily; ids: number[]; clientIds: number[];
@@ -73,10 +73,13 @@ export function affectedQuery(key: QueryKey, change: RecordChange, companyId?: n
   return root === change.family || (root === 'clients' && change.family !== 'files');
 }
 
-/** Every list of appointment types is read again, so none is left behind. */
+/** The lookup lists that also show the names of the exam layouts. */
+export const LAYOUT_NAME_TABLES = ['appointmentExamType', 'examName'];
+
+/** Every list of appointment types and exam names is read again, so none is left behind. */
 export function invalidateExamTypeQueries(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: ['exam-layouts'] });
-  void queryClient.invalidateQueries({ predicate: query => query.queryKey[0] === 'lookup' && query.queryKey[2] === 'appointmentExamType' });
+  void queryClient.invalidateQueries({ predicate: query => query.queryKey[0] === 'lookup' && LAYOUT_NAME_TABLES.includes(String(query.queryKey[2])) });
 }
 
 export function invalidateRecordQueries(queryClient: QueryClient, event: Event, companyId?: number) {

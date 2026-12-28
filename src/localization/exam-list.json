@@ -11,7 +11,16 @@
     "empty": "No exams to display",
     "add": "Add exam",
     "delete": "Delete",
-    "preview": "Quick preview"
+    "preview": "Quick preview",
+    "rename": "Rename exam",
+    "names": {
+      "title": "Exam names",
+      "search": "Search or type a new name",
+      "add": "Add \"{{name}}\"",
+      "use": "Use \"{{name}}\" for this exam",
+      "added": "\"{{name}}\" was added to the exam names",
+      "addFailed": "\"{{name}}\" was chosen for this exam, but could not be added to the exam names list"
+    }
   },
   "he": {
     "search": "חיפוש בדיקות…",
@@ -25,7 +34,16 @@
     "empty": "לא נמצאו בדיקות לתצוגה",
     "add": "הוסף בדיקה",
     "delete": "מחיקה",
-    "preview": "צפייה מהירה"
+    "preview": "צפייה מהירה",
+    "rename": "שינוי שם הבדיקה",
+    "names": {
+      "title": "שמות בדיקה",
+      "search": "חיפוש או הקלדת שם חדש",
+      "add": "הוספת \"{{name}}\"",
+      "use": "שימוש בשם \"{{name}}\" לבדיקה הזו",
+      "added": "\"{{name}}\" נוסף לשמות הבדיקה",
+      "addFailed": "\"{{name}}\" נבחר לבדיקה הזו, אבל לא נוסף לרשימת שמות הבדיקה"
+    }
   },
   "fr": {
     "search": "Rechercher des examens…",
@@ -39,6 +57,15 @@
     "empty": "Aucun examen à afficher",
     "add": "Ajouter un examen",
     "delete": "Supprimer",
-    "preview": "Aperçu rapide"
+    "preview": "Aperçu rapide",
+    "rename": "Renommer l’examen",
+    "names": {
+      "title": "Noms d’examen",
+      "search": "Rechercher ou saisir un nouveau nom",
+      "add": "Ajouter « {{name}} »",
+      "use": "Utiliser « {{name}} » pour cet examen",
+      "added": "« {{name}} » a été ajouté aux noms d’examen",
+      "addFailed": "« {{name}} » a été choisi pour cet examen, mais n’a pas pu être ajouté à la liste des noms d’examen"
+    }
   }
 }

@@ -187,6 +187,10 @@ export interface OpticalExam {
   user_id?: number;
   exam_date?: string;
   test_name?: string;
+  /** Read-only: the exam's layouts in tab order. Null is an imported part without a layout. */
+  layout_names?: (string | null)[] | null;
+  /** Read-only: what a renamed OptiTech exam was imported as. */
+  source_test_name?: string | null;
   dominant_eye?: string | null;
   type?: 'opticlens' | 'exam' | 'contact_fit' | 'softoptic_contact_check' | 'softoptic_contact_order';
 }
@@ -979,7 +983,7 @@ export interface LookupGlassesType {
   created_at?: string;
 }
 
-/** An appointment type. One with a layout_id comes from that exam layout and cannot be changed in the list. */
+/** An appointment type or an exam name. One with a layout_id comes from that exam layout and cannot be changed in the list. */
 export interface LookupAppointmentExamType {
   id?: number;
   clinic_id?: number;

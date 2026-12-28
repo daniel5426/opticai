@@ -38,6 +38,7 @@ from models import (
 )
 from campaign_models import CampaignDelivery
 from security.scope import assert_company_access, assert_record_scope, resolve_company_id
+from services.exam_names import full_exam_name, layout_names_by_exam
 from services.file_storage_service import FileStorageService
 from services.inventory_service import release_order_allocations_for_delete, restore_order_allocations
 from services.prescription_search_index import (
@@ -101,11 +102,13 @@ def _client_label(client: Client | None) -> str | None:
     return value or f"#{client.id}"
 
 
-def _display_label(entity_type: str, row: Any, client_label: str | None) -> str:
+def _display_label(db: Session, entity_type: str, row: Any, client_label: str | None) -> str:
     if entity_type == "client":
         return client_label or f"#{row.id}"
+    if entity_type == "exam":
+        layout_names = layout_names_by_exam(db, row.company_id, [row.id]).get(row.id, [])
+        return full_exam_name(row.test_name, layout_names) or f"#{row.id}"
     content_label = {
-        "exam": getattr(row, "test_name", None),
         "appointment": getattr(row, "exam_name", None),
         "file": getattr(row, "file_name", None),
     }.get(entity_type)
@@ -262,7 +265,7 @@ def _move_to_trash(db: Session, current_user: User, entity_type: str, entity_id:
         clinic_id=clinic_id,
         root_entity_type=entity_type,
         root_entity_id=row.id,
-        display_label=_display_label(entity_type, row, client_label),
+        display_label=_display_label(db, entity_type, row, client_label),
         client_id=client.id if client else None,
         client_label=client_label,
         deleted_by_user_id=current_user.id,

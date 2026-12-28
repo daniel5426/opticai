@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from models import Client, ExamLayoutInstance, OpticalExam
 from security.scope import apply_clinic_user_scope, assert_record_scope, get_scoped_client, resolve_company_id
 from services.exam_layout_catalog import usable_layout
+from services.exam_names import exam_name_fields
 from services.legacy_exam_compatibility import preserve_unrepresented_components, preserve_unrepresented_layout
 from services.prism_axis_compatibility import normalize_prism_axis_exam_data
 from services.prescription_search_index import rebuild_exam_instance_index
@@ -155,7 +156,7 @@ def save_workspace(db, user, payload, request, exam_id=None, creation_key=None):
         client.client_updated_date = datetime.now(timezone.utc)
         client.ai_exam_state = None
         db.flush()
-        result = {"exam": exam_dict(exam), "instances": [instance_dict(row) for row in touched],
+        result = {"exam": {**exam_dict(exam), **exam_name_fields(db, exam)}, "instances": [instance_dict(row) for row in touched],
                   "removed_instance_ids": sorted(removed), "client_keys": keys, "save_token": save_token(exam, live)}
         db.commit()
         return result
@@ -182,5 +183,5 @@ def creation_replay(db, user, exam, fingerprint, data):
     if len(rows) < len(created):
         raise HTTPException(409, "exam_creation_conflict")
     keys.update({item["client_key"]: row.id for item, row in zip(created, rows)})
-    return {"exam": exam_dict(exam), "instances": [instance_dict(row) for row in rows],
+    return {"exam": {**exam_dict(exam), **exam_name_fields(db, exam)}, "instances": [instance_dict(row) for row in rows],
             "removed_instance_ids": [], "client_keys": keys, "save_token": save_token(exam, rows)}

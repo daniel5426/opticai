@@ -16,7 +16,9 @@ export const opticPlusLabel = (t: TFunction, field: string, table = '') => Strin
 export const opticPlusValue = (t: TFunction, value: unknown) => typeof value === 'boolean'
   ? String(t(`opticplusCards.${value ? 'yes' : 'no'}`))
   : value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value ?? '');
-export const importedExamName = (t: TFunction, name?: string | null) => {
+/** Pass the exam's type where it is known: the importer's contact-fit name is also one staff may type themselves. */
+export const importedExamName = (t: TFunction, name?: string | null, examType?: string | null) => {
+  if (name === 'התאמת עדשות מגע' && examType && examType !== 'contact_fit') return name;
   if (name?.startsWith('opticplus.exam.')) return String(t(name.replace('opticplus.exam.', 'opticplusCards.exam.')));
   if (name?.startsWith('softoptic.visit.')) return String(t(name));
   if (name === 'Migrated Exam') return String(t('softoptic.visit.exam'));

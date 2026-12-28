@@ -21,7 +21,7 @@ import { expectData } from "@/lib/api-error";
 import { LoadError } from "@/components/LoadError";
 import { useSettingsForm } from "@/components/settings/useSettingsForm";
 import { lookupTables } from "@/lib/db/lookup-db";
-import { EXAM_TYPES_CHANGED } from "@/lib/record-changes";
+import { EXAM_TYPES_CHANGED, LAYOUT_NAME_TABLES } from "@/lib/record-changes";
 import { UserModal } from "@/components/UserModal";
 import { useSettings } from "@/hooks/useSettings";
 import { useUser } from "@/contexts/UserContext";
@@ -48,7 +48,6 @@ import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
 import { useAppLocale } from "@/localization/use-app-locale";
 import { useTranslation } from "react-i18next";
 
-const EXAM_TYPES_TABLE = "appointmentExamType";
 const SETTINGS_FORM_FIELDS = [
   "settings.clinic_logo_path",
   "settings.primary_theme_color",
@@ -172,11 +171,12 @@ export default function SettingsPage() {
     }
   }, [currentClinic?.id]);
 
-  // The appointment types follow the exam layouts, which change outside this list and on other computers.
+  // The appointment types and exam names follow the exam layouts, which change outside this list and on other computers.
   const refreshExamTypes = useRef(() => {});
   refreshExamTypes.current = () => {
-    if (currentLookupTable === EXAM_TYPES_TABLE) void loadLookupData(EXAM_TYPES_TABLE);
-    else setLookupData(({ [EXAM_TYPES_TABLE]: _stale, ...rest }) => rest);
+    // The open list is read again; the others are read when they are next opened.
+    setLookupData((prev) => Object.fromEntries(Object.entries(prev).filter(([table]) => table === currentLookupTable || !LAYOUT_NAME_TABLES.includes(table))));
+    if (currentLookupTable && LAYOUT_NAME_TABLES.includes(currentLookupTable)) void loadLookupData(currentLookupTable);
   };
   useEffect(() => {
     const refresh = () => refreshExamTypes.current();

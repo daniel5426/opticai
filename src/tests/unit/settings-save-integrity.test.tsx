@@ -234,7 +234,7 @@ describe('clinic settings page', () => {
   });
 });
 
-it('the exam types list follows layout changes without a reload, and locks the layout types', async () => {
+it.each([['appointmentExamType.listTitle', 'appointment-exam-types'], ['examList.names.title', 'exam-names']])('the list %s follows layout changes without a reload, and locks the layout names', async (title, endpoint) => {
   const own = { id: 4, clinic_id: 3, name: 'ביקורת', layout_id: null };
   const fromLayout = { id: -9, clinic_id: 3, name: 'עדשות מגע', layout_id: 9 };
   const getLookupTable = vi.fn().mockResolvedValue({ data: [own, fromLayout], status: 200 });
@@ -242,12 +242,12 @@ it('the exam types list follows layout changes without a reload, and locks the l
   renderPage();
   await screen.findByRole('tab', { name: i18n.t('fieldData') });
   openTab('fieldData');
-  fireEvent.click(await screen.findByText(i18n.t('appointmentExamType.listTitle')));
+  fireEvent.click(await screen.findByText(i18n.t(title)));
   const row = async (name: string) => (await screen.findByText(name)).closest('tr')!;
   expect((await row('ביקורת')).querySelectorAll('button')).toHaveLength(2);
   expect((await row('עדשות מגע')).querySelectorAll('button')).toHaveLength(0);
   expect(screen.getAllByLabelText(i18n.t('appointmentExamType.fromLayout'))).toHaveLength(1);
-  expect(getLookupTable).toHaveBeenCalledWith('appointment-exam-types', 3);
+  expect(getLookupTable).toHaveBeenCalledWith(endpoint, 3);
 
   getLookupTable.mockResolvedValue({ data: [own], status: 200 });
   act(() => notifyRecordWrite('/exam-layouts/9', { method: 'DELETE' }, {}));
