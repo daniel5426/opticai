@@ -267,7 +267,8 @@ export function ExamPreviewModal({
   const headerContent = useMemo(
     () => (
       <div className="flex items-center gap-4">
-        {layoutTabs.length > 0 && (
+        {/* A single layout has nothing to switch to, and the title already names the exam. */}
+        {layoutTabs.length > 1 && (
           <div dir={direction} className="relative max-w-[40vw] overflow-x-auto whitespace-nowrap" style={{ scrollbarWidth: "none" }}>
             <Tabs
               activeKey={activeInstanceId?.toString() || ""}
