@@ -1,5 +1,6 @@
 import { hasOpticPlusLayout } from '@/lib/opticplus-cards';
 import { examComponentRegistry } from '@/lib/exam-component-registry';
+import { CARD_BOOKKEEPING } from '@/lib/exam-field-mappings';
 import { ensureLayoutDataForRows, EXAM_DATA_UI_KEY } from '@/lib/exam-ui-metadata';
 import { IMPORTED_COPY_FLAG } from '@/lib/imported-exam-seed';
 import { stableSaveJson, type ExamWorkspacePayload } from '@/lib/exam-workspace';
@@ -44,9 +45,6 @@ export interface ExamClash {
 }
 
 export const EXAM_FIELDS = ['client_id', 'clinic_id', 'user_id', 'exam_date', 'test_name', 'dominant_eye', 'type'] as const;
-
-// Bookkeeping that says where a card is drawn, not what was measured.
-const CARD_BOOKKEEPING = new Set(['layout_instance_id', 'source_layout_instance_id', 'card_instance_id', 'card_id', 'tab_index', 'title', 'id', IMPORTED_COPY_FLAG]);
 
 const blank = (value: unknown) => value === undefined || value === '' ? null : value;
 const same = (a: unknown, b: unknown) => stableSaveJson(blank(a)) === stableSaveJson(blank(b));

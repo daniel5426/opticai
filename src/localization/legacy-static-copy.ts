@@ -6156,6 +6156,10 @@ export const legacyStaticCopy = {
     "en": "medical",
     "fr": "médical"
   },
+  "רפרנס ישן": {
+    "en": "Old reference",
+    "fr": "Ancienne référence"
+  },
   "רפרקציה ישנה": {
     "en": "old refraction",
     "fr": "ancienne réfraction"

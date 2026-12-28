@@ -106,6 +106,7 @@ import { optitechExamKind } from "@/lib/optitech-exam-tabs";
 import { ExamLayoutRenderer } from "@/components/exam/ExamLayoutRenderer";
 
 // Sync imports
+import { PrismAxisCompatibility } from "@/lib/prism-axis-compatibility";
 import { ExamSyncManager } from "@/lib/exam-sync/ExamSyncManager";
 import { SubjectiveToFinalSyncRule } from "@/lib/exam-sync/rules/SubjectiveToFinalSyncRule";
 import { SyncContext } from "@/lib/exam-sync/types";
@@ -722,10 +723,11 @@ function ExamForm({
             nextEntry.layout_instance_id = currentActiveInstanceId;
           }
 
-          if (normalized === undefined) {
-            delete nextEntry[field];
-          } else {
-            nextEntry[field] = normalized;
+          // The horizontal prism is stored under two names, and saving would restore the one left behind.
+          const linkedField = PrismAxisCompatibility.linkedField(baseType, field);
+          for (const name of linkedField ? [field, linkedField] : [field]) {
+            if (normalized === undefined) delete nextEntry[name];
+            else nextEntry[name] = normalized;
           }
 
           const result = { ...prev, [key]: nextEntry };
