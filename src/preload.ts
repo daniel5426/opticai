@@ -1,5 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
+// The native recovery dialog must know the language before the renderer exits.
+window.addEventListener('DOMContentLoaded', () => {
+  const root = document.documentElement;
+  const publish = () => ipcRenderer.send('desktop-recovery-locale', root.lang);
+  new MutationObserver(publish).observe(root, { attributes: true, attributeFilter: ['lang'] });
+  publish();
+}, { once: true });
+
 console.log('[Preload] Script loading...');
 
 // Expose theme functionality

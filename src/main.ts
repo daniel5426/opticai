@@ -11,7 +11,7 @@ import { installAgentTransport } from './lib/agent-native-transport';
 import { messagingTopupFromAppUrl } from './lib/messaging-topup-return';
 import { askBeforeReload, askToLeave } from './lib/desktop-leave-guard';
 import { installRecovery } from './lib/desktop-recovery';
-import { createStabilityStore, installStability, reloadAfterPageCrash } from './lib/desktop-stability';
+import { createStabilityStore, installStability, recoveryPrompt, reloadAfterPageCrash } from './lib/desktop-stability';
 
 // Load the appropriate .env file based on environment
 if (process.env.NODE_ENV === 'production') {
@@ -447,13 +447,17 @@ function createWindow() {
       : window.loadFile(path.join(__dirname, '../dist/index.html'));
     loading.catch(error => console.error('Unable to load the app page:', error));
   };
+  let prompt = recoveryPrompt('he');
+  window.webContents.on('ipc-message', (event, channel, locale) => {
+    if (channel === 'desktop-recovery-locale' && event.senderFrame === window.webContents.mainFrame) {
+      prompt = recoveryPrompt(locale);
+    }
+  });
   reloadAfterPageCrash(window, stability, loadApp, async () => {
     const { response } = await dialog.showMessageBox(window, {
       type: 'error',
       title: 'Prysm',
-      message: 'התוכנה נתקלה בבעיה כמה פעמים ברצף.',
-      detail: 'אפשר לטעון אותה מחדש. אם זה חוזר, כדאי להפעיל מחדש את המחשב ולפנות לתמיכה.',
-      buttons: ['טען מחדש', 'סגור'],
+      ...prompt,
       defaultId: 0,
       cancelId: 1,
     });

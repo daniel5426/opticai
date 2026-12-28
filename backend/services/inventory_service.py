@@ -750,7 +750,7 @@ def reconcile_order_allocations(
     selections: Iterable[dict[str, Any]] | None,
     contact: bool,
 ) -> list[OrderInventoryAllocation]:
-    from services.products_orders import is_product_component, is_products_order
+    from services.products_orders import is_product_component, is_products_order, stock_quantity
     existing_rows = _allocation_query(db, order, contact=contact).with_for_update().all()
     existing = {row.component: row for row in existing_rows}
     products = is_products_order(order)
@@ -800,7 +800,7 @@ def reconcile_order_allocations(
 
             try:
                 variant_id = int(selection.get("variant_id"))
-                quantity = int(selection.get("quantity") or 1)
+                quantity = stock_quantity(selection.get("quantity")) if products else int(selection.get("quantity") or 1)
             except (TypeError, ValueError):
                 raise HTTPException(status_code=422, detail="Invalid inventory variant or quantity")
             if quantity <= 0:

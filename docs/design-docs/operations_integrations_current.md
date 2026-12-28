@@ -2,11 +2,11 @@
 
 Last Updated: 2026-12-29
 
-## Local candidate (2026-12-29)
+## v1.0.121 (2026-12-29)
 
 Server image uploads prefer `SUPABASE_SERVICE_ROLE_KEY` and fall back to `SUPABASE_KEY`. A public key alone cannot upload to the private bucket without an applicable policy.
 
-The desktop app reloads a crashed renderer up to three times in five minutes before prompting in Hebrew. Two graphics crashes in one run disable hardware acceleration on launches for the next week. The local `logs/desktop.log` includes raw exception messages and stacks, which may contain sensitive values.
+The desktop app reloads a crashed renderer up to three times in five minutes before offering to reload or close in the last active app language. Hebrew is the fallback. Two graphics crashes in one run disable hardware acceleration on launches for the next week. The local `logs/desktop.log` records event codes, process types, exit reasons and run metadata. The crash handlers omit exception text, stacks and process names.
 
 ## Summary
 The core operational surface combines clinic workflows with desktop-only integration helpers.

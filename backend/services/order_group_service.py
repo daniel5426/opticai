@@ -398,6 +398,7 @@ def save_group(db, user, payload, group_id=None, creation_key=None, *, commit=Tr
             raise HTTPException(422, "Removed entry does not belong to this group")
         client_keys = {}
         saved_allocations = {}
+        has_products = False
         seen = set()
         for index, incoming in enumerate(payload.get("entries", [])):
             kind = incoming.get("kind")
@@ -446,6 +447,7 @@ def save_group(db, user, payload, group_id=None, creation_key=None, *, commit=Tr
                 if incoming["client_key"] in client_keys:
                     raise HTTPException(422, "Duplicate draft key")
                 client_keys[incoming["client_key"]] = entry.id
+            has_products = has_products or is_products_order(order)
             allocations = reconcile_order_allocations(db, order=order, current_user=user, company_id=resolve_company_id(db, user),
                                         selections_present="inventory_selections" in incoming,
                                         selections=incoming.get("inventory_selections"), contact=kind == "contact")
@@ -469,12 +471,13 @@ def save_group(db, user, payload, group_id=None, creation_key=None, *, commit=Tr
         billing_data = payload.get("billing")
         if billing_data is not None:
             billing = write_group_billing(db, group, billing_data, payload.get("line_items"), client_keys, removed)
-            db.flush()
-            for entry_id, allocations in sync_product_allocations(db, user, resolve_company_id(db, user), group).items():
-                saved_allocations[entry_id] = [allocation_dict(row) for row in allocations]
             if not group.legacy_write_protected and len(live_entries) == 1:
                 billing.order_id = live_entries[0].order_id
                 billing.contact_lens_id = live_entries[0].contact_lens_id
+        if billing_data is not None or has_products:
+            db.flush()
+            for entry_id, allocations in sync_product_allocations(db, user, resolve_company_id(db, user), group).items():
+                saved_allocations[entry_id] = [allocation_dict(row) for row in allocations]
         if group_id:
             group.revision += 1
         db.flush()

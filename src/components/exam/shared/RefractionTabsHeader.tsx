@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { ChevronDown, Plus } from "lucide-react";
 import { useAppLocale } from "@/localization/use-app-locale";
 import {

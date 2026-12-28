@@ -3,13 +3,37 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createStabilityStore, installStability, reloadAfterPageCrash } from '@/lib/desktop-stability';
+import { createStabilityStore, installStability, recoveryPrompt, reloadAfterPageCrash } from '@/lib/desktop-stability';
 
 let dir: string;
 let time: number;
 const now = () => time;
 const events = () => fs.readFileSync(path.join(dir, 'logs', 'desktop.log'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
 const tick = () => new Promise(resolve => setImmediate(resolve));
+
+it.each([['he', 'טען מחדש', 'סגור'], ['en', 'Reload', 'Close'], ['fr', 'Recharger', 'Fermer']])(
+  'keeps reload first and cancel second in %s', (locale, reload, close) => {
+    expect(recoveryPrompt(locale).buttons).toEqual([reload, close]);
+    expect(recoveryPrompt('unknown')).toEqual(recoveryPrompt('he'));
+  },
+);
+
+it('records failures without exception text, stack traces or helper names', () => {
+  const app = Object.assign(new EventEmitter(), { whenReady: () => new Promise(() => {}) });
+  const on = vi.spyOn(process, 'on').mockReturnValue(process);
+  const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    installStability(app as any, createStabilityStore(dir, now));
+    for (const event of ['uncaughtException', 'unhandledRejection']) {
+      const handler = on.mock.calls.find(([name]) => name === event)![1] as Function;
+      handler(event === 'uncaughtException' ? new Error('SYNTHETIC_CLIENT') : 'SYNTHETIC_CLIENT');
+    }
+    app.emit('child-process-gone', {}, { name: 'SYNTHETIC_CLIENT', type: 'GPU', reason: 'crashed', exitCode: 5 });
+    expect(events().map(entry => entry.event)).toEqual(['uncaught-exception', 'unhandled-rejection', 'child-process-gone']);
+    expect(JSON.stringify(events())).not.toContain('SYNTHETIC_CLIENT');
+    expect(stderr).not.toHaveBeenCalled();
+  } finally { on.mockRestore(); stderr.mockRestore(); }
+});
 
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prysm-stability-')); time = Date.UTC(2026, 11, 28); });
 afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });

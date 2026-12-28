@@ -58,7 +58,7 @@ test('a prescription card may outgrow its saved width, while other cards give wa
   const { container } = render(<ExamLayoutLane items={items}>
     {(card, _index, style) => <div data-grid-card={card.id} style={style} />}
   </ExamLayoutLane>);
-  const [rx, notes] = container.querySelectorAll<HTMLElement>('[data-grid-card]');
+  const [rx, notes] = Array.from(container.querySelectorAll<HTMLElement>('[data-grid-card]'));
   expect(rx.style.minWidth).toBe('min-content');
   expect(notes.style.minWidth).toMatch(/px$/);
   expect(notes.style.flexShrink).toBe('1');

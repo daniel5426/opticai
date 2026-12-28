@@ -1,0 +1,20 @@
+{
+  "he": {
+    "message": "התוכנה נתקלה בבעיה כמה פעמים ברצף.",
+    "detail": "אפשר לטעון אותה מחדש. אם זה חוזר, כדאי להפעיל מחדש את המחשב ולפנות לתמיכה.",
+    "reload": "טען מחדש",
+    "close": "סגור"
+  },
+  "en": {
+    "message": "Prysm stopped responding several times.",
+    "detail": "You can reload the app. If this happens again, restart your computer and contact support.",
+    "reload": "Reload",
+    "close": "Close"
+  },
+  "fr": {
+    "message": "Prysm a cessé de répondre plusieurs fois.",
+    "detail": "Vous pouvez recharger l’application. Si le problème persiste, redémarrez votre ordinateur et contactez l’assistance.",
+    "reload": "Recharger",
+    "close": "Fermer"
+  }
+}

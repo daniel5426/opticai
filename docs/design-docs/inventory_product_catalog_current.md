@@ -2,9 +2,9 @@
 
 Last Updated: 2026-12-29
 
-## Products-only orders in the local candidate (2026-12-29)
+## Products-only orders in v1.0.121 (2026-12-29)
 
-An order with `type=products` uses invoice lines instead of a prescription or frame. A catalogue line links its inventory allocation through the order entry and a `product_` slot. Free-text lines have no allocation. The candidate rounds stock quantities up to at least one while the invoice accepts zero and fractions. See the [release hold](../../CI.md#local-review-of-prs-176189-2026-12-29).
+An order with `type=products` uses invoice lines instead of a prescription or frame. A catalogue line links its inventory allocation through the order entry and a `product_` slot. Free-text lines have no allocation. Catalogue allocations and their invoice lines require positive whole quantities. Edits to the invoice update reservations. Once delivered, the line must keep its quantity and cannot be removed. A mismatch rejects the transaction, including any attempted stock movement. Free-text and discount lines have no stock constraint.
 
 ## Ownership And Scope
 

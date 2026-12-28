@@ -50,6 +50,6 @@ export function productSelections(lines: GroupLineItem[], selections: InventoryS
     const line = lines.find(item => item.source_client_key === key && item.source_slot === component);
     if (!line) return [];
     return [{ component, variant_id, fulfillment_source,
-      quantity: lifecycle_state === 'consumed' ? quantity : Math.max(1, Math.ceil(line.quantity || 0)) }];
+      quantity: lifecycle_state === 'consumed' ? quantity : line.quantity ?? 0 }];
   });
 }

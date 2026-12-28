@@ -58,6 +58,22 @@ afterEach(cleanup);
 describe.each(['he', 'en', 'fr'])('products order in %s', locale => {
   beforeEach(async () => { await i18n.changeLanguage(locale); });
 
+  it('keeps a cleared catalogue quantity in the draft until a whole quantity is entered', async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.type(await screen.findByRole('combobox', { name: name('productsOrder.add') }), '729001{Enter}');
+    const quantity = await screen.findByRole('textbox', { name: name('orderGroupQuantity') });
+    await user.clear(quantity);
+    await user.keyboard('{Control>}s{/Control}');
+    await waitFor(() => expect(fixture.error).toHaveBeenCalledWith(name('productsOrder.invalidQuantity')));
+    expect(groupRequest).not.toHaveBeenCalled();
+    await user.type(quantity, '2');
+    await save(user);
+    await waitFor(() => expect(groupRequest).toHaveBeenCalled());
+    expect(body().entries[0].inventory_selections[0].quantity).toBe(2);
+    expect(body().line_items[0].quantity).toBe(2);
+  });
+
   it('saves catalogue and typed products with their discounts and stock, and nothing clinical', async () => {
     const user = userEvent.setup();
     mount();

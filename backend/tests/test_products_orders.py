@@ -180,3 +180,51 @@ def test_products_order_is_not_a_prescription_source(context):
     save_group(db, user, products_payload(clinic, clients), creation_key="products")
     result = get_client_orders_context(clients[0].id, db=db, current_user=user)
     assert result["latest_regular_order_id"] == glasses["entries"][0]["order"]["id"]
+
+
+@pytest.mark.parametrize("quantity", [0, 1.5, None])
+@pytest.mark.parametrize("delivered", [False, True])
+def test_invalid_product_quantity_rolls_back_order_and_stock(context, stock, quantity, delivered):
+    db, user, clinic, clients = context
+    data = products_payload(clinic, clients, stock[:1], status="נמסר ללקוח" if delivered else None)
+    data["line_items"][1]["quantity"] = quantity
+    # Older callers may still submit a rounded selection.
+    with pytest.raises(HTTPException) as error:
+        save_group(db, user, data, creation_key="invalid")
+    assert error.value.status_code == 422
+    db.rollback()
+    assert db.query(Order).count() == db.query(Billing).count() == 0
+    assert balance(db, stock[0]) == (10, 0)
+
+
+@pytest.mark.parametrize("delivered", [False, True])
+def test_invoice_cannot_round_stock_or_rewrite_delivery(context, stock, delivered):
+    db, user, clinic, clients = context
+    data = products_payload(clinic, clients, stock[:1], status="נמסר ללקוח" if delivered else None)
+    saved = save_group(db, user, data, creation_key="invoice")
+    for quantity in ([0, 1.5, 3, None] if delivered else [0, 1.5]):
+        lines = [saved["line_items"][0]]
+        if quantity is not None:
+            lines.append({**saved["line_items"][1], "quantity": quantity})
+        with pytest.raises(HTTPException) as error:
+            patch_group_billing(db, user, saved["id"], {"revision": saved["revision"], "line_items": lines})
+        assert error.value.status_code == (409 if quantity in (3, None) else 422)
+        db.rollback()
+        assert balance(db, stock[0]) == ((8, 0) if delivered else (10, 2))
+        assert db.query(Billing).one().total_after_discount == 135
+
+
+def test_delivery_without_invoice_edit_checks_existing_quantity(context, stock):
+    db, user, clinic, clients = context
+    data = products_payload(clinic, clients, stock[:1])
+    saved = save_group(db, user, data, creation_key="mismatch")
+    entry = saved["entries"][0]
+    order = {**entry["order"], "order_data": {"details": {"order_status": "נמסר ללקוח"}}}
+    selections = [{**data["entries"][0]["inventory_selections"][0], "quantity": 3}]
+    with pytest.raises(HTTPException) as error:
+        save_group(db, user, {"revision": saved["revision"], "entries": [
+            {"id": entry["id"], "kind": "regular", "order": order, "inventory_selections": selections}
+        ]}, group_id=saved["id"])
+    assert error.value.status_code == 409
+    db.rollback()
+    assert balance(db, stock[0]) == (10, 2)

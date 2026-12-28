@@ -52,6 +52,8 @@ type SavedBilling = Pick<OrderGroup,'id'|'revision'|'payer_client_id'|'billing'>
 interface Problem { key: string; values?: Record<string, unknown> }
 /** Why a save failed, in words; a refused invoice line is named. */
 const saveProblem=(reason:unknown,sent:GroupLineItem[],shown=sent):Problem=>{
+ if(hasCode(reason,'invalid_product_quantity'))return{key:'productsOrder.invalidQuantity'};
+ if(hasCode(reason,'delivered_product_quantity'))return{key:'productsOrder.deliveredQuantity'};
  const refused=refusedLine(reason,sent,shown);
  if(refused)return{key:refused.description?'orderGroupLineRefused':'orderGroupLineRefusedUnnamed',values:refused};
  return{key:hasCode(reason,'order_group_conflict')?'orderGroupConflictKept':maybeStored(reason)?'saveStatus.unknown':'orderGroupSaveError'};
@@ -208,6 +210,9 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
   if(group&&!guard.checkDirty())return;
   if(entries.some(entry=>!handles.current.get(entry.key)?.ready)){toast.error(t("orderGroupWait"));return;}
   const drafts=entries.map((entry,index)=>{const handle=handles.current.get(entry.key);if(!handle?.ready)throw new Error('orderGroupWait');return{...handle.serialize(),id:entry.id,position:index}});
+  if(drafts.some(entry=>isProductsOrder(entry.order)&&entry.inventory_selections?.some(item=>!Number.isInteger(item.quantity)||item.quantity<1||item.quantity>2147483647))){
+   toast.error(t('productsOrder.invalidQuantity'));return;
+  }
   if(drafts.some(entry=>!entry.order.type)){toast.error(t('orderGroupChooseType'));return}
   if(entries.some(entry=>!entry.id&&isProductsOrder(entry.order)&&!lines.some(line=>line.source_client_key===entry.key))){toast.error(t('productsOrder.needsProduct'));return}
   const requestGeneration=loadGeneration.current;

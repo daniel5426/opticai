@@ -1,6 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { App, BrowserWindow } from 'electron';
+import recoveryCopy from '../localization/desktop-recovery.json';
+
+export function recoveryPrompt(locale: unknown) {
+  const copy = recoveryCopy[locale === 'en' || locale === 'fr' ? locale : 'he'];
+  return { message: copy.message, detail: copy.detail, buttons: [copy.reload, copy.close] };
+}
 
 /** After this many graphics crashes in one run, the next start leaves the graphics card alone for a while. */
 const GRAPHICS_CRASHES_BEFORE_SAFE_START = 2;
@@ -17,8 +23,8 @@ function readJson<T>(file: string): T | null {
 }
 
 /**
- * Records why the desktop app stopped, in `<userData>/logs/desktop.log`. The log holds only process names, reasons and
- * error text: no client data. Every write is best effort, since a full disk must not become another reason to stop.
+ * Keep only event codes, process types, exit reasons and run metadata. Exception
+ * text, stack traces and process names can contain client data.
  */
 export function createStabilityStore(userData: string, now: () => number = Date.now) {
   const logs = path.join(userData, 'logs');
@@ -50,7 +56,9 @@ export function createStabilityStore(userData: string, now: () => number = Date.
     /** A run that is still marked as running when the next one starts did not close in the normal way. */
     start(version: string) {
       const previous = readJson<Run>(runFile);
-      if (previous) log('previous-run-ended-unexpectedly', { ...previous });
+      if (previous) log('previous-run-ended-unexpectedly', {
+        version: previous.version, startedAt: previous.startedAt, lastSeenAt: previous.lastSeenAt,
+      });
       const startedAt = new Date(now()).toISOString();
       run = { version, startedAt, lastSeenAt: startedAt };
       beat();
@@ -83,12 +91,11 @@ export function installStability(app: App, store: StabilityStore) {
   }
   app.on('child-process-gone', (_event, details) => {
     if (details.reason === 'clean-exit') return;
-    store.log('child-process-gone', { type: details.type, name: details.name, reason: details.reason, exitCode: details.exitCode });
+    store.log('child-process-gone', { type: details.type, reason: details.reason, exitCode: details.exitCode });
     if (details.type === 'GPU') store.graphicsCrashed();
   });
-  const describe = (error: unknown) => (error instanceof Error ? error.stack || error.message : String(error)).slice(0, 4000);
-  process.on('uncaughtException', error => { console.error(error); store.log('uncaught-exception', { error: describe(error) }); });
-  process.on('unhandledRejection', error => { console.error(error); store.log('unhandled-rejection', { error: describe(error) }); });
+  process.on('uncaughtException', () => store.log('uncaught-exception'));
+  process.on('unhandledRejection', () => store.log('unhandled-rejection'));
 
   void app.whenReady().then(() => {
     store.start(app.getVersion());

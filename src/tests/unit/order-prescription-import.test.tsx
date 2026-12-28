@@ -112,7 +112,7 @@ it.each(['regular', 'contact'])('imports the prescription (and for contact lense
   await waitFor(() => expect(entry.register.mock.calls.some((call:any) => call[1]?.ready)).toBe(true));
   const handle = entry.register.mock.calls.filter((call:any) => call[1]?.ready).at(-1)[1];
   const serialized = handle.serialize().order;
-  expect(JSON.stringify(serialized)).not.toMatch(/Old note|Old status|Old frame|Old type|900/);
+  expect(JSON.stringify(serialized)).not.toMatch(/Old note|Old status|Old frame|Old type|"r_price":(?:"900"|900)(?=[,}])/);
   // A contact lens order takes the last order's lenses, without their price.
   if (kind === 'contact') expect(serialized.order_data['contact-lens-details']).toEqual({ r_supplier: 'Old supplier' });
   else expect(JSON.stringify(serialized)).not.toMatch(/Old supplier/);

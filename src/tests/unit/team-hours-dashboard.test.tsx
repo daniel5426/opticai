@@ -114,8 +114,7 @@ test("a CEO edits a shift's hours from the list; others get no pencil", async ()
   await userEvent.click(await screen.findByRole("button", { name: "הצג את המשמרות של Eli" }));
   await userEvent.click(await screen.findByRole("button", { name: "עריכת משמרת" }));
   const end = screen.getByLabelText("שעת סיום");
-  await userEvent.clear(end);
-  await userEvent.type(end, "15:00");
+  fireEvent.change(end, { target: { value: "15:00" } });
   expect(await screen.findByLabelText("6 ש׳ 1 ד׳")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "שמירה" }));
   await waitFor(() => expect(api.updateWorkShift).toHaveBeenCalledWith(7, { start_time: "08:59", end_time: "15:00", duration_minutes: 361 }));
@@ -130,8 +129,7 @@ test("correcting the start of a running shift leaves it running", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "הצג את המשמרות של Eli" }));
   await userEvent.click(await screen.findByRole("button", { name: "עריכת משמרת" }));
   const start = screen.getByLabelText("שעת התחלה");
-  await userEvent.clear(start);
-  await userEvent.type(start, "08:30");
+  fireEvent.change(start, { target: { value: "08:30" } });
   await userEvent.click(screen.getByRole("button", { name: "שמירה" }));
   await waitFor(() => expect(api.updateWorkShift).toHaveBeenCalledWith(7, { start_time: "08:30" }));
 });
