@@ -2,6 +2,8 @@ import { RecoverWorkButton } from "@/components/recovery/RecoverWorkButton";
 import { NewExamLayoutMenuContent } from "@/components/exam/NewExamLayoutMenuContent";
 import { useRecordClinicName } from "@/components/RecordClinicLabel"
 import { importedExamName } from "@/lib/opticplus-cards";
+import { examTypeNames, fullExamName } from "@/lib/exam-names";
+import { ExamNameCell } from "@/components/exam/ExamNameCell";
 import React, { useState, useEffect } from "react"
 import { useNavigate } from "@tanstack/react-router"
 import { TableCell, TableHead, TableRow } from "@/components/ui/table"
@@ -196,7 +198,7 @@ export function ExamsTable({
         label: t("examList.kind"),
         kind: "options",
         options: testNames,
-        getValue: (exam) => exam.test_name,
+        getValue: examTypeNames,
       },
       ...(clientId === 0
         ? [{ key: "client", label: t("examList.client"), kind: "text" as const, getValue: (exam: ExamWithNames) => exam.clientName }]
@@ -210,7 +212,7 @@ export function ExamsTable({
     let result = data
 
     if (!serverFiltered && testNameFilter !== ALL_FILTER_VALUE) {
-      result = result.filter((exam) => exam.test_name === testNameFilter)
+      result = result.filter((exam) => examTypeNames(exam).includes(testNameFilter))
     }
     if (!serverFiltered) {
       result = result.filter((exam) => matchesColumnFilters(exam, columnFilters.filters, columnFilterDefinitions))
@@ -224,7 +226,7 @@ export function ExamsTable({
     return result.filter((exam) => {
       const fullName = (exam.full_name || exam.username || "").toLowerCase()
       const clinic = (clinicName(exam.clinic_id, exam.clinic_name, exam.clinic) || "").toLowerCase()
-      const testName = importedExamName(t, exam.test_name).toLowerCase()
+      const testName = fullExamName(t, exam).toLowerCase()
 
       if (fullName.includes(searchLower) || clinic.includes(searchLower) || testName.includes(searchLower)) {
         return true
@@ -232,7 +234,7 @@ export function ExamsTable({
 
       return DateSearchHelper.matchesDate(searchLower, exam.exam_date)
     })
-  }, [clinicName, data, searchValue, testNameFilter, serverFiltered, columnFilters.filters, columnFilterDefinitions])
+  }, [clinicName, data, searchValue, testNameFilter, serverFiltered, columnFilters.filters, columnFilterDefinitions, t])
 
   const displayData = React.useMemo(() => {
     return onSortChange ? filteredData : sortRows(filteredData, activeSort, sortColumns)
@@ -394,7 +396,7 @@ actions:<><RecoverWorkButton clientId={clientId || undefined} />{clientId > 0 ? 
                   }}
                 >
                   <TableCell>{exam.exam_date ? new Date(exam.exam_date).toLocaleDateString({he:"he-IL",en:"en-US",fr:"fr-FR"}[locale]) : ""}</TableCell>
-                  <TableCell>{importedExamName(t, exam.test_name)}</TableCell>
+                  <TableCell><ExamNameCell exam={exam} /></TableCell>
                   {clientId === 0 && (
                     <TableCell>
                       <button
@@ -468,7 +470,7 @@ actions:<><RecoverWorkButton clientId={clientId || undefined} />{clientId > 0 ? 
         isOpen={isDeleteModalOpen}
         onClose={() => setIsDeleteModalOpen(false)}
         title={t("trashMoveTitle")}
-        description={t("trashMoveDescription", { item: examToDelete?.test_name || t("trashTypeExam") })}
+        description={t("trashMoveDescription", { item: (examToDelete && fullExamName(t, examToDelete)) || t("trashTypeExam") })}
         onConfirm={handleDeleteConfirm}
         confirmText={t("trashMoveConfirm")}
         className="text-center"

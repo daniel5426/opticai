@@ -187,6 +187,10 @@ export interface OpticalExam {
   user_id?: number;
   exam_date?: string;
   test_name?: string;
+  /** Read-only: the exam's layouts in tab order. Null is an imported part without a layout. */
+  layout_names?: (string | null)[] | null;
+  /** Read-only: what a renamed OptiTech exam was imported as. */
+  source_test_name?: string | null;
   dominant_eye?: string | null;
   type?: 'opticlens' | 'exam' | 'contact_fit' | 'softoptic_contact_check' | 'softoptic_contact_order';
 }

@@ -11,7 +11,8 @@
     "empty": "No exams to display",
     "add": "Add exam",
     "delete": "Delete",
-    "preview": "Quick preview"
+    "preview": "Quick preview",
+    "rename": "Rename exam"
   },
   "he": {
     "search": "חיפוש בדיקות…",
@@ -25,7 +26,8 @@
     "empty": "לא נמצאו בדיקות לתצוגה",
     "add": "הוסף בדיקה",
     "delete": "מחיקה",
-    "preview": "צפייה מהירה"
+    "preview": "צפייה מהירה",
+    "rename": "שינוי שם הבדיקה"
   },
   "fr": {
     "search": "Rechercher des examens…",
@@ -39,6 +41,7 @@
     "empty": "Aucun examen à afficher",
     "add": "Ajouter un examen",
     "delete": "Supprimer",
-    "preview": "Aperçu rapide"
+    "preview": "Aperçu rapide",
+    "rename": "Renommer l’examen"
   }
 }

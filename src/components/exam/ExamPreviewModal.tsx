@@ -330,7 +330,7 @@ export function ExamPreviewModal({
     <CustomModal
       isOpen={isOpen}
       onClose={onClose}
-      title={importedExamName(t, examData?.test_name) || t("examDetails")}
+      title={importedExamName(t, examData?.test_name, examData?.type) || t("examDetails")}
       subtitle={
         examData
           ? `${examData.exam_date ? new Date(examData.exam_date).toLocaleDateString(i18n.language) : ""}${dominantEye ? ` · ${t("dominantEye")}: ${t(dominantEye === "R" ? "rightEye" : "leftEye")}` : ""}`

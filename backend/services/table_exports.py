@@ -4,6 +4,7 @@ import json
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from itertools import islice
 from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -20,6 +21,7 @@ from agent.models import AgentJob
 from auth import validate_current_user
 from models import User, Client, OpticalExam, Appointment, Referral, File, Clinic
 from security.scope import get_record_clinic_ids, resolve_company_id, normalize_clinic_id_for_company
+from services.exam_names import CONTACT_FIT_TEST_NAME, NAMES_PER_QUERY, full_exam_name, layout_names_by_exam
 from services.inventory_service import can_view_cost, variant_dict
 
 ZONE = ZoneInfo('Asia/Jerusalem')
@@ -250,6 +252,14 @@ def order_status(entry):
     return details.get('order_status') if isinstance(details, dict) else None
 
 
+def with_layout_names(db, company_id, rows):
+    """Exam rows with their layouts' names, read one batch at a time."""
+    rows = iter(rows)
+    while batch := list(islice(rows, NAMES_PER_QUERY)):
+        names = layout_names_by_exam(db, company_id, [row[0].id for row in batch])
+        yield from ((row, names.get(row[0].id, [])) for row in batch)
+
+
 def export_rows(db, user, request):
     if legacy_orders(db, request):
         yield from legacy_order_rows(db, user, request)
@@ -278,7 +288,12 @@ def export_rows(db, user, request):
                     '__currency': bill.get('currency') or 'ILS'}
             offset += len(page)
         return
-    for row in query.yield_per(500):
+    rows = query.yield_per(500)
+    if request.table == 'exams':
+        rows = with_layout_names(db, resolve_company_id(db, user), rows)
+    for row in rows:
+        if request.table == 'exams':
+            row, layout_names = row
         if request.table == 'clients':
             item = dict(row._mapping)
             item['gender'] = label(request.locale, item.get('gender'))
@@ -286,7 +301,9 @@ def export_rows(db, user, request):
             record = row[0]
             item = {c.name: getattr(record, c.name) for c in record.__table__.columns}
             if request.table == 'exams':
-                item['test_name'] = label(request.locale, item.get('test_name'))
+                # The importer's contact-fit name is also an ordinary name staff may type; only the import's is translated.
+                typed = record.test_name == CONTACT_FIT_TEST_NAME and record.type != 'contact_fit'
+                item['test_name'] = full_exam_name(record.test_name, layout_names, None if typed else label(request.locale, record.test_name))
                 item.update(examiner=row[2] or row[1], client=' '.join(v or '' for v in [row[4], row[3]]).strip(), clinic=row[5] or record.clinic)
             else:
                 item['client'] = row[1]

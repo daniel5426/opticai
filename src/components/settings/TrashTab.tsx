@@ -10,6 +10,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react"
+import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
@@ -26,6 +27,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAppLocale } from "@/localization/use-app-locale"
 import { apiClient } from "@/lib/api-client"
+import { trashedExamLabel } from "@/lib/exam-names"
 import type { Clinic, User } from "@/lib/db/schema-interface"
 import { ROLE_LEVELS, isRoleAtLeast } from "@/lib/role-levels"
 import type { TrashCounts, TrashEntityType, TrashItem } from "@/lib/trash"
@@ -125,6 +127,9 @@ function recordPath(item: TrashItem): string | null {
   if (clientId) return `/clients/${clientId}`
   return null
 }
+
+const shownLabel = (t: TFunction, item: TrashItem) =>
+  item.root_entity_type === "exam" ? trashedExamLabel(t, item.display_label) : item.display_label
 
 function daysUntil(value: string): number {
   return Math.max(0, Math.ceil((new Date(value).getTime() - Date.now()) / 86_400_000))
@@ -374,7 +379,7 @@ export function TrashTab({
               }}>
                 <TableCell className="max-w-64">
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate font-medium">{item.display_label}</span>
+                    <span className="truncate font-medium" title={shownLabel(t, item)}>{shownLabel(t, item)}</span>
                     {activeTab === "all" && <Badge variant="outline" className="shrink-0">{t(TYPE_KEYS[item.root_entity_type])}</Badge>}
                   </div>
                   {item.root_entity_type !== "client" && item.client_label && (
@@ -414,7 +419,7 @@ export function TrashTab({
         </div>
       </CardContent>
 
-      <CustomModal isOpen={Boolean(selected)} onClose={() => setSelected(null)} title={t("trashPreview")} subtitle={selected?.display_label} direction={direction} width="max-w-2xl">
+      <CustomModal isOpen={Boolean(selected)} onClose={() => setSelected(null)} title={t("trashPreview")} subtitle={selected ? shownLabel(t, selected) : undefined} direction={direction} width="max-w-2xl">
         {previewLoading ? <Loader2 className="mx-auto my-10 size-6 animate-spin text-muted-foreground" /> : selected ? (
           <div className="space-y-5">
             <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/20 p-4 text-sm sm:grid-cols-4">
@@ -436,7 +441,7 @@ export function TrashTab({
                   {Object.entries(selected.preview).map(([key, value]) => (
                     <div key={key} className="min-w-0">
                       <dt className="text-muted-foreground">{t(PREVIEW_KEYS[key] || "trashValue")}</dt>
-                      <dd className="break-words font-medium" dir={key === "national_id" ? "ltr" : direction}>{String(value)}</dd>
+                      <dd className="break-words font-medium" dir={key === "national_id" ? "ltr" : direction}>{key === "test_name" ? trashedExamLabel(t, String(value)) : String(value)}</dd>
                     </div>
                   ))}
                 </dl>

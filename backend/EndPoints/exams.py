@@ -11,6 +11,9 @@ from models import OpticalExam, User, Client, Clinic
 from schemas import OpticalExam as OpticalExamSchema, OpticalExamCreate, ExamWorkspaceSave, ExamWorkspaceSaved
 from auth import get_current_user
 from services.exam_layout_catalog import company_layout_scope, layout_tree
+from services.exam_names import (
+    company_layout_names, exam_name_fields, holds_layout, imported_names_matching, layout_names_by_exam, source_test_names,
+)
 from services.prism_axis_compatibility import normalize_prism_axis_exam_data
 from utils.column_filters import lookup_filter, ColumnFilter, build_column_filter_conditions
 from utils.client_field_search import ClientFieldSearch, client_field_params, matching_client_ids
@@ -20,6 +23,7 @@ from security.scope import (
     assert_record_scope,
     get_record_clinic_ids,
     get_scoped_client,
+    resolve_company_id,
 )
 from services.trash_service import move_to_trash
 from services.softoptic_entries import CONTACT_CHECK_TYPE, CONTACT_ORDER_TYPE, contact_entry_data
@@ -40,16 +44,25 @@ def exam_list_query(db, current_user, clinic_id, search, test_name, type, order,
     allowed_clinic_ids = get_record_clinic_ids(db, current_user, clinic_id)
     base_query = base_query.filter(clinical_exam_filter(include_softoptic_order_visits=True)).filter(record_filter(db, current_user, OpticalExam, clinic_id))
 
+    search_terms = split_search_terms(search)
+    named = test_name and test_name != "all"
+    layouts = company_layout_names(db, resolve_company_id(db, current_user)) if search_terms or named or filters else []
+
+    def is_named(value):
+        """The exam's own name, or a layout it holds: a renamed exam is still of the type it was made from."""
+        held = holds_layout(db, [layout_id for layout_id, name in layouts if name == value])
+        return or_(OpticalExam.test_name == value, *([] if held is None else [held]))
+
     # Apply filters
     if type:
         base_query = base_query.filter(exam_type_filter(type))
-    if test_name and test_name != "all":
-        base_query = base_query.filter(OpticalExam.test_name == test_name)
+    if named:
+        base_query = base_query.filter(is_named(test_name))
 
     # Client and examiner matches are looked up once per term by id instead of building the
     # joined text for every exam row; the client lookup uses the clients trigram index.
     term_conditions = []
-    for term in split_search_terms(search):
+    for term in search_terms:
         like = f"%{term.lower()}%"
         matching_clients = select(Client.id).where(
             func.lower(search_blob(Client.first_name, Client.last_name, Client.national_id, Client.phone_mobile, Client.email)).like(like)
@@ -57,6 +70,8 @@ def exam_list_query(db, current_user, clinic_id, search, test_name, type, order,
         matching_users = select(User.id).where(
             func.lower(search_blob(User.full_name, User.username, User.email, User.phone)).like(like)
         )
+        held = holds_layout(db, [layout_id for layout_id, name in layouts if term.lower() in (name or "").lower()])
+        imported_names = imported_names_matching(term)
         term_conditions.append(or_(
             build_all_terms_search_condition(
                 term,
@@ -65,6 +80,8 @@ def exam_list_query(db, current_user, clinic_id, search, test_name, type, order,
             ),
             OpticalExam.client_id.in_(matching_clients),
             OpticalExam.user_id.in_(matching_users),
+            *([] if held is None else [held]),
+            *([OpticalExam.test_name.in_(imported_names)] if imported_names else []),
         ))
     if term_conditions:
         base_query = base_query.filter(and_(*term_conditions))
@@ -73,7 +90,7 @@ def exam_list_query(db, current_user, clinic_id, search, test_name, type, order,
         base_query = base_query.filter(OpticalExam.client_id.in_(client_ids))
     base_query = base_query.filter(*build_column_filter_conditions(filters, {
         "exam_date": ColumnFilter(OpticalExam.exam_date, "date"),
-        "test_name": ColumnFilter(OpticalExam.test_name, "options"),
+        "test_name": ColumnFilter(None, "options", option_condition=is_named),
         "client": ColumnFilter(spaced_concat(Client.last_name, Client.first_name)),
         "clinic": lookup_filter(OpticalExam.clinic_id, func.coalesce(Clinic.name, OpticalExam.clinic)),
         "examiner": lookup_filter(OpticalExam.user_id, func.coalesce(User.full_name, User.username)),
@@ -142,6 +159,7 @@ def get_enriched_exams(
         return {"items": [], "total": total or 0, "has_more": False}
     rows = base_query.offset(offset).limit(limit + 1).all()
 
+    layout_names = layout_names_by_exam(db, resolve_company_id(db, current_user), [row[0].id for row in rows[:limit]])
     items = []
     for exam, username, full_name, client_first_name, client_last_name, clinic_name in rows[:limit]:
         items.append({
@@ -153,6 +171,7 @@ def get_enriched_exams(
             "user_id": exam.user_id,
             "exam_date": exam.exam_date,
             "test_name": exam.test_name,
+            "layout_names": layout_names.get(exam.id, []),
             "dominant_eye": exam.dominant_eye,
             "type": exam.type,
             "username": username or "",
@@ -348,6 +367,7 @@ def get_exam_page_data(
             "test_name": exam.test_name,
             "dominant_eye": exam.dominant_eye,
             "type": exam.type,
+            **exam_name_fields(db, exam),
         },
         "instances": [
             {
@@ -448,6 +468,12 @@ def get_exams_by_client(
         query = query.filter(exam_type_filter(type))
     
     rows = query.order_by(OpticalExam.exam_date.desc().nulls_last(), OpticalExam.id.desc()).all()
+    exams = [exam for exam, _ in rows]
+    company_id = resolve_company_id(db, current_user)
+    layout_names = layout_names_by_exam(db, company_id, [exam.id for exam in exams])
+    source_names = source_test_names(db, company_id, exams)
     for exam, clinic_name in rows:
         exam.clinic_name = clinic_name
-    return [exam for exam, _ in rows]
+        exam.layout_names = layout_names.get(exam.id, [])
+        exam.source_test_name = source_names.get(exam.id)
+    return exams

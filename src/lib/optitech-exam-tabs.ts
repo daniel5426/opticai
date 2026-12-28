@@ -11,8 +11,9 @@ export const OPTITECH_EXAM_KINDS = [
 
 export type OptitechExamKind = (typeof OPTITECH_EXAM_KINDS)[number]["key"]
 
-export const optitechExamKind = (exam?: Pick<OpticalExam, "test_name"> | null): OptitechExamKind | null =>
-  OPTITECH_EXAM_KINDS.find((kind) => kind.testName === exam?.test_name)?.key ?? null
+/** The import's name decides, so an exam the user renamed keeps its cards and tabs. */
+export const optitechExamKind = (exam?: Pick<OpticalExam, "test_name" | "source_test_name"> | null): OptitechExamKind | null =>
+  OPTITECH_EXAM_KINDS.find((kind) => kind.testName === (exam?.source_test_name || exam?.test_name))?.key ?? null
 
 const byDateThenId = (a: OpticalExam, b: OpticalExam) =>
   String(a.exam_date || "").localeCompare(String(b.exam_date || "")) || (a.id || 0) - (b.id || 0)

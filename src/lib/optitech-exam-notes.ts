@@ -9,7 +9,7 @@ const COMMENTS_LABEL = /^Comments:[ \t]*/;
  * English "Comments:" label the import put before them. Read-time only; other exams are unchanged.
  */
 export function withOptitechNotesUnlabeled(
-  exam: Pick<OpticalExam, "test_name"> | null | undefined,
+  exam: Pick<OpticalExam, "test_name" | "source_test_name"> | null | undefined,
   examData: Record<string, any>,
 ): Record<string, any> {
   if (!optitechExamKind(exam) || !examData || typeof examData !== "object") return examData;
