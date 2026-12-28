@@ -10,13 +10,11 @@ describe("order tabs", () => {
         entries={[{ key: "a", client: { first_name: "A" } as any, label: "Glasses order", values: { order_date: "2026-02-23" } }]}
         activeKey="a"
         editing={false}
-        addDisabled={false}
         direction="rtl"
         onSelect={vi.fn()}
         onReorder={vi.fn()}
         onRemove={vi.fn()}
         onMetadataChange={vi.fn()}
-        onAdd={vi.fn()}
       />,
     );
     expect(screen.getByRole("tab").textContent).toContain("23/02/2026");

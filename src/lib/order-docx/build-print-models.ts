@@ -1,6 +1,6 @@
 import { campaignsEnabled } from "@/lib/feature-flags";
 import { orderNumber } from "@/lib/order-number";
-import { sphAdditionFor } from "@/lib/addition-add-sources";
+import { ORDER_GLASSES_TYPE_LABELS, sphAdditionFor, withoutFoldedAdd } from "@/lib/addition-add-sources";
 import i18n from "@/localization/i18n";
 import { isDiscountLine } from "@/lib/discounts";
 import type { ContactLensOrderEntity, OrderLineItem } from "@/lib/db/schema-interface";
@@ -200,7 +200,12 @@ export function buildRegularOrderPrintModel(
   const order = context.order as any;
   const orderData = order.order_data || {};
   const details = orderData.details || {};
-  const finalPrescription = orderData["final-prescription"] || {};
+  const storedPrescription = orderData["final-prescription"] || {};
+  // Near and intermediate glasses whose SPH took the addition (far SPH + ADD), as the order card marks them.
+  const sphAdditions = (["R", "L"] as const).map((eye) => sphAdditionFor(storedPrescription, eye));
+  const sphAddType = sphAdditions.find(Boolean)?.type;
+  // An ADD printed beside an SPH that already holds it could be added a second time by the lab.
+  const finalPrescription = withoutFoldedAdd(storedPrescription);
   const lensFrameTabs = Array.isArray(orderData.lens_frame_tabs)
     ? orderData.lens_frame_tabs
     : [];
@@ -246,8 +251,9 @@ export function buildRegularOrderPrintModel(
     delivered_date: formatDate(details.delivered_at),
     manufacturing_lab: toDisplayString(details.manufacturing_lab),
     r_sph: formatOpticalNumber(finalPrescription.r_sph),
-    // SPH took the near or intermediate addition (far SPH + ADD), as the order card marks it.
-    sph_with_add: (["R", "L"] as const).some((eye) => sphAdditionFor(finalPrescription, eye)),
+    sph_add_label: sphAddType ? ORDER_GLASSES_TYPE_LABELS[sphAddType] : "",
+    r_sph_with_add: Boolean(sphAdditions[0]),
+    l_sph_with_add: Boolean(sphAdditions[1]),
     r_cyl: formatOpticalNumber(finalPrescription.r_cyl),
     r_ax: formatAxis(finalPrescription.r_ax),
     r_pris: formatOpticalNumber(finalPrescription.r_pris),
@@ -270,7 +276,8 @@ export function buildRegularOrderPrintModel(
     comb_pd: formatPlainNumber(order.comb_pd || finalPrescription.comb_pd_far || finalPrescription.comb_pd),
     comb_pd_close: formatPlainNumber(finalPrescription.comb_pd_close),
     multifocal_block: buildMultifocalBlock(finalPrescription),
-    lens_tab_type: toDisplayString(activeLensFrameTab?.type),
+    // The lens tab keeps its default type ("רחוק"), which would contradict an SPH made for near.
+    lens_tab_type: sphAddType ? ORDER_GLASSES_TYPE_LABELS[sphAddType] : toDisplayString(activeLensFrameTab?.type),
     r_lens_model: getLensValue(lens.right_model, lens.model),
     r_lens_supplier: getLensValue(lens.right_supplier, lens.supplier),
     r_lens_material: getLensValue(lens.right_material, lens.material),

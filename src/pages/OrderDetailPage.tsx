@@ -284,8 +284,9 @@ export function LegacyOrderDetailPage({
     }
   }
   if (workspace && workspace.key !== "initial") {
-    importSourceId = null;
-    importSourceType = null;
+    // An order added to the group brings its own source; the address is the first order's.
+    importSourceId = workspace.source ? String(workspace.source.id ?? "given") : null;
+    importSourceType = workspace.source?.type ?? null;
     examIdFromSearch = null;
     addTypeFromSearch = null;
   }
@@ -967,8 +968,10 @@ export function LegacyOrderDetailPage({
             }
           } else if (importSourceType === "order" || importSourceType === "order-prescription") {
             const prescriptionOnly = importSourceType === "order-prescription";
-            let sourceOrder: any = null;
-            if (isContactMode) {
+            let sourceOrder: any = workspace?.source?.order ?? null;
+            if (sourceOrder) {
+              // Given with the new order, unsaved changes included.
+            } else if (isContactMode) {
               sourceOrder = await fresh(getContactLensOrderById(
                 Number(importSourceId),
               ));

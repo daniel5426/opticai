@@ -187,3 +187,18 @@ it('a new order from a latest exam with a prescription only reports the import',
   await waitFor(() => expect(toastSpy.info).toHaveBeenCalledWith('נתונים יובאו בהצלחה'));
   expect(emptyNotice()).toBeUndefined();
 });
+
+it('an order added to the group takes the prescription it was given, not the one in the address', async () => {
+  const entry = { ...workspace(), key: 'added', source: { type: 'order-prescription', order: { id: 5, order_data: { 'final-prescription': { r_sph: -4 }, details: { notes: 'Old note' } } } } };
+  wrap(<LegacyOrderDetailPage mode="new" clientId="1" workspace={entry} />);
+  expect(JSON.parse((await screen.findByTestId('rx')).textContent!)).toMatchObject({ r_sph: -4 });
+  expect(fixture.regularSource).not.toHaveBeenCalled();
+  await waitFor(() => expect(entry.register.mock.calls.some((call: any) => call[1]?.ready)).toBe(true));
+  expect(JSON.stringify(entry.register.mock.calls.filter((call: any) => call[1]?.ready).at(-1)[1].serialize())).not.toContain('Old note');
+});
+
+it('an order added empty takes nothing', async () => {
+  fixture.data = { 'final-prescription': { r_sph: -2.25 } };
+  wrap(<LegacyOrderDetailPage mode="new" clientId="1" workspace={{ ...workspace(), key: 'added' }} />);
+  expect(JSON.parse((await screen.findByTestId('rx')).textContent!).r_sph).toBeUndefined();
+});

@@ -24,7 +24,9 @@ import { ToggleTextNumberInput } from "@/components/exam/shared/ToggleTextNumber
 import { copyEyeRowFields } from "@/components/exam/shared/copyEyeRowFields";
 import {
   ORDER_GLASSES_TYPE_LABELS,
+  isAddFolded,
   isAdditionAddType,
+  isEyeAddFolded,
   isSphAddType,
   normalizeOrderGlassesType,
   sphAdditionFor,
@@ -104,6 +106,15 @@ export function OrderFinalPrescriptionTab({
     { autoTransposeOnEdit: false },
   );
 
+  // An ADD already inside SPH is not shown beside it. An ADD that disagrees with it is.
+  // Typing in SPH or ADD changes which it is mid-number, so the fields wait until the typing is done.
+  const [typingPower, setTypingPower] = useState(false);
+  const addFolded = useRef({ all: false, R: false, L: false });
+  if (!typingPower) {
+    const data = finalPrescriptionData as Record<string, unknown>;
+    addFolded.current = { all: isAddFolded(data), R: isEyeAddFolded(data, "R"), L: isEyeAddFolded(data, "L") };
+  }
+
   const columns = [
     { key: "sph", ...EXAM_FIELDS.SPH },
     { key: "cyl", ...EXAM_FIELDS.CYL },
@@ -122,7 +133,10 @@ export function OrderFinalPrescriptionTab({
       suffix: "mm",
       showPlus: false,
     },
-  ];
+  ].filter(({ key }) => key !== "ad" || !addFolded.current.all);
+
+  const powerFocus = (key: string) =>
+    key === "sph" || key === "ad" ? { onFocus: () => setTypingPower(true), onBlur: () => setTypingPower(false) } : {};
 
   const getFieldValue = (eye: "R" | "L" | "C", field: string) => {
     if (eye === "C") {
@@ -233,6 +247,10 @@ export function OrderFinalPrescriptionTab({
           />
         );
       default:
+        // The other eye still has an ADD of its own; this one's is inside its SPH.
+        if (key === "ad" && addFolded.current[eye]) {
+          return <div className="flex h-8 items-center justify-center text-[11px] whitespace-nowrap text-muted-foreground" dir={direction}>{t("orderAddInSph")}</div>;
+        }
         if (key === "cyl" || key === "ax") {
           return (
             <AxisWarningInput
@@ -385,7 +403,7 @@ export function OrderFinalPrescriptionTab({
                       {/* The sum reads left to right, with each number named above its column. */}
                       <div className="mt-2 grid grid-cols-[auto_auto_auto_auto_auto_auto] items-center justify-items-center gap-x-2 gap-y-1 tabular-nums" dir="ltr">
                         <span />
-                        <span className="text-[10px] opacity-60">{t("orderSphAdditionFar")}</span>
+                        <span className="text-[10px] opacity-60">SPH</span>
                         <span />
                         <span className="text-[10px] opacity-60">ADD {ORDER_GLASSES_TYPE_LABELS[sphAdditions[0].view.type]}</span>
                         <span />
@@ -427,7 +445,7 @@ export function OrderFinalPrescriptionTab({
               </div>
             )}
             {columns.map((col) => (
-              <div key={`r-${col.key}`}>{renderInput("R", col)}</div>
+              <div key={`r-${col.key}`} {...powerFocus(col.key)}>{renderInput("R", col)}</div>
             ))}
 
             {!hideEyeLabels && <div className="flex h-8 items-center justify-center"></div>}
@@ -471,7 +489,7 @@ export function OrderFinalPrescriptionTab({
               </div>
             )}
             {columns.map((col) => (
-              <div key={`l-${col.key}`}>{renderInput("L", col)}</div>
+              <div key={`l-${col.key}`} {...powerFocus(col.key)}>{renderInput("L", col)}</div>
             ))}
           </div>
         </div>

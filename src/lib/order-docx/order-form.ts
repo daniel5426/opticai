@@ -92,6 +92,14 @@ function bottom(data: OrderData, includeBilling: boolean): FormBlock[] {
 function regularForm(data: RegularOrderPrintModel, includeBilling: boolean): FormBlock[] {
   // Size is lens width and bridge; the temple length is left out of the form.
   const frameSize = [data.frame_width, data.frame_bridge].filter(Boolean).join("-");
+  // An addition already inside SPH is named in the SPH heading and has no ADD column. When only one eye took it,
+  // the other's ADD stays, and the ADD cell of the eye that took it says where it is.
+  const sphTookAdd = data.r_sph_with_add || data.l_sph_with_add;
+  const addFolded = sphTookAdd && !data.r_add && !data.l_add;
+  // An ADD changed after the calculation disagrees with SPH: it is printed, and the heading still says SPH holds one.
+  const disagrees = (data.r_sph_with_add && data.r_add) || (data.l_sph_with_add && data.l_add);
+  const sphLabel = addFolded || disagrees ? `SPH +ADD ${data.sph_add_label}` : "SPH";
+  const addCell = (value: string, inSph?: boolean) => (addFolded ? [] : [inSph && !value ? "כלול ב-SPH" : value]);
   return [
     clientBox(data),
     {
@@ -108,13 +116,13 @@ function regularForm(data: RegularOrderPrintModel, includeBilling: boolean): For
       title: "מרשם",
       allColumns: true,
       eyes: true,
-      labels: [data.sph_with_add ? "SPH +ADD" : "SPH", "CYL", "AX", "PRISM", "BASE", "ADD", "PD FAR", "PD NEAR", "גובה"],
+      labels: [sphLabel, "CYL", "AX", "PRISM", "BASE", ...(addFolded ? [] : ["ADD"]), "PD FAR", "PD NEAR", "גובה"],
       rows: [
-        [data.r_sph, data.r_cyl, data.r_ax, data.r_pris, data.r_base, data.r_add, data.r_pd, data.r_pd_close, data.r_high],
-        [data.l_sph, data.l_cyl, data.l_ax, data.l_pris, data.l_base, data.l_add, data.l_pd, data.l_pd_close, data.l_high],
+        [data.r_sph, data.r_cyl, data.r_ax, data.r_pris, data.r_base, ...addCell(data.r_add, data.r_sph_with_add), data.r_pd, data.r_pd_close, data.r_high],
+        [data.l_sph, data.l_cyl, data.l_ax, data.l_pris, data.l_base, ...addCell(data.l_add, data.l_sph_with_add), data.l_pd, data.l_pd_close, data.l_high],
       ],
       // Combined PD, under PD FAR and PD NEAR.
-      summary: { label: "- משולב PD", cells: [null, null, null, null, null, null, data.comb_pd, data.comb_pd_close, null] },
+      summary: { label: "- משולב PD", cells: [null, null, null, null, null, ...(addFolded ? [] : [null]), data.comb_pd, data.comb_pd_close, null] },
     },
     {
       type: "grid",

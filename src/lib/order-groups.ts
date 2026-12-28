@@ -1,6 +1,6 @@
 import { apiClient } from './api-client';
 import { ApiError } from './api-error';
-import type { Billing, BillingPayment, Client, OrderLineItem } from './db/schema-interface';
+import type { Billing, BillingPayment, Client, Order, OrderLineItem } from './db/schema-interface';
 import type { InventorySelection, CatalogVariant, InventoryComponent } from './inventory';
 
 export type OrderKind = 'regular' | 'contact';
@@ -9,7 +9,9 @@ export interface OrderGroup { legacy_order?: {kind: OrderKind; id: number}; id: 
 export type GroupLineItem = OrderLineItem & { source_entry_id?: number | null; source_client_key?: string; source_slot?: string | null; manually_edited?: boolean };
 export interface EntryHandle { serialize: () => GroupEntry; setMetadata: (patch: Record<string, unknown>) => void; ready: boolean; applySaved?: (entry: GroupEntry) => void; /** The user picked other stock than the order holds. */ stockChanged?: () => boolean }
 export type BillingSourceSlot = InventoryComponent | 'lens_both';
-export interface EntryWorkspace { key: string; kind: OrderKind; client: Client; record: Record<string, any>; active?: boolean; editing: boolean; register: (key: string, handle: EntryHandle | null) => void; onChange: (key: string, snapshot: string) => void; lines?: GroupLineItem[]; currency?: Billing['currency']; setPrice?: (key: string, slot: BillingSourceSlot, value: number, description: string) => void; suggest: (key: string, slot: BillingSourceSlot, variant: CatalogVariant | null, quantity: number) => void; setLensBillingLayout?: (key: string, split: boolean) => void }
+/** Where an order added to the group takes its prescription from: an exam by id, or an order as given. */
+export interface EntrySource { type: 'exam' | 'order-prescription'; id?: number; order?: Order }
+export interface EntryWorkspace { source?: EntrySource; key: string; kind: OrderKind; client: Client; record: Record<string, any>; active?: boolean; editing: boolean; register: (key: string, handle: EntryHandle | null) => void; onChange: (key: string, snapshot: string) => void; lines?: GroupLineItem[]; currency?: Billing['currency']; setPrice?: (key: string, slot: BillingSourceSlot, value: number, description: string) => void; suggest: (key: string, slot: BillingSourceSlot, variant: CatalogVariant | null, quantity: number) => void; setLensBillingLayout?: (key: string, split: boolean) => void }
 
 export async function groupRequest<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await apiClient.orderGroupRequest<T>(path, options);
