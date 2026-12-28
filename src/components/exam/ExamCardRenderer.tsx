@@ -560,7 +560,7 @@ export const getColumnCount = (
     case "final-subjective":
       return 9;
     case "final-prescription":
-      return 8;
+      return 9;
     case "compact-prescription":
       return 8;
     case "addition":
@@ -2326,6 +2326,8 @@ const ExamCardRendererContent = React.memo<RenderCardProps>(
           >
             {toolbox}
             <ContactLensExamTab
+              // The order preview draws this card without an exam and lists the lens under it.
+              showLens={mode !== "detail" || Boolean(detailProps!.exam || detailProps!.isNewMode)}
               contactLensExamData={
                 getExamData("contact-lens-exam", item.id) as ContactLensExam
               }

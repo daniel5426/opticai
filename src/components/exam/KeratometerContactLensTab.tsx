@@ -8,6 +8,7 @@ import { usePrescriptionLogic } from "./shared/usePrescriptionLogic"
 import { CylTitle } from "./shared/CylTitle"
 import { useAxisWarning } from "./shared/useAxisWarning"
 import { AxisWarningInput } from "./shared/AxisWarningInput"
+import { KERATOMETER_CONTACT_LENS_TAB_PATH, tabPathProps } from "./shared/examTabPaths"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAppLocale } from "@/localization/use-app-locale"
 import { convertKeratometerValue, deriveKeratometerAvgAndCyl, getKeratometerRange, getKeratometerStep, KeratometerUnit } from "@/utils/keratometer-utils"
@@ -142,7 +143,7 @@ export function KeratometerContactLensTab({
 
   return (
     <Card className="w-full examcard pb-4 pt-3">
-      <CardContent className="px-4" style={{ scrollbarWidth: 'none' }}>
+      <CardContent className="px-4" style={{ scrollbarWidth: 'none' }} {...tabPathProps(KERATOMETER_CONTACT_LENS_TAB_PATH)}>
         <div className="space-y-3">
           <div className="relative flex h-6 items-center justify-between">
             <div className="flex-1">
@@ -210,6 +211,7 @@ export function KeratometerContactLensTab({
                     min={min}
                     max={max}
                     key={`r-${key}`}
+                    data-tab-stop={`r-${key}`}
                     eye="R"
                     field={key as "cyl" | "ax"}
                     value={getFieldValue("R", key)}
@@ -226,6 +228,7 @@ export function KeratometerContactLensTab({
                 <FastInput
                   {...colProps}
                   key={`r-${key}`}
+                  data-tab-stop={`r-${key}`}
                   type="number"
                   step={step}
                   min={min}
@@ -268,6 +271,7 @@ export function KeratometerContactLensTab({
                     min={min}
                     max={max}
                     key={`l-${key}`}
+                    data-tab-stop={`l-${key}`}
                     eye="L"
                     field={key as "cyl" | "ax"}
                     value={getFieldValue("L", key)}
@@ -284,6 +288,7 @@ export function KeratometerContactLensTab({
                 <FastInput
                   {...colProps}
                   key={`l-${key}`}
+                  data-tab-stop={`l-${key}`}
                   type="number"
                   step={step}
                   min={min}

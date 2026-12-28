@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useUser } from "@/contexts/UserContext";
 import {
+  advanceClinicalNav,
   focusClinicalNavSibling,
   isInClinicalNavScope,
   normalizeClinicalNumberInput,
@@ -498,7 +499,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
               ) {
                 const input = e.currentTarget;
                 window.setTimeout(() => {
-                  if (document.activeElement === input) focusClinicalNavSibling(input, "next");
+                  if (document.activeElement === input) advanceClinicalNav(input);
                 }, 0);
               }
             }
@@ -543,7 +544,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
                 e.currentTarget.dataset.clinicalNavKind === "number"
               ) {
                 e.preventDefault();
-                focusClinicalNavSibling(e.currentTarget, "next");
+                advanceClinicalNav(e.currentTarget);
                 return;
               }
             }

@@ -15,6 +15,8 @@ export function getExamInputGridTemplate(
     if (key === "reflex") return "minmax(5rem, 1fr)";
     // At most three digits, which must stay readable when a crowded card has no free width.
     if (key === "ax") return "minmax(2.5rem, 0.8fr)";
+    // Free text: a lens type or model name.
+    if (key === "type" || key === "model") return "minmax(3.5rem, 1.8fr)";
     if (suffix) return "minmax(3.5rem, 1.2fr)";
     return `${FIELD_WEIGHTS[key] ?? 1}fr`;
   });

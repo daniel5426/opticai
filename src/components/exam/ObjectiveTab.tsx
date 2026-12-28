@@ -11,6 +11,7 @@ import { CylTitle } from "./shared/CylTitle"
 import { calculateSE } from "@/utils/optometry-utils"
 import { useAxisWarning } from "./shared/useAxisWarning"
 import { AxisWarningInput } from "./shared/AxisWarningInput"
+import { OBJECTIVE_TAB_PATH, tabPathProps } from "./shared/examTabPaths"
 import { ToggleTextNumberInput } from "./shared/ToggleTextNumberInput"
 
 interface ObjectiveTabProps {
@@ -93,7 +94,7 @@ export function ObjectiveTab({
 
   return (
     <Card className="w-full examcard pb-4 pt-3">
-      <CardContent className="px-4" style={{ scrollbarWidth: 'none' }}>
+      <CardContent className="px-4" style={{ scrollbarWidth: 'none' }} {...tabPathProps(OBJECTIVE_TAB_PATH)}>
         <div className="space-y-3">
           <div className="text-center">
             <h3 className="font-medium text-muted-foreground">Objective</h3>
@@ -131,6 +132,7 @@ export function ObjectiveTab({
                   <AxisWarningInput
                     {...inputProps}
                     key={`r-${key}`}
+                    data-tab-stop={`r-${key}`}
                     eye="R"
                     field={key}
                     value={getFieldValue("R", key)}
@@ -156,6 +158,7 @@ export function ObjectiveTab({
                     textValueAliases={(inputProps as any).textValueAliases}
                     textDisplayAliases={(inputProps as any).displayAliases}
                     numericProps={{
+                      "data-tab-stop": `r-${key}`,
                       step: (inputProps as any).step,
                       min: (inputProps as any).min,
                       max: (inputProps as any).max,
@@ -173,6 +176,7 @@ export function ObjectiveTab({
                 <FastInput
                   {...inputProps}
                   key={`r-${key}`}
+                  data-tab-stop={`r-${key}`}
                   type="number"
                   value={getFieldValue("R", key)}
                   onChange={(val) => handleChange("R", key, val)}
@@ -210,6 +214,7 @@ export function ObjectiveTab({
                   <AxisWarningInput
                     {...inputProps}
                     key={`l-${key}`}
+                    data-tab-stop={`l-${key}`}
                     eye="L"
                     field={key}
                     value={getFieldValue("L", key)}
@@ -235,6 +240,7 @@ export function ObjectiveTab({
                     textValueAliases={(inputProps as any).textValueAliases}
                     textDisplayAliases={(inputProps as any).displayAliases}
                     numericProps={{
+                      "data-tab-stop": `l-${key}`,
                       step: (inputProps as any).step,
                       min: (inputProps as any).min,
                       max: (inputProps as any).max,
@@ -252,6 +258,7 @@ export function ObjectiveTab({
                 <FastInput
                   {...inputProps}
                   key={`l-${key}`}
+                  data-tab-stop={`l-${key}`}
                   type="number"
                   value={getFieldValue("L", key)}
                   onChange={(val) => handleChange("L", key, val)}

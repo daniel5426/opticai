@@ -1,4 +1,5 @@
 import type { OrderGlassesType } from "@/lib/addition-add-sources";
+import { findExamComponentData } from "@/lib/exam-component-data";
 import { optitechExamKind } from "@/lib/optitech-exam-tabs";
 import { optitechRoleGlassesType } from "@/lib/optitech-order-glasses-type";
 import { deriveKeratometerAvgAndCyl } from "@/utils/keratometer-utils";
@@ -102,9 +103,19 @@ function contactDetailsFrom(details: Bucket): Bucket | undefined {
   return Object.keys(lenses).length ? lenses : undefined;
 }
 
-/** The values a new order takes from an imported OptiTech exam's own blocks; empty for other exams. */
+/** The lens type and model the exam's contact lens prescription names; an order keeps them in its lens details. */
+function prescribedLens(page: PageData): Bucket | undefined {
+  const card: Bucket = (page && findExamComponentData(page as any, "contact-lens-exam")) || {};
+  const lens = Object.fromEntries(
+    ["r_type", "l_type", "r_model", "l_model"].filter((field) => present(card[field])).map((field) => [field, card[field]]),
+  );
+  return Object.keys(lens).length ? lens : undefined;
+}
+
+/** What a new order takes from an exam beyond its system cards: the prescribed lens, and an OptiTech exam's own blocks. */
 export function optitechExamOrderFill(page: PageData, chosenType?: OrderGlassesType): OptitechExamOrderFill {
-  if (!optitechExamKind(page?.exam)) return {};
+  const prescribed = prescribedLens(page);
+  if (!optitechExamKind(page?.exam)) return prescribed ? { contactDetails: prescribed } : {};
   const all = blocks(page);
   const fill: OptitechExamOrderFill = {};
 
@@ -123,6 +134,9 @@ export function optitechExamOrderFill(page: PageData, chosenType?: OrderGlassesT
     fill.schirmer = schirmerFrom(measurements);
   }
   const details = all.find(([key]) => key === "contact-lens-details" || key.startsWith("contact-lens-details-"))?.[1];
-  if (details) fill.contactDetails = contactDetailsFrom(details);
+  if (details || prescribed) {
+    const lenses = { ...(details && contactDetailsFrom(details)), ...prescribed };
+    if (Object.keys(lenses).length) fill.contactDetails = lenses;
+  }
   return fill;
 }
