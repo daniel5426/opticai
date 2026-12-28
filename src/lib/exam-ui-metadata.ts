@@ -41,12 +41,12 @@ const TAB_DEFAULTS_BY_TYPE: Record<
     nv_2: null,
   },
   "old-refraction": {
-    r_glasses_type: "רחוק",
-    l_glasses_type: "רחוק",
+    r_glasses_type: "",
+    l_glasses_type: "",
   },
   "old-refraction-extension": {
-    r_glasses_type: "רחוק",
-    l_glasses_type: "רחוק",
+    r_glasses_type: "",
+    l_glasses_type: "",
   },
 };
 
@@ -128,8 +128,9 @@ const getOldRefractionTabType = (
     rightType != null && String(rightType).trim() !== "" ? rightType : leftType;
   return type != null && String(type).trim() !== ""
     ? String(type)
-    // A pulled prescription that names no glasses type is not assumed to be for distance.
-    : data?.[OLD_REFRACTION_SOURCE] ? undefined : DEFAULT_OLD_REFRACTION_TYPE;
+    // A blank type was not chosen yet, and a pulled prescription may name none: neither is assumed to be for
+    // distance. Only an old exam that has no type field at all is.
+    : type === "" || data?.[OLD_REFRACTION_SOURCE] ? undefined : DEFAULT_OLD_REFRACTION_TYPE;
 };
 
 const normalizeTabMetadataDefaults = (
@@ -581,9 +582,14 @@ export const ensureLayoutDataForRows = (
         if (tabs.length === 0) {
           ensureMutable();
           const tabId = `${card.id}-default`;
+          // An old exam's values keep the type they were always shown with; an empty card has none yet.
+          const tabType = type !== "cover-test" && isMeaningfulOldRefractionData(cardData)
+            ? getOldRefractionTabType(cardData)
+            : undefined;
           const tabKey = getTabDataKey(type, card.id, tabId);
           next[tabKey] = {
             ...TAB_DEFAULTS_BY_TYPE[type],
+            ...(tabType ? { r_glasses_type: tabType, l_glasses_type: tabType } : {}),
             ...(cardData && typeof cardData === "object" ? cardData : {}),
             card_instance_id: tabId,
             card_id: card.id,
@@ -595,9 +601,7 @@ export const ensureLayoutDataForRows = (
             {
               id: tabId,
               index: 0,
-              ...(type === "old-refraction" || type === "old-refraction-extension"
-                ? { type: "רחוק" }
-                : {}),
+              ...(tabType ? { type: tabType } : {}),
             },
           ]);
         }

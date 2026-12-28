@@ -232,7 +232,7 @@ describe("exam ui metadata", () => {
     const tabId = tabs[0].id;
 
     expect(tabs).toEqual([
-      { id: "old-refraction-1-default", index: 0, type: "רחוק" },
+      { id: "old-refraction-1-default", index: 0 },
     ]);
     expect(
       normalized.examData[`old-refraction-old-refraction-1-${tabId}`],
@@ -241,8 +241,8 @@ describe("exam ui metadata", () => {
       card_instance_id: "old-refraction-1-default",
       card_id: "old-refraction-1",
       tab_index: 0,
-      r_glasses_type: "רחוק",
-      l_glasses_type: "רחוק",
+      r_glasses_type: "",
+      l_glasses_type: "",
     });
   });
 

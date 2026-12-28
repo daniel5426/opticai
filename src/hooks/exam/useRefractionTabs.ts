@@ -88,12 +88,13 @@ export function useRefractionTabs({
             card_id: cardId,
             tab_index: 0,
             layout_instance_id: activeInstanceId,
-            r_glasses_type: "רחוק",
-            l_glasses_type: "רחוק",
+            // Not chosen yet: nobody said these glasses are for distance.
+            r_glasses_type: "",
+            l_glasses_type: "",
           },
         };
         next = setTabsForCard(next, componentType, cardId, [
-          { id: tabId, index: 0, type: "רחוק" },
+          { id: tabId, index: 0 },
         ]);
         changed = true;
       });
@@ -226,7 +227,7 @@ export function useRefractionTabs({
         if (currentTabs.length >= 5) return formData;
         const index = currentTabs.length;
         const type =
-          sourceData.r_glasses_type || sourceData.l_glasses_type || "רחוק";
+          sourceData.r_glasses_type || sourceData.l_glasses_type || undefined;
         return setTabsForCard(
           {
             ...formData,

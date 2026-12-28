@@ -18,7 +18,6 @@ interface RefractionTabsHeaderProps {
   tabCount: number;
   activeTab: number;
   tabTypes: Array<string | undefined>;
-  emptyTabLabel?: string;
   isEditing: boolean;
   onTabChange: (index: number) => void;
   onAddTab: (type: string) => void;
@@ -39,7 +38,6 @@ export function RefractionTabsHeader({
   tabCount,
   activeTab,
   tabTypes,
-  emptyTabLabel,
   isEditing,
   onTabChange,
   onAddTab,
@@ -96,7 +94,9 @@ export function RefractionTabsHeader({
                 key={index}
                 open={menuIndex === index}
                 onOpenChange={(open) => {
+                  // Pressing the shown tab opens its menu; pressing another tab first shows it.
                   if (!open) setMenuIndex(null);
+                  else if (isEditing && (activeTab === index || !currentType)) setMenuIndex(index);
                 }}
                 dir={direction}
                 modal={false}
@@ -105,24 +105,38 @@ export function RefractionTabsHeader({
                   <button
                     type="button"
                     className={`rounded border-none px-2 text-xs font-bold transition-all duration-150 ${activeTab === index ? "bg-secondary text-primary" : "text-muted-foreground hover:bg-accent bg-transparent"}`}
-                    onClick={() => {
-                      onTabChange(index);
-                      if (!currentType && emptyTabLabel && isEditing) {
-                        setMenuIndex(index);
-                      }
-                    }}
+                    onClick={() => onTabChange(index)}
                     onContextMenu={(event) => {
                       event.preventDefault();
                       if (isEditing) setMenuIndex(index);
                     }}
                   >
-                    {currentType || emptyTabLabel || index + 1}
-                    {!currentType && emptyTabLabel && isEditing && (
+                    {currentType || t("refractionSelectType")}
+                    {!currentType && isEditing && (
                       <ChevronDown className="ms-1 inline-block" size={12} aria-hidden="true" />
                     )}
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="center" sideOffset={4}>
+                  {isEditing && otherTypes.length > 0 && (
+                    <>
+                      <div className="text-muted-foreground px-2 py-1 text-right text-[10px] font-medium">
+                        {t("refractionTypeMenu")}
+                      </div>
+                      {otherTypes.map((type) => (
+                        <DropdownMenuItem
+                          key={type}
+                          onClick={() => {
+                            onUpdateType?.(index, type);
+                            setMenuIndex(null);
+                          }}
+                        >
+                          {type}
+                        </DropdownMenuItem>
+                      ))}
+                      <div className="bg-muted my-1 h-px" />
+                    </>
+                  )}
                   <DropdownMenuItem
                     className="text-destructive"
                     disabled={!isEditing || tabCount <= 1}
@@ -142,25 +156,6 @@ export function RefractionTabsHeader({
                   >
                     שכפל
                   </DropdownMenuItem>
-                  {isEditing && otherTypes.length > 0 && (
-                    <>
-                      <div className="bg-muted my-1 h-px" />
-                      <div className="text-muted-foreground px-2 py-1 text-right text-[10px] font-medium">
-                        שנה סוג ל:
-                      </div>
-                      {otherTypes.map((type) => (
-                        <DropdownMenuItem
-                          key={type}
-                          onClick={() => {
-                            onUpdateType?.(index, type);
-                            setMenuIndex(null);
-                          }}
-                        >
-                          {type}
-                        </DropdownMenuItem>
-                      ))}
-                    </>
-                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             );

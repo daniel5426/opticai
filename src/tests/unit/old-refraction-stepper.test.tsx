@@ -92,7 +92,7 @@ function Card({ initial }: { initial: Record<string, any> }) {
   return (
     <div data-testid="card">
       <input aria-label="sph" value={tab.r_sph ?? ""} onChange={(event) => setData((prev: any) => ({ ...prev, [KEY]: { ...prev[KEY], r_sph: event.target.value } }))} />
-      <RefractionTabsHeader title="Old Refraction" tabCount={1} activeTab={0} tabTypes={[tab.r_glasses_type]} emptyTabLabel={i18n.t("refractionSelectType")} isEditing
+      <RefractionTabsHeader title="Old Refraction" tabCount={1} activeTab={0} tabTypes={[tab.r_glasses_type]} isEditing
         onTabChange={() => {}} onAddTab={() => {}} sourceDate={oldRefractionSourceDate(tab)} />
       <OldRefractionStepper clientId={1} examId={7} examDate="2026-01-01" data={tab}
         onFill={(entry) => setData((prev: any) => fillOldRefractionTab(prev, "c1", "t1", entry.fill, entry))} />

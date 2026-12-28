@@ -59,7 +59,8 @@ i18n.use(initReactI18next).init({
       translation: {
         appName: "Prysm",
         loading: "Loading…",
-        refractionSelectType: "Select type",
+        refractionSelectType: "Type",
+        refractionTypeMenu: "Glasses type:",
         navigationError: "Navigation error",
         navigationErrorDescription: "There was a problem loading this page.",
         tryAgain: "Try again",
@@ -494,7 +495,8 @@ i18n.use(initReactI18next).init({
       translation: {
         appName: "Prysm",
         loading: "טוען…",
-        refractionSelectType: "בחר סוג",
+        refractionSelectType: "סוג",
+        refractionTypeMenu: "סוג משקפיים:",
         navigationError: "שגיאת ניווט",
         navigationErrorDescription: "אירעה בעיה בטעינת העמוד.",
         tryAgain: "נסה שוב",
@@ -927,7 +929,8 @@ i18n.use(initReactI18next).init({
       translation: {
         appName: "Prysm",
         loading: "Chargement…",
-        refractionSelectType: "Choisir le type",
+        refractionSelectType: "Type",
+        refractionTypeMenu: "Type de lunettes :",
         navigationError: "Erreur de navigation",
         navigationErrorDescription:
           "Un problème est survenu lors du chargement de cette page.",

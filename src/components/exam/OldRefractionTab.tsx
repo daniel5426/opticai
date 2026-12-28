@@ -239,7 +239,6 @@ export const OldRefractionTab = React.memo(function OldRefractionTab({
         <div className="space-y-3">
           <RefractionTabsHeader
             title="Old Refraction"
-            emptyTabLabel={t("refractionSelectType")}
             tabCount={tabCount}
             activeTab={activeTab}
             tabTypes={allTabsData.map(
