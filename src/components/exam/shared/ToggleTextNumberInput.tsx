@@ -13,7 +13,6 @@ import { ChevronDown } from "lucide-react";
 
 const NUMBER_INPUT_PATTERN = /^[+-]?(?:\d*\.?\d*)$/;
 const PRESET_TRIGGER_WIDTH_PX = 12;
-const PRESET_TRIGGER_GUTTER_PX = 8;
 
 interface ToggleTextNumberInputProps {
   value: string;
@@ -189,10 +188,7 @@ export function ToggleTextNumberInput({
 
   const dynamicTextWidth =
     isShownAsText && textWidthPx !== null
-      ? Math.max(
-          textWidthPx + PRESET_TRIGGER_WIDTH_PX + PRESET_TRIGGER_GUTTER_PX,
-          92,
-        )
+      ? textWidthPx + PRESET_TRIGGER_WIDTH_PX
       : null;
 
   const commitSelectChange = (label: string) => {

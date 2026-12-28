@@ -1,5 +1,6 @@
 import React from "react";
 import { cn } from "@/lib/utils";
+import { EXAM_INPUT_GRID_CARDS } from "./shared/examInputGrid";
 import {
   computeCardMinGridCols,
   EXAM_LAYOUT_GRID_COLUMNS,
@@ -51,13 +52,16 @@ export const ExamLayoutLane = React.forwardRef<HTMLDivElement, {
           const stretch = preferred - minimum;
           // Cards share available width above the row minimum. Saved gaps can
           // shrink independently and never reserve room ahead of a wider card.
-          const maxWidth = stretch > 0
+          const basis = stretch > 0
             ? `clamp(${minimum}px, ${minimum}px + (100% - ${minWidth}px) * ${stretch / totalStretch}, ${preferred}px)`
-            : undefined;
+            : `${preferred}px`;
+          // A card saved narrower than its fields grows to show them whole. It takes the empty space first, then
+          // what the other cards have above their minimum, and then the row scrolls.
+          const cardMinWidth = EXAM_INPUT_GRID_CARDS.has(item.type) ? "min-content" : minimum;
           return (
             <React.Fragment key={item.id}>
-              <div aria-hidden="true" style={{ flexBasis: emptyColumns * examColumnPitch(columns) + gap, flexShrink: 1, minWidth: gap }} />
-              {children(item, index, { width: preferred, maxWidth, flexShrink: 0 })}
+              <div aria-hidden="true" style={{ flexBasis: emptyColumns * examColumnPitch(columns) + gap, flexShrink: 10000, minWidth: gap }} />
+              {children(item, index, { width: preferred, flexBasis: basis, flexShrink: 1, minWidth: cardMinWidth })}
             </React.Fragment>
           );
         })}

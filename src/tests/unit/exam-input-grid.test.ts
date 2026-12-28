@@ -4,9 +4,9 @@ import { getExamInputGridTemplate } from "@/components/exam/shared/examInputGrid
 test("REFLEX is no wider than an ordinary field but always fits its options", () => {
   const columns = [{ key: "sph" }, { key: "cyl" }, { key: "ax" }, { key: "reflex" }, { key: "pd_far", suffix: "mm" }]
   expect(getExamInputGridTemplate(columns, true)).toBe(
-    "1fr 1.15fr minmax(2.5rem, 0.8fr) minmax(5rem, 1fr) minmax(3.5rem, 1.2fr)",
+    "minmax(4.5rem, 1fr) minmax(3.5rem, 1.15fr) minmax(2.5rem, 0.8fr) minmax(5rem, 1fr) minmax(3.5rem, 1.2fr)",
   )
-  expect(getExamInputGridTemplate(columns, false)).toMatch(/^20px 1fr /)
+  expect(getExamInputGridTemplate(columns, false)).toMatch(/^20px minmax\(4\.5rem, 1fr\) /)
 })
 
 test("a lens model name gets more room than the lens type and the numbers", () => {
@@ -16,8 +16,8 @@ test("a lens model name gets more room than the lens type and the numbers", () =
   expect(type).toBeGreaterThan(bc);
 });
 
-test("VA is as wide as its longest value and does not grow with the card", () => {
-  const [sph, va] = getExamInputGridTemplate([{ key: "sph" }, { key: "va" }], true).split(/ (?!\d+(?:\.\d+)?rem\))/);
-  expect(sph).toContain("fr");
-  expect(va).toBe("minmax(3.75rem, 4.5rem)");
+test("every field keeps room for its longest value, and VA does not grow with the card", () => {
+  const template = getExamInputGridTemplate(["sph", "cyl", "pris", "base", "ad", "j", "va"].map(key => ({ key })), true);
+  expect(template.match(/minmax\([\d.]+rem, [\d.]+fr\)/g)).toHaveLength(6);
+  expect(template).toMatch(/ 4\.5rem$/);
 });
