@@ -198,6 +198,13 @@ export const LookupSelect = React.memo(function LookupSelect({
     setIsOpen(true)
   }
 
+  /** Leaving with Tab keeps the typed text and closes the list, which would cover the fields below. */
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== 'Tab') return
+    handleSync()
+    setIsOpen(false)
+  }
+
   const handleCreateNew = async () => {
     if (!inputValue.trim()) return
 
@@ -228,6 +235,7 @@ export const LookupSelect = React.memo(function LookupSelect({
       ref={containerRef}
       className={`relative ${variant === 'text' ? 'inline-block align-middle' : ''} ${className}`}
       dir={dir}
+      onKeyDown={handleKeyDown}
     >
       {variant === 'text' && <span aria-hidden="true" className={`invisible whitespace-pre ${showClear ? 'pe-5' : ''}`}>{inputValue || resolvedPlaceholder || "\u00a0"}</span>}
       <div className={variant === 'text' ? "absolute inset-0 min-w-0" : clearableField.container}>
@@ -255,6 +263,8 @@ export const LookupSelect = React.memo(function LookupSelect({
           variant="ghost"
           size="icon"
           className={cn("absolute top-0 end-0 h-full w-7 px-1 hover:bg-transparent", showClear && clearableField.arrow)}
+          // The field itself opens the list, so Tab goes from field to field.
+          tabIndex={-1}
           onClick={() => setIsOpen(!isOpen)}
           disabled={disabled}
         >

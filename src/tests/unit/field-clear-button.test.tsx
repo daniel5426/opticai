@@ -123,3 +123,16 @@ it.each([["he", "ניקוי השדה: ספק"], ["en", "Clear field: ספק"], [
   render(<LookupSelect ariaLabel="ספק" lookupType="supplier" value="Hoya" onChange={vi.fn()} />);
   expect(screen.getByRole("button", { name })).toBeInTheDocument();
 });
+
+it("Tab in a lookup keeps the typed text, closes the list and goes straight to the next field", async () => {
+  const onChange = vi.fn();
+  render(<><LookupSelect lookupType="supplier" value="" onChange={onChange} /><input aria-label="next" /></>);
+  await userEvent.click(screen.getAllByRole("textbox")[0]);
+  expect(screen.getByText("Hoya")).toBeInTheDocument();
+  await userEvent.keyboard("232{Tab}");
+  expect(screen.getByLabelText("next")).toHaveFocus();
+  expect(onChange.mock.calls).toEqual([["232"]]);
+  expect(screen.queryByText(/232/)).toBeNull();
+  await userEvent.tab({ shift: true });
+  expect(screen.getAllByRole("textbox")[0]).toHaveFocus();
+});
