@@ -12,7 +12,7 @@ const FIELD_TRACKS: Record<string, [minimum: string, share: number]> = {
   base: ["4rem", 1], // "DOWN"
   base_h: ["4rem", 1],
   base_v: ["4rem", 1],
-  ad: ["3.25rem", 1.05], // "+3.50"
+  ad: ["3.5rem", 1.05], // "+3.50"
   reflex: ["5rem", 1], // "Scissors"
   type: ["4rem", 1.8], // free text: a lens type or model name
   model: ["5rem", 3],
