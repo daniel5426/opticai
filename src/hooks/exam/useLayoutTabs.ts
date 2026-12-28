@@ -224,7 +224,8 @@ export function useLayoutTabs({
         cardDefs.push({ id, type: "cover-test" });
         return;
       } else if (key.startsWith("old-refraction-")) {
-        const suffix = key.slice("old-refraction-".length);
+        const oldRefractionType = key.startsWith("old-refraction-extension-") ? "old-refraction-extension" : "old-refraction";
+        const suffix = key.slice(oldRefractionType.length + 1);
         const dashIndex = suffix.indexOf("-");
         const tabId = (value as any)?.card_instance_id;
         const id =
@@ -236,7 +237,7 @@ export function useLayoutTabs({
               : suffix);
         if (addedOldRefractionCards.has(id)) return;
         addedOldRefractionCards.add(id);
-        cardDefs.push({ id, type: "old-refraction" });
+        cardDefs.push({ id, type: oldRefractionType });
         return;
       } else {
         const registeredType = examComponentRegistry.matchExamComponentType(key);

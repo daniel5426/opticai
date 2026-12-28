@@ -19,4 +19,12 @@ export function copyEyeRowFields<T extends Record<string, any>>(
       onChange(targetField, String(value ?? ""))
     }
   })
+
+  // Both eyes now have the same PD, so the combined one is twice it.
+  for (const pd of ["pd", "pd_far", "pd_close"]) {
+    const value = data[`${sourcePrefix}${pd}`]
+    if (value === undefined) continue
+    const eye = parseFloat(String(value ?? ""))
+    onChange(`comb_${pd}` as keyof T, eye ? (eye * 2).toFixed(1) : "")
+  }
 }

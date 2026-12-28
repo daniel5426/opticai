@@ -6,7 +6,7 @@ import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } fr
 
 // A server with the real save rules: one token per stored version, a repeated request key returns the first exam.
 const api = vi.hoisted(() => ({ exams: {} as Record<number, any>, keys: {} as Record<string, number>, saves: [] as any[], version: 0,
-  loads: [] as number[], failLoads: false, reply: 'ok' as 'ok' | 'lost' | 'offline' | 'refused', hold: null as null | Promise<void>, holdLoad: null as null | Promise<void>, props: null as any, layoutMenu: null as any, layouts: [] as any[], contactOrders: [] as any[] }));
+  loads: [] as number[], failLoads: false, reply: 'ok' as 'ok' | 'lost' | 'offline' | 'refused', hold: null as null | Promise<void>, holdLoad: null as null | Promise<void>, props: null as any, layoutMenu: null as any, layouts: [] as any[], contactOrders: [] as any[], orders: [] as any[], history: [] as any[], failHistory: false }));
 
 vi.mock('@/lib/api-client', () => {
   const answer = (exam: any, extra: object) => ({ data: structuredClone({ exam: exam.exam, instances: exam.instances, save_token: exam.save_token, ...extra }) });
@@ -50,6 +50,8 @@ vi.mock('@/lib/api-client', () => {
       if (api.reply === 'lost') return { error: 'Failed to fetch', outcomeUnknown: true };
       return answer(stored, { removed_instance_ids: payload.removed_instance_ids, client_keys: keys });
     },
+    getOrdersByClient: async () => ({ data: api.orders }),
+    getExamsByClient: async () => api.failHistory ? { error: 'HTTP 500', status: 500 } : { data: api.history },
     getContactLensOrdersByClient: async () => ({ data: api.contactOrders }),
     getExamLayouts: async () => ({ data: api.layouts }),
     getExamLayout: async (id: number) => ({ data: api.layouts.find(layout => layout.id === id) }),
@@ -74,6 +76,7 @@ import { createDesktopHistory } from '@/lib/desktop-history';
 import { SaveConflictHost } from '@/components/SaveConflictHost';
 import ExamDetailPage from '@/pages/ExamDetailPage';
 import { fullExamsList } from '@/lib/exam-field-mappings';
+import { copyToClipboard } from '@/lib/exam-clipboard';
 
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 const measured = (data: any) => Object.fromEntries(Object.entries(data || {}).filter(([key, value]) => value !== '' && value != null && !/_id$|^title$/.test(key)));
@@ -126,7 +129,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-17T09:00:00'));
   Object.assign(api, { exams: { 7: stored(7, 2, { r_sph: '-1.00', l_sph: '-1.50' }), 8: stored(8, 2, { r_sph: '-8.00' }), 9: stored(9, 4, { r_sph: '-9.00' }) },
-    keys: {}, saves: [], loads: [], version: 0, failLoads: false, reply: 'ok', hold: null, holdLoad: null, contactOrders: [], props: null, layouts: [{ id: 5, name: 'Layout', layout_data: layoutData, is_group: false, children: [] }] });
+    keys: {}, saves: [], loads: [], version: 0, failLoads: false, reply: 'ok', hold: null, holdLoad: null, contactOrders: [], orders: [], history: [], failHistory: false, props: null, layouts: [{ id: 5, name: 'Layout', layout_data: layoutData, is_group: false, children: [] }] });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); kept.clear(); delete (window as any).electronAPI; });
 
@@ -789,5 +792,139 @@ describe('every card type reaches the server', () => {
     await act(async () => { api.props.onCopy({ id: 'o1', type: 'objective' }); });
     await act(async () => { api.props.onPaste({ id: 'f1', type: 'final-prescription' }); }); await wait(); await save();
     expect(serverCard(7, 'final-prescription-f1')).toEqual({ r_sph: '-1.00', l_sph: '-1.50', r_high: 20, opticplus_source });
+  });
+});
+
+describe('the PD of an exam', () => {
+  const grid = (...cards: Array<[string, string]>) => JSON.stringify({ version: 2, grid: { columns: 24 }, items: cards.map(([type, id], y) => ({ id, type, x: 0, y, w: 12 })) });
+  const pd = (data: any) => Object.fromEntries(Object.entries(data || {}).filter(([field]) => /_pd(_|$)/.test(field)));
+  const onScreen = (key: string) => pd(api.props.examFormData[key]);
+  const oldGlasses = () => Object.keys(api.props.examFormData).filter(key => key.startsWith('old-refraction-extension-e1-'));
+  const add = async (id: number) => { await act(async () => { await api.layoutMenu.onSelectLayout(id); }); await wait(300); };
+  const storedPd = (id: number, index: number, key: string) => pd(api.exams[id].instances[index].exam_data[key]);
+  const far = { r_pd_far: '31', l_pd_far: '32', comb_pd_far: '63' };
+  const near = { r_pd_close: '29', l_pd_close: '30', comb_pd_close: '59' };
+  const past = (id: number, date: string, exam_data: any) => {
+    api.history.push({ id, client_id: 2, exam_date: date, type: 'exam' });
+    api.exams[id] = { save_token: `past${id}`, exam: { id, exam_date: date }, instances: [{ instance: { id: id * 10, layout_id: 5 }, exam_data }] };
+  };
+  /** Types a PD the way its card does: the eye, then the combined PD. */
+  const typePd = async (key: string, kind: 'far' | 'close', r: string, comb: string) => { await change(key, `r_pd_${kind}`, r); await change(key, `comb_pd_${kind}`, comb); };
+
+  beforeEach(() => {
+    user.currentUser = { id: 1, role_level: 4 } as any;
+    api.layouts = [
+      { id: 5, name: 'Layout', is_group: false, children: [], layout_data: grid(['subjective', 's1'], ['final-prescription', 'f1'], ['compact-prescription', 'c1'], ['old-refraction-extension', 'e1'], ['objective', 'o1']) },
+      { id: 6, name: 'Second', is_group: false, children: [], layout_data: grid(['final-subjective', 'fs1'], ['retinoscop', 'r1']) },
+      { id: 7, name: 'No PD', is_group: false, children: [], layout_data: grid(['objective', 'o2']) },
+    ];
+  });
+
+  it('starts a new exam with the PD of the latest record, in every PD card, and is not unsaved work', async () => {
+    past(20, '2026-03-01', { 'final-subjective-x': { card_instance_id: 'x', ...far, ...near } });
+    api.orders = [{ id: 1, client_id: 2, order_date: '2026-02-01', order_data: { 'final-prescription': { r_pd_far: '20', l_pd_far: '20' } } }];
+    await open('/clients/2'); await go('/clients/2/exams/new?layoutId=5');
+    expect(onScreen('subjective-s1')).toEqual({ ...far, ...near });
+    expect(onScreen('final-prescription-f1')).toEqual({ ...far, ...near });
+    expect(onScreen('compact-prescription-c1')).toEqual({ r_pd: '31', l_pd: '32', comb_pd: '63' });
+    expect(oldGlasses()).toHaveLength(1);
+    expect(onScreen(oldGlasses()[0])).toEqual({ ...far, ...near });
+    expect(onScreen('retinoscop')).toEqual({});
+    expect(onScreen('objective-o1')).toEqual({});
+    await go('/clients/2');
+    expect(path()).toBe('/clients/2');
+    expect(api.saves).toHaveLength(0);
+  });
+
+  it('starts empty, and still opens, when the history cannot be read', async () => {
+    api.failHistory = true;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await open('/clients/2/exams/new?layoutId=5');
+    expect(onScreen('subjective-s1')).toEqual({});
+    log.mockRestore();
+  });
+
+  it('updates the PD in every card and every layout tab while it is typed, and nothing in older exams', async () => {
+    past(20, '2026-03-01', { 'final-subjective-x': { card_instance_id: 'x', ...far, ...near } });
+    const before = structuredClone(api.exams[20]);
+    await open('/clients/2/exams/new?layoutId=5'); await add(6);
+    expect(onScreen('final-subjective-fs1')).toEqual({ ...far, ...near });
+    await typePd('final-subjective-fs1', 'far', '33', '65');
+    expect(onScreen('retinoscop-r1')).toMatchObject({ r_pd_far: '33', l_pd_far: '32', comb_pd_far: '65', ...near });
+    await save();
+    const now = { r_pd_far: '33', l_pd_far: '32', comb_pd_far: '65', ...near };
+    expect(storedPd(100, 0, 'subjective-s1')).toEqual(now);
+    expect(storedPd(100, 0, 'final-prescription-f1')).toEqual(now);
+    expect(storedPd(100, 0, 'compact-prescription-c1')).toEqual({ r_pd: '33', l_pd: '32', comb_pd: '65' });
+    expect(storedPd(100, 1, 'final-subjective-fs1')).toEqual(now);
+    expect(api.exams[20]).toEqual(before);
+    expect(api.saves).toHaveLength(1);
+  });
+
+  it('gives a layout added later the PD the exam has now, or the client\'s last one when the exam had no PD card', async () => {
+    past(20, '2026-03-01', { 'final-subjective-x': { card_instance_id: 'x', ...far } });
+    await open('/clients/2/exams/new?layoutId=5');
+    for (const [field, value] of [['comb_pd_far', ''], ['r_pd_far', ''], ['l_pd_far', '']]) await change('subjective-s1', field, value);
+    expect(onScreen('final-prescription-f1')).toEqual({});
+    await add(6);
+    expect(onScreen('final-subjective-fs1')).toEqual({});
+    api.layouts[0].layout_data = grid(['objective', 'o1']);
+    await go('/clients/4/exams/new?layoutId=5'); await press(/עזיבה ללא שמירה/); await wait(300);
+    await add(6);
+    expect(onScreen('final-subjective-fs1')).toEqual(far);
+  });
+
+  it('opens an existing exam as it was stored, and then syncs an edit of it, from the all-data view too', async () => {
+    past(20, '2026-03-01', { 'final-subjective-x': { card_instance_id: 'x', ...far } });
+    api.exams[7].instances = [
+      { instance: { id: 70, layout_id: 5, order: 0, is_active: true }, layout: api.layouts[0], exam_data: { 'subjective-s1': { card_instance_id: 's1', layout_instance_id: 70, r_sph: '-1.00' }, 'final-prescription-f1': { card_instance_id: 'f1', layout_instance_id: 70, r_sph: '-1.00' } } },
+      { instance: { id: 71, layout_id: 6, order: 1, is_active: false }, layout: api.layouts[1], exam_data: { 'final-subjective-fs1': { card_instance_id: 'fs1', layout_instance_id: 71, r_sph: '-1.00' } } }];
+    await open('/clients/2/exams/7'); await edit();
+    expect(onScreen('subjective-s1')).toEqual({});
+    await typePd('subjective-s1', 'close', '30', '30');
+    await press(/כל הנתונים/);
+    await change('final-prescription-f1', 'r_pd_close', '28');
+    expect(onScreen('final-subjective-fs1')).toEqual({ r_pd_close: '28', comb_pd_close: '30' });
+    await save();
+    expect(storedPd(7, 0, 'subjective-s1')).toEqual({ r_pd_close: '28', comb_pd_close: '30' });
+    expect(storedPd(7, 1, 'final-subjective-fs1')).toEqual({ r_pd_close: '28', comb_pd_close: '30' });
+    expect(storedPd(7, 1, 'retinoscop-r1')).toEqual({ r_pd_close: '28', comb_pd_close: '30' });
+  });
+
+  it('clears one card without emptying the others, and keeps an old PD pasted into the old glasses there', async () => {
+    past(20, '2026-03-01', { 'final-subjective-x': { card_instance_id: 'x', ...far } });
+    await open('/clients/2/exams/new?layoutId=5');
+    await act(async () => { api.props.toolboxActions.clearData('subjective', 'subjective-s1'); }); await wait();
+    expect(onScreen('subjective-s1')).toEqual({});
+    expect(onScreen('final-prescription-f1')).toEqual(far);
+    copyToClipboard('final-prescription', { r_pd_far: '28', l_pd_far: '28', comb_pd_far: '56', r_sph: '-3.00' } as any);
+    await act(async () => { api.props.onPaste({ id: 'e1', type: 'old-refraction-extension' }); }); await wait();
+    expect(onScreen(oldGlasses()[0])).toMatchObject({ r_pd_far: '28', comb_pd_far: '56' });
+    expect(onScreen('final-prescription-f1')).toEqual(far);
+    await act(async () => { api.props.onPaste({ id: 's1', type: 'subjective' }); }); await wait();
+    expect(onScreen('final-prescription-f1')).toMatchObject({ r_pd_far: '28', l_pd_far: '28', comb_pd_far: '56' });
+  });
+
+  it('works together with the Subjective to Final Subjective sync', async () => {
+    user.currentUser = { id: 1, role_level: 4, sync_subjective_to_final_subjective: true } as any;
+    await open('/clients/2/exams/new?layoutId=5'); await add(6);
+    await act(async () => { fireEvent.click(screen.getByText('Layout')); }); await wait();
+    await change('subjective-s1', 'r_sph', '-2.00');
+    await typePd('subjective-s1', 'far', '31.5', '31.5');
+    await save();
+    expect(api.exams[100].instances[1].exam_data['final-subjective-fs1']).toMatchObject({ r_sph: '-2.00', r_pd_far: '31.5', comb_pd_far: '31.5' });
+    expect(storedPd(100, 0, 'final-prescription-f1')).toEqual({ r_pd_far: '31.5', comb_pd_far: '31.5' });
+  });
+
+  it('never changes imported values', async () => {
+    api.exams[7].instances = [{ instance: { id: 70, layout_id: null, layout_data: '[]', order: 0, is_active: true }, exam_data: {
+      'subjective': { card_instance_id: 's1', layout_instance_id: 70, r_pd_far: 31 },
+      'final-prescription': { card_instance_id: 'f1', layout_instance_id: 70, r_pd_far: 30 } } }];
+    await open('/clients/2/exams/7'); await edit();
+    const keys = Object.keys(api.props.examFormData).filter(key => /^(subjective|final-prescription)/.test(key));
+    await change(keys.find(key => key.startsWith('subjective'))!, 'r_pd_far', '35');
+    await save();
+    expect(storedPd(7, 0, 'subjective')).toEqual({ r_pd_far: 35 });
+    expect(storedPd(7, 0, 'final-prescription')).toEqual({ r_pd_far: 30 });
   });
 });
