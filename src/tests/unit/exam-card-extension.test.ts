@@ -85,7 +85,7 @@ describe("exam card extension contract", () => {
     expect(getColumnCount("cover-test-v2", "detail")).toBe(8);
     expect(getColumnCount("keratometer", "detail")).toBe(4);
     expect(getColumnCount("keratometer-contact-lens", "detail")).toBe(7);
-    expect(getColumnCount("contact-lens-exam", "detail")).toBe(11);
+    expect(getColumnCount("contact-lens-exam", "detail")).toBe(12);
     expect(getColumnCount("maddox-rod", "detail")).toBe(7);
     expect(getColumnCount("maddox-wing", "detail")).toBe(4);
     expect(getColumnCount("rg-balance", "detail")).toBe(5);
@@ -94,7 +94,7 @@ describe("exam card extension contract", () => {
     expect(getColumnCount("retinoscop", "detail")).toBe(7);
     expect(computeCardMinGridCols("keratometer")).toBe(8);
     expect(computeCardMinGridCols("keratometer-contact-lens")).toBe(11);
-    expect(computeCardMinGridCols("contact-lens-exam")).toBe(17);
+    expect(computeCardMinGridCols("contact-lens-exam")).toBe(18);
     expect(computeCardMinGridCols("maddox-rod")).toBe(11);
     expect(computeCardMinGridCols("maddox-wing")).toBe(6);
     expect(computeCardMinGridCols("rg-balance")).toBe(8);

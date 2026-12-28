@@ -601,7 +601,7 @@ export const getColumnCount = (
     case "keratometer-contact-lens":
       return 7;
     case "contact-lens-exam":
-      return 11;
+      return 12;
     case "old-contact-lenses":
     case "new-contact-lenses":
       return 13;

@@ -8,3 +8,10 @@ test("REFLEX is no wider than an ordinary field but always fits its options", ()
   )
   expect(getExamInputGridTemplate(columns, false)).toMatch(/^20px 1fr /)
 })
+
+test("a lens model name gets more room than the lens type and the numbers", () => {
+  const [type, model, bc] = getExamInputGridTemplate([{ key: "type" }, { key: "model" }, { key: "bc" }], true)
+    .match(/[\d.]+(?=fr)/g)!.map(Number);
+  expect(model).toBeGreaterThan(type);
+  expect(type).toBeGreaterThan(bc);
+});
