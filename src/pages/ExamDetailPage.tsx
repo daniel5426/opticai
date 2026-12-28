@@ -2,7 +2,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { LoadError } from "@/components/LoadError";
 import { SaveStatus } from "@/components/SaveStatus";
 import { useLayoutWidth } from "@/hooks/exam/useLayoutWidth";
-import { useExamFit } from "@/hooks/exam/useExamContentZoom";
+import { useExamContentZoom } from "@/hooks/exam/useExamContentZoom";
 import { inputSyncManager } from "@/lib/input-sync-manager";
 import React, {
   useState,
@@ -253,6 +253,7 @@ function ExamForm({
   const layoutContentRef = useRef<HTMLDivElement>(null);
   const activeLayoutTab = layoutTabs.find(tab => tab.id === activeInstanceId);
   const usesTemplateLayout = activeLayoutTab?.layout_id != null;
+  const examContentZoom = useExamContentZoom(layoutContentRef, !usesTemplateLayout);
 
   useEffect(() => {
     const content = layoutContentRef.current;
@@ -652,8 +653,6 @@ function ExamForm({
     if (!activeSoftopticTab) return { rows: cardRows, customWidths, items: gridItems };
     return parseLayoutData(serializeGridLayoutData(packSoftopticCards(activeSoftopticTab.cards)));
   }, [activeSoftopticTab, cardRows, customWidths, gridItems]);
-  useExamFit(layoutContentRef, formRef, !usesTemplateLayout,
-    [displayedLayout, activeInstanceId, activeSoftopticTab?.key, contactEntry, linkedOrder, isEditing, loadVersion]);
   const activeLayoutWidth = useMemo(() =>
     parseLayoutData(activeLayoutTab?.layout_data),
     [activeLayoutTab?.layout_data],
@@ -2222,7 +2221,7 @@ function ExamForm({
               className="no-scrollbar h-full overflow-y-auto overscroll-contain rounded-[inherit]"
               style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
             >
-              <form ref={formRef} className="flex flex-col" aria-busy={isSaveInFlight} onSubmit={event => {event.preventDefault(); void handleSave();}}><fieldset disabled={isSaveInFlight} className="contents">
+              <form ref={formRef} className="flex min-h-full flex-col" style={{ zoom: examContentZoom }} aria-busy={isSaveInFlight} onSubmit={event => {event.preventDefault(); void handleSave();}}><fieldset disabled={isSaveInFlight} className="contents">
                 {isContactOrderEntry ? (
                   <>
                     {linkedOrder && <SoftopticContactLensTab orders={[linkedOrder]} />}
