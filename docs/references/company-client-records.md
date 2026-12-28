@@ -1,10 +1,10 @@
 # Company clients and clinic activity
 
-Last Updated: 2026-12-20
+Last Updated: 2026-12-29
 
-## Local client lookup changes (2026-12-20)
+## Local client lookup changes (2026-12-29)
 
-Client search starts with last name, then first name, ID and phone. The choose-client dialog focuses last name when it opens.
+Client search starts with last name, then first name, phone and ID. The choose-client dialog focuses last name when it opens. Address entry places house number before postal code. The street field looks up the selected city by code on data.gov.il when opened. Street text stays local during lookup and remains editable if suggestions fail.
 
 The sidebar, global search and phone picker share the clinic's ten most recently visited clients. The API checks clinic access and keeps just the latest visit per client across staff before applying the limit. Deleted and merged clients are excluded. Existing visits remain stored per user. The list refreshes on opening and every 20 seconds while open in a visible window.
 

@@ -1,6 +1,12 @@
 # Operations And Integrations Current
 
-Last Updated: 2026-12-14
+Last Updated: 2026-12-29
+
+## Local candidate (2026-12-29)
+
+Server image uploads prefer `SUPABASE_SERVICE_ROLE_KEY` and fall back to `SUPABASE_KEY`. A public key alone cannot upload to the private bucket without an applicable policy.
+
+The desktop app reloads a crashed renderer up to three times in five minutes before prompting in Hebrew. Two graphics crashes in one run disable hardware acceleration on launches for the next week. The local `logs/desktop.log` includes raw exception messages and stacks, which may contain sensitive values.
 
 ## Summary
 The core operational surface combines clinic workflows with desktop-only integration helpers.

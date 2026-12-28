@@ -1,6 +1,12 @@
 # Exam Layout Engine Current
 
-Last Updated: 2026-12-20
+Last Updated: 2026-12-29
+
+## Local exam changes (2026-12-29)
+
+Staff can add layouts during an exam, browse a client's earlier exams and choose a prescription when adding an order. Exam names are independent of the clinic's suggestions. Search includes the saved name and the names of attached layouts. Compact prescriptions and old reference cards participate in saves again.
+
+New exams look for pupillary distance in the client's orders and up to 12 recent exams. A same-day order takes priority. Edits propagate across the exam's own layouts while imported copies retain their measurements. Final glasses prescriptions include VA and J, and contact prescriptions include lens type and model. Orders hide an addition already included in the sphere when the recorded calculation agrees with the current values.
 
 ## Summary
 

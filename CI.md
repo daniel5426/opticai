@@ -1,6 +1,16 @@
 # OpticAI CI and delivery
 
-Last Updated: 2026-12-24
+Last Updated: 2026-12-29
+
+## Local review of PRs #176–#189 (2026-12-29)
+
+Hold production. At `295aeb7a`, a delivered [catalogue product](docs/design-docs/inventory_product_catalog_current.md) with quantity zero billed zero and consumed one unit. A quantity of 1.5 billed 1.5 units and consumed two. Require positive whole quantities for stock lines and verify matching invoice and stock movements on creation, invoice edits and delivery. Check that rejected saves leave both unchanged.
+
+The [desktop crash handler](docs/design-docs/operations_integrations_current.md) wrote a synthetic marker from an exception verbatim to disk. Restrict diagnostic fields and localize the recovery prompt before packaging. Packaged Windows and macOS checks remain outstanding.
+
+The local web build, release input check, 1,922 related renderer tests and 214 backend tests passed, including the migration rehearsal and a separate disposable PostgreSQL concurrency run. Component checks covered the merged prescription loader, street field and unsaved dialog in Hebrew, English and French. The standalone TypeScript check still fails. No hosted staging or production verification was performed for this candidate.
+
+Migration note: Apply `0088_exam_names` after `0087_appointment_exam_types` through the API migration gate. It creates an empty clinic lookup with row-level security and leaves existing exams intact. Update the API before web and desktop clients.
 
 ## Release v1.0.120
 
