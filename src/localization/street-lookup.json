@@ -5,9 +5,7 @@
     "unknownCity": "העיר לא נמצאה ברשימה הרשמית. אפשר להקליד רחוב חופשי.",
     "loading": "טוען רחובות…",
     "failed": "לא ניתן לטעון את רשימת הרחובות כרגע. אפשר להקליד חופשי.",
-    "noMatch": "לא נמצא ברשימה הרשמית. הרחוב יישמר כמו שהוקלד.",
-    "findPostalCode": "איתור באתר דואר ישראל",
-    "findShort": "איתור מיקוד"
+    "noMatch": "לא נמצא ברשימה הרשמית. הרחוב יישמר כמו שהוקלד."
   },
   "en": {
     "label": "Street",
@@ -15,9 +13,7 @@
     "unknownCity": "This city is not in the official list. You can type any street.",
     "loading": "Loading streets…",
     "failed": "The street list cannot be loaded right now. You can type any street.",
-    "noMatch": "Not in the official list. The street will be saved as typed.",
-    "findPostalCode": "Find on the Israel Post site",
-    "findShort": "Look up"
+    "noMatch": "Not in the official list. The street will be saved as typed."
   },
   "fr": {
     "label": "Rue",
@@ -25,8 +21,6 @@
     "unknownCity": "Cette ville n’est pas dans la liste officielle. Vous pouvez saisir la rue librement.",
     "loading": "Chargement des rues…",
     "failed": "La liste des rues est indisponible pour le moment. Vous pouvez saisir la rue librement.",
-    "noMatch": "Absente de la liste officielle. La rue sera enregistrée telle quelle.",
-    "findPostalCode": "Rechercher sur le site de la poste israélienne",
-    "findShort": "Trouver"
+    "noMatch": "Absente de la liste officielle. La rue sera enregistrée telle quelle."
   }
 }

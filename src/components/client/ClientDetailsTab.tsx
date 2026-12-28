@@ -579,17 +579,7 @@ export function ClientDetailsTab({
                 />
               </div>
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2 mb-1.5! [&>label]:mb-0">
-                  <ModernLabel>מיקוד</ModernLabel>
-                  {showEditableFields && (
-                    // Israel Post has no open postal code service, so its own page is the reliable source.
-                    <a href="https://doar.israelpost.co.il/locatezip" target="_blank" rel="noopener noreferrer" tabIndex={-1}
-                      title={t("streetLookup.findPostalCode")}
-                      className="text-primary truncate text-xs leading-none underline-offset-4 hover:underline">
-                      {t("streetLookup.findShort")}
-                    </a>
-                  )}
-                </div>
+                <ModernLabel>מיקוד</ModernLabel>
                 <Input
                   type="text"
                   name="postal_code"
