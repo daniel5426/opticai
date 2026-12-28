@@ -17,6 +17,11 @@ function createPrintWindow() {
   return window;
 }
 
+/** The print answer arrives while the window's own printing code is still running, so the window closes a moment later. */
+function closeAfterPrinting(window: BrowserWindow) {
+  setTimeout(() => { if (!window.isDestroyed()) window.destroy(); }, 1000);
+}
+
 /** Returns whether Electron accepted the job for the system default printer. */
 export async function printOnDefaultPrinter(source: WebContents, html: string): Promise<boolean> {
   const printer = (await source.getPrintersAsync()).find((printer) => printer.isDefault);
@@ -34,7 +39,7 @@ export async function printOnDefaultPrinter(source: WebContents, html: string): 
       );
     });
   } finally {
-    if (!window.isDestroyed()) window.destroy();
+    closeAfterPrinting(window);
   }
 }
 
@@ -71,6 +76,6 @@ export async function printDocument(payload: PrintDocumentPayload): Promise<Prin
       );
     });
   } finally {
-    if (!window.isDestroyed()) window.destroy();
+    closeAfterPrinting(window);
   }
 }
