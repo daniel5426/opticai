@@ -50,4 +50,21 @@ describe("an order's ADD beside a calculated SPH", () => {
     expect(addHeading()).not.toBeNull();
     expect(current.r_ad).toBe(2);
   });
+
+  it("stays visible when it disagrees with the addition inside SPH, and while it is being corrected", () => {
+    const { unmount } = render(<Card data={{ ...near, r_ad: 2.5, l_ad: "2.00" }} />);
+    expect(addHeading()).not.toBeNull();
+    expect(screen.getByText("+ADD")).toBeVisible();
+    const add = inputs().find((input) => /2\.50?/.test(input.value))!;
+    fireEvent.focus(add);
+    act(() => type({ r_ad: 2 }));
+    expect(addHeading()).not.toBeNull();
+    expect(add).toBeInTheDocument();
+    fireEvent.blur(add);
+    expect(addHeading()).toBeNull();
+    unmount();
+    render(<Card data={{ ...near, r_ad: 2.5, l_ad: 2.5 }} editing={false} />);
+    expect(addHeading()).not.toBeNull();
+    expect(screen.queryByText(i18n.t("orderAddInSph"))).toBeNull();
+  });
 });

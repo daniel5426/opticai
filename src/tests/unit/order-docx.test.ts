@@ -434,6 +434,16 @@ describe("order-docx print models", () => {
     expect(mixed).toContain("2.00");
   });
 
+  test("an ADD that disagrees with the addition inside SPH is printed, beside a heading that says SPH holds one", () => {
+    const context = createRegularContext();
+    Object.assign((context.order as any).order_data["final-prescription"], { add_type: "read", sph_add_type: "read", r_sph: 3.25, r_sph_far: "1.25", r_sph_add: "2", r_ad: 2.5, l_sph: 1, l_sph_far: "-1", l_sph_add: "2", l_ad: 2 });
+    const html = renderRegularOrderPdfHtml(buildRegularOrderPrintModel(context));
+    expect(html).toContain("<th>SPH +ADD קרוב</th>");
+    expect(html).toContain("<th>ADD</th>");
+    expect(html).toContain("+2.50");
+    expect(html.match(/כלול ב-SPH/g)).toHaveLength(1);
+  });
+
   test.each(["bif", "mul", "read"])("an order without a calculation prints its ADD (%s)", (add_type) => {
     const context = createRegularContext();
     (context.order as any).order_data["final-prescription"].add_type = add_type;

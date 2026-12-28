@@ -96,7 +96,10 @@ function regularForm(data: RegularOrderPrintModel, includeBilling: boolean): For
   // the other's ADD stays, and the ADD cell of the eye that took it says where it is.
   const sphTookAdd = data.r_sph_with_add || data.l_sph_with_add;
   const addFolded = sphTookAdd && !data.r_add && !data.l_add;
-  const addCell = (value: string, inSph?: boolean) => (addFolded ? [] : [inSph ? "כלול ב-SPH" : value]);
+  // An ADD changed after the calculation disagrees with SPH: it is printed, and the heading still says SPH holds one.
+  const disagrees = (data.r_sph_with_add && data.r_add) || (data.l_sph_with_add && data.l_add);
+  const sphLabel = addFolded || disagrees ? `SPH +ADD ${data.sph_add_label}` : "SPH";
+  const addCell = (value: string, inSph?: boolean) => (addFolded ? [] : [inSph && !value ? "כלול ב-SPH" : value]);
   return [
     clientBox(data),
     {
@@ -113,7 +116,7 @@ function regularForm(data: RegularOrderPrintModel, includeBilling: boolean): For
       title: "מרשם",
       allColumns: true,
       eyes: true,
-      labels: [addFolded ? `SPH +ADD ${data.sph_add_label}` : "SPH", "CYL", "AX", "PRISM", "BASE", ...(addFolded ? [] : ["ADD"]), "PD FAR", "PD NEAR", "גובה"],
+      labels: [sphLabel, "CYL", "AX", "PRISM", "BASE", ...(addFolded ? [] : ["ADD"]), "PD FAR", "PD NEAR", "גובה"],
       rows: [
         [data.r_sph, data.r_cyl, data.r_ax, data.r_pris, data.r_base, ...addCell(data.r_add, data.r_sph_with_add), data.r_pd, data.r_pd_close, data.r_high],
         [data.l_sph, data.l_cyl, data.l_ax, data.l_pris, data.l_base, ...addCell(data.l_add, data.l_sph_with_add), data.l_pd, data.l_pd_close, data.l_high],

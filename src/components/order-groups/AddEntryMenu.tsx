@@ -45,18 +45,18 @@ export interface OrderOnScreen {
 const cardOf = (kind: OrderKind): PrescriptionKind => (kind === "contact" ? "contact" : "glasses");
 const hasPrescription = (order: Order, kind: OrderKind) => !isEmptyPrescription(orderPrescription(order, cardOf(kind)), cardOf(kind));
 
-/** A menu row: what the prescription is from, its date, and its powers underneath. */
-function SourceRow({ title, detail, summary, disabled, onSelect }: {
-  title: string; detail?: string; summary?: string; disabled?: boolean; onSelect: () => void;
+/** A menu row: what the prescription is from, the glasses it is for, its date, and its powers underneath. */
+function SourceRow({ title, typeName, detail, summary, disabled, onSelect }: {
+  title: string; typeName?: string; detail?: string; summary?: string; disabled?: boolean; onSelect: () => void;
 }) {
   return (
     <DropdownMenuItem disabled={disabled} onSelect={onSelect} className="flex-col items-stretch gap-0.5 px-2.5 py-2">
       <span className="flex items-baseline justify-between gap-4">
-        <span>{title}</span>
+        <span>{title}{typeName && <span className="text-muted-foreground"> · {typeName}</span>}</span>
         {detail && <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{detail}</span>}
       </span>
       {summary && (
-        <span className="text-muted-foreground text-start text-xs tabular-nums">
+        <span className="text-muted-foreground text-start text-xs whitespace-nowrap tabular-nums">
           <bdi dir="ltr">{summary}</bdi>
         </span>
       )}
@@ -82,26 +82,29 @@ function SourceRows({ kind, client, onScreen, onPick, onBrowse }: {
   // The order on screen is often the latest one; the next is then an earlier one.
   const orderTitle = order && orders.data![0] !== others![0] ? "orderAdd.previousOrder" : "orderAdd.fromOrder";
 
-  const summary = (block: Record<string, unknown>, typeName = "") => [typeName, prescriptionSummary(block)].filter(Boolean).join(" · ");
-  const orderSummary = (source: Order) => summary(orderPrescription(source, card), card === "glasses" ? orderGlassesTypeName(source) : "");
+  const describe = (source: Order) => ({
+    typeName: card === "glasses" ? orderGlassesTypeName(source) : "",
+    summary: prescriptionSummary(orderPrescription(source, card)),
+  });
   const missing = (query: { isPending: boolean; isError: boolean }) => (query.isPending ? "…" : t(query.isError ? "orderAdd.failed" : "orderAdd.none"));
 
   return (
     <>
       {current && (
-        <SourceRow title={t("orderAdd.thisOrder")} summary={orderSummary(current)} onSelect={() => onPick({ type: "order-prescription", order: current })} />
+        <SourceRow title={t("orderAdd.thisOrder")} {...describe(current)} onSelect={() => onPick({ type: "order-prescription", order: current })} />
       )}
       <SourceRow
         title={t("orderAdd.fromExam")}
         detail={exam.data ? formatIsoDate(exam.data.exam.exam_date) : missing(exam)}
-        summary={exam.data ? summary(exam.data.prescription, exam.data.typeName) : undefined}
+        typeName={exam.data?.typeName}
+        summary={exam.data ? prescriptionSummary(exam.data.prescription) : undefined}
         disabled={!exam.data}
         onSelect={() => onPick({ type: "exam", id: exam.data!.exam.id })}
       />
       <SourceRow
         title={t(orderTitle)}
         detail={order ? formatIsoDate(order.order_date) : missing(orders)}
-        summary={order && orderSummary(order)}
+        {...(order && describe(order))}
         disabled={!order}
         onSelect={() => onPick({ type: "order-prescription", order })}
       />
@@ -173,7 +176,7 @@ export function AddEntryMenu({ client, getOnScreen, disabled, direction, onAdd }
             <Plus className="size-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-72">
+        <DropdownMenuContent align="start" className="w-80">
           {target && (
             <>
               <DropdownMenuLabel className="text-muted-foreground flex items-center gap-2 px-2.5 text-xs font-medium">
@@ -189,7 +192,7 @@ export function AddEntryMenu({ client, getOnScreen, disabled, direction, onAdd }
                   {title(second)}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuPortal>
-                  <DropdownMenuSubContent className="w-72">{rows(second)}</DropdownMenuSubContent>
+                  <DropdownMenuSubContent className="w-80">{rows(second)}</DropdownMenuSubContent>
                 </DropdownMenuPortal>
               </DropdownMenuSub>
               <DropdownMenuItem className="px-2.5 py-2" onSelect={() => onAdd("products", target)}>

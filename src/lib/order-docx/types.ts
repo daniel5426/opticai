@@ -75,7 +75,7 @@ export interface RegularOrderPrintModel {
   delivered_date: string;
   manufacturing_lab: string;
   r_sph: string;
-  /** The glasses SPH took an addition for ("קרוב"), or "". Such an eye has no ADD of its own to print. */
+  /** The glasses SPH took an addition for ("קרוב"), or "". Such an eye prints an ADD only when it disagrees with the one in SPH. */
   sph_add_label?: string;
   r_sph_with_add?: boolean;
   l_sph_with_add?: boolean;

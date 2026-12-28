@@ -79,7 +79,7 @@ describe.each(["he", "en", "fr"])("the plus of an order group in %s", (locale) =
     await waitFor(() => expect(submenu).toHaveTextContent("05/01/2026"));
     expect(submenu).toHaveTextContent("01/02/2026");
     expect(submenu).not.toHaveTextContent(i18n.t("orderAdd.thisOrder"));
-    const rows = [...submenu.querySelectorAll('[role="menuitem"]')];
+    const rows = Array.from(submenu.querySelectorAll('[role="menuitem"]'));
     fireEvent.click(rows[0]);
     expect(onAdd).toHaveBeenLastCalledWith("contact", client, { type: "exam", id: 31 });
     await openMenu();

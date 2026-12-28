@@ -182,11 +182,19 @@ export function sphAdditionFor(prescription: Record<string, unknown>, eye: "R" |
   return Math.abs(round(far + add) - sph) < 0.001 ? { type, far, add, fromExam: prescription.sph_add_source === "exam" } : null;
 }
 
+/** Whether an eye's ADD is the addition its SPH took. An ADD changed after the calculation disagrees with SPH, so it is not. */
+export function isEyeAddFolded(prescription: Record<string, unknown>, eye: "R" | "L"): boolean {
+  const view = sphAdditionFor(prescription, eye);
+  if (!view) return false;
+  const stored = prescription[`${eye.toLowerCase() as Eye}_ad`];
+  return !hasValue(stored) || Math.abs((toNumberValue(stored) ?? NaN) - view.add) < 0.001;
+}
+
 /** A prescription as it is shown and printed: without the ADD of an eye whose SPH already took it. The stored values stay. */
 export function withoutFoldedAdd<T extends Record<string, unknown>>(prescription: T): T {
   const shown: Record<string, unknown> = { ...prescription };
   EYES.forEach((eye) => {
-    if (sphAdditionFor(prescription, eye === "r" ? "R" : "L")) shown[`${eye}_ad`] = undefined;
+    if (isEyeAddFolded(prescription, eye === "r" ? "R" : "L")) shown[`${eye}_ad`] = undefined;
   });
   return shown as T;
 }
@@ -194,7 +202,7 @@ export function withoutFoldedAdd<T extends Record<string, unknown>>(prescription
 /** Whether SPH took the addition and no eye is left with an ADD of its own, so ADD has nothing to show. */
 export function isAddFolded(prescription: Record<string, unknown>): boolean {
   const shown = withoutFoldedAdd(prescription);
-  return (["R", "L"] as const).some((eye) => sphAdditionFor(prescription, eye)) && !hasValue(shown.r_ad) && !hasValue(shown.l_ad);
+  return (["R", "L"] as const).some((eye) => isEyeAddFolded(prescription, eye)) && !hasValue(shown.r_ad) && !hasValue(shown.l_ad);
 }
 
 /** The far SPH back in place of an SPH that took an addition, for glasses that do not take one. */
