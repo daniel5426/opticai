@@ -6,11 +6,10 @@ import { cn } from "@/utils/tailwind"
 /**
  * Layout of a pick-or-type field while its X shows. A wide field has the X beside the arrow; in a field narrower
  * than 10rem the X takes the arrow's place, since clicking the field opens the list too, so the text keeps its room.
- * Where an exam is shrunk to fit the screen, the X's click area grows back towards its full size if the field has room.
  */
 export const clearableField = {
   container:
-    "relative @container/field [--field-clear:max(1.5rem,min(1.5rem*var(--exam-card-stretch,1),15cqw))]",
+    "relative @container/field [--field-clear:1.5rem]",
   input: "pe-(--field-clear) @min-[10rem]/field:pe-[calc(var(--field-clear)+1.625rem)]",
   arrow: "hidden @min-[10rem]/field:inline-flex",
   clear: "end-0 w-(--field-clear) @min-[10rem]/field:end-7",
