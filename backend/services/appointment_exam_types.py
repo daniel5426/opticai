@@ -1,4 +1,6 @@
 """The appointment types and the exam names a clinic can choose: its active exam layouts, and those it added itself."""
+from contextlib import contextmanager
+
 from models import Clinic, LookupAppointmentExamType, LookupExamName
 from services.exam_layout_catalog import layout_tree
 
@@ -10,19 +12,43 @@ def _key(name):
     return (name or "").strip().casefold()
 
 
-def _layout_types(db, clinic_id):
-    """The clinic's active layouts by name, read live so the list can never differ from the layouts."""
+def _active_layouts(db, clinic_id):
     company_id = db.query(Clinic.company_id).filter(Clinic.id == clinic_id).scalar()
-    types = {}
+    layouts = []
 
     def collect(nodes):
         for node in nodes:
             if not node["is_group"] and _key(node["name"]):
-                types.setdefault(_key(node["name"]), node)
+                layouts.append(node)
             collect(node["children"])
 
     collect(layout_tree(db, company_id, clinic_id, active_only=True))
+    return layouts
+
+
+def _layout_types(db, clinic_id):
+    """The clinic's active layouts by name, read live so the list can never differ from the layouts."""
+    types = {}
+    for node in _active_layouts(db, clinic_id):
+        types.setdefault(_key(node["name"]), node)
     return types
+
+
+@contextmanager
+def keeping_exam_names(db, clinic_id):
+    """The exam names of layouts turned off inside the block (alone or with their group) become the
+    clinic's own, so staff can still choose them, or delete them. The caller commits."""
+    before = _active_layouts(db, clinic_id)
+    yield
+    db.flush()
+    active = _active_layouts(db, clinic_id)
+    active_ids = {node["id"] for node in active}
+    listed = {_key(node["name"]) for node in active}
+    listed |= {_key(name) for name, in db.query(LookupExamName.name).filter(LookupExamName.clinic_id == clinic_id)}
+    for node in before:
+        if node["id"] not in active_ids and _key(node["name"]) not in listed:
+            listed.add(_key(node["name"]))
+            db.add(LookupExamName(clinic_id=clinic_id, name=node["name"].strip()))
 
 
 def is_layout_type_name(db, clinic_id, name):

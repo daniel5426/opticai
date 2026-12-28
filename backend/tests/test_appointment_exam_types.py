@@ -80,13 +80,51 @@ def test_the_list_follows_the_layouts_as_they_are_added_renamed_turned_off_and_d
     clinic.client.put(f"{LAYOUTS}/{layout}", json={"name": "עדשות רכות"})
     assert clinic.types() == {"עדשות רכות": True}
     clinic.client.put(f"{LAYOUTS}/{layout}/activation", json={"clinic_id": clinic.id, "is_active": False})
-    assert clinic.types() == {}
+    # An exam name stays, unlocked, until staff delete it. An appointment type starts a layout, so it goes with it.
+    keeps = clinic.model is LookupExamName
+    assert clinic.types() == ({"עדשות רכות": False} if keeps else {})
+    if keeps:
+        assert clinic.delete(clinic.type_id("עדשות רכות")).status_code == 200
+        assert clinic.types() == {}
     clinic.client.put(f"{LAYOUTS}/{layout}/activation", json={"clinic_id": clinic.id, "is_active": True})
     assert clinic.types() == {"עדשות רכות": True}
     assert clinic.client.delete(f"{LAYOUTS}/{layout}").status_code == 200
     assert clinic.types() == {}
     with clinic.sessions() as db:
         assert db.query(clinic.model).count() == 0  # Never copied.
+
+
+def test_turning_layouts_off_keeps_each_exam_name_once_and_only_in_that_clinic():
+    SessionLocal = _session_factory()
+    ids = _seed(SessionLocal)
+    with _client(SessionLocal, ids["clinic_user"]) as client:
+        names = Clinic(client, ids, SessionLocal, "exam-names")
+
+        def turn(layout, active):
+            response = client.put(f"{LAYOUTS}/{layout}/activation", json={"clinic_id": names.id, "is_active": active})
+            assert response.status_code == 200, response.text
+
+        group = names.layout("קבוצה", is_group=True)
+        names.layout("משקפיים", parent_layout_id=group)
+        first, second = names.layout("עדשות"), names.layout(" עדשות ")
+        turn(first, False)
+        assert names.types() == {"משקפיים": True, "עדשות": True}  # The other layout still gives it.
+        turn(second, False)
+        turn(group, False)
+        turn(group, False)
+        assert names.types() == {"משקפיים": False, "עדשות": False}
+        turn(group, True)
+        assert names.types() == {"משקפיים": True, "עדשות": False}
+        turn(group, False)
+        assert names.types() == {"משקפיים": False, "עדשות": False}
+        # Editing a layout that stays on leaves no old name behind; turning it off while editing keeps its name.
+        edited = names.layout("ישן")
+        client.put(f"{LAYOUTS}/{edited}", json={"clinic_id": names.id, "name": "חדש", "is_active": True})
+        assert "ישן" not in names.types() and names.types()["חדש"] is True
+        client.put(f"{LAYOUTS}/{edited}", json={"clinic_id": names.id, "is_active": False})
+        assert names.types()["חדש"] is False
+    with SessionLocal() as db:
+        assert {row.clinic_id for row in db.query(LookupExamName)} == {names.id}
 
 
 def test_a_group_is_not_a_type_but_the_layouts_in_it_are(clinic):
