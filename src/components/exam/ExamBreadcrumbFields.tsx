@@ -1,5 +1,4 @@
 import { importedExamName } from "@/lib/opticplus-cards";
-import { examNameToStore } from "@/lib/exam-names";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MoreVertical, Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -9,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { UserSelect } from "@/components/ui/user-select";
 import type { DetailProps } from "@/components/exam/ExamCardRenderer";
 import { useAppLocale } from "@/localization/use-app-locale";
+import { ExamNameField } from "./ExamNameField";
 import { FastInput } from "./shared/OptimizedInputs";
 
 // The pencil on its own, right beside the menu button (size-7, with the row's gap taken back).
@@ -60,7 +60,7 @@ export function ExamBreadcrumbFields({ detailProps }: { detailProps: DetailProps
       // Commit an in-progress field before moving it between header and popover.
       const focused = document.activeElement;
       if (focused instanceof HTMLInputElement
-        && ["test_name", "exam_date"].includes(focused.name)
+        && focused.name === "exam_date"
         && (fields.contains(focused) || focused.closest("[data-exam-breadcrumb-popover]"))) {
         focused.blur();
       }
@@ -86,26 +86,21 @@ export function ExamBreadcrumbFields({ detailProps }: { detailProps: DetailProps
   const nameRef = useRef<HTMLDivElement>(null);
   const renameRequested = useRef(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const focusName = () => {
-    const input = nameRef.current?.querySelector("input");
-    input?.focus();
-    input?.select();
-  };
+  const openNames = () => nameRef.current?.querySelector<HTMLElement>("[role=combobox]")?.click();
   useEffect(() => {
-    // Inside the menu the field may not be there yet; the menu focuses it once it opens.
+    // Inside the menu the field may not be there yet; the menu opens its list once it is.
     if (!isEditing || !renameRequested.current || !nameRef.current) return;
     renameRequested.current = false;
-    focusName();
+    openNames();
   }, [isEditing]);
   const rename = () => {
-    if (isEditing && nameRef.current) return focusName();
+    if (isEditing && nameRef.current) return openNames();
     renameRequested.current = true;
     if (hideName) setMenuOpen(true);
     if (isEditing) return;
     // The page's own way into edit mode, which also takes the baseline for unsaved changes.
     window.dispatchEvent(new Event("prysm:scan-edit-exam"));
   };
-  const storeName = (value: string) => handleSelectChange(examNameToStore(t, value, exam), "test_name");
 
   const renameButton = (className: string) => (
     <Button
@@ -122,26 +117,32 @@ export function ExamBreadcrumbFields({ detailProps }: { detailProps: DetailProps
   );
   const nameInput = (
     <div ref={nameRef} className={`relative ${hideName ? "w-full" : "shrink-0"}`}>
-      <FastInput
-        name="test_name"
-        aria-label={t("examName")}
-        placeholder={t("examName")}
-        value={examName}
-        title={examName}
-        onChange={isEditing ? storeName : undefined}
-        onBlur={isEditing ? (event) => {
-          // An exam always keeps a name: clearing the field brings back the one it was loaded with.
-          const typed = event.target.value;
-          const name = typed.trim() || importedExamName(t, exam?.test_name, exam?.type);
-          if (name !== typed) storeName(name);
-        } : undefined}
-        readOnly={!isEditing}
-        disabled={!isEditing}
-        dir={direction}
-        className={hideName ? "h-9 w-full pe-8 text-sm" : `h-8 min-w-0 border-transparent ps-2 pe-8 text-start text-base font-medium shadow-none disabled:bg-transparent disabled:opacity-100 ${isEditing ? "bg-field hover:bg-muted" : "bg-transparent"}`}
-        style={hideName ? undefined : { width: nameBoxWidth }}
-      />
-      {renameButton("absolute inset-y-0 end-0.5 my-auto size-7")}
+      {isEditing ? (
+        <ExamNameField
+          exam={exam}
+          name={formData.test_name}
+          type={formData.type}
+          onChange={(name) => handleSelectChange(name, "test_name")}
+          className={hideName ? "h-9" : "hover:bg-muted h-8 px-2 text-base font-medium"}
+          style={hideName ? undefined : { width: nameBoxWidth }}
+        />
+      ) : (
+        <>
+          <FastInput
+            name="test_name"
+            aria-label={t("examName")}
+            placeholder={t("examName")}
+            value={examName}
+            title={examName}
+            readOnly
+            disabled
+            dir={direction}
+            className={hideName ? "h-9 w-full pe-8 text-sm" : "h-8 min-w-0 border-transparent bg-transparent ps-2 pe-8 text-start text-base font-medium shadow-none disabled:bg-transparent disabled:opacity-100"}
+            style={hideName ? undefined : { width: nameBoxWidth }}
+          />
+          {renameButton("absolute inset-y-0 end-0.5 my-auto size-7")}
+        </>
+      )}
     </div>
   );
   const dateInput = (
@@ -190,7 +191,7 @@ export function ExamBreadcrumbFields({ detailProps }: { detailProps: DetailProps
             event.preventDefault();
             if (!isEditing) return;
             renameRequested.current = false;
-            focusName();
+            openNames();
           }}
         >
           {hideName ? (

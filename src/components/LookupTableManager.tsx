@@ -155,7 +155,7 @@ export function LookupTableManager({
                 ) : (
                   items.map((item) => (
                     <TableRow key={item.id} dir={direction}>
-                      <TableCell className="text-start font-medium">
+                      <TableCell className="text-start font-medium break-words whitespace-normal">
                         {item.name}
                       </TableCell>
                       <TableCell className="w-px">

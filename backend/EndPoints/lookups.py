@@ -9,13 +9,13 @@ from models import (
     LookupCleaningSolution, LookupDisinfectionSolution, LookupRinsingSolution,
     LookupManufacturingLab, LookupAdvisor, LookupVAMeter, LookupVADecimal,
     LookupFrameSupplier, LookupContactLensSupplier, LookupFrameColor, LookupContactLensColor,
-    LookupGlassesType, LookupAppointmentExamType,
+    LookupGlassesType, LookupAppointmentExamType, LookupExamName,
 )
 from pydantic import BaseModel
 from auth import get_current_user
 from models import User
 from security.scope import assert_clinic_scope
-from services.appointment_exam_types import EXAM_TYPES_LOOKUP, appointment_exam_types, is_layout_type_name
+from services.appointment_exam_types import LAYOUT_NAME_LOOKUPS, is_layout_type_name, names_with_layouts
 from services.lookup_defaults import ADDITION_GLASSES_TYPE_VALUES
 
 router = APIRouter(prefix="/lookups", tags=["lookups"])
@@ -36,6 +36,7 @@ LOOKUP_MODELS = {
     'coatings': LookupCoating,
     'glasses-types': LookupGlassesType,
     'appointment-exam-types': LookupAppointmentExamType,
+    'exam-names': LookupExamName,
     'manufacturers': LookupManufacturer,
     'frame-models': LookupFrameModel,
     'contact-lens-types': LookupContactLensType,
@@ -98,8 +99,8 @@ def _require_not_addition_glasses_type(lookup_type: str, lookup) -> None:
 
 
 def _require_not_layout_exam_type(db: Session, lookup_type: str, clinic_id: int, *, lookup_id: int | None = None, name: str | None = None) -> None:
-    """Types that come from exam layouts are listed with negative ids and change only with their layout."""
-    if lookup_type != EXAM_TYPES_LOOKUP:
+    """Appointment types and exam names that come from exam layouts are listed with negative ids and change only with their layout."""
+    if lookup_type not in LAYOUT_NAME_LOOKUPS:
         return
     if (lookup_id is not None and lookup_id < 0) or (name is not None and is_layout_type_name(db, clinic_id, name)):
         raise HTTPException(status_code=400, detail="This exam type comes from an exam layout and cannot be changed here")
@@ -129,8 +130,8 @@ def get_all_lookups(
 ):
     assert_clinic_scope(db, current_user, clinic_id)
     model_class = _get_lookup_model(lookup_type)
-    if lookup_type == EXAM_TYPES_LOOKUP:
-        return appointment_exam_types(db, clinic_id)
+    if lookup_type in LAYOUT_NAME_LOOKUPS:
+        return names_with_layouts(db, clinic_id, lookup_type)
     lookups = (
         db.query(model_class)
         .filter(model_class.clinic_id == clinic_id)

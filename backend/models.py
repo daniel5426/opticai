@@ -1409,6 +1409,12 @@ class LookupAppointmentExamType(ClinicScopedLookupMixin, Base):
     __tablename__ = "lookup_appointment_exam_type"
 
 
+class LookupExamName(ClinicScopedLookupMixin, Base):
+    """Exam names a clinic added itself; those of its exam layouts are read from the layouts. Exams keep
+    the chosen name themselves, so renaming or deleting a name here never changes an exam."""
+    __tablename__ = "lookup_exam_name"
+
+
 class LookupManufacturer(ClinicScopedLookupMixin, Base):
     __tablename__ = "lookup_manufacturer"
 

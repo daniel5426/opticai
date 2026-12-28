@@ -492,6 +492,16 @@ function makeAppointmentExamTypeTable() {
   };
 }
 
+/** Exam names: the clinic's own, and those of its exam layouts, which are locked here (the API refuses too). */
+function makeExamNameTable() {
+  return {
+    ...makeLookupTable<LookupAppointmentExamType>('exam-names', 'שמות בדיקה'),
+    labelKey: 'examList.names.title',
+    itemLabelKey: 'examName',
+    lockedReasonKey: (_name: string, item?: { layout_id?: number | null }) => (item?.layout_id ? 'appointmentExamType.fromLayout' : undefined),
+  };
+}
+
 export const lookupTables = {
   supplier: {
     ...makeLookupTable<LookupSupplier>('suppliers', 'ספקי עדשות'),
@@ -543,6 +553,7 @@ export const lookupTables = {
   },
   glassesType: makeGlassesTypeTable(),
   appointmentExamType: makeAppointmentExamTypeTable(),
+  examName: makeExamNameTable(),
   manufacturer: {
     ...makeLookupTable<LookupManufacturer>('manufacturers', 'יצרנים'),
     displayName: 'יצרנים'

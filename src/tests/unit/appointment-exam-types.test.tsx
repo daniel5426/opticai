@@ -91,6 +91,13 @@ describe("the appointment's exam type field", () => {
     await waitFor(() => expect(mocks.toast.success).toHaveBeenCalled());
   });
 
+  it("still offers to add the name when it is typed letter by letter", async () => {
+    render(<Form />, { wrapper });
+    await open();
+    for (const text of ["י", "יל", "ילד", "ילדים"]) typeIn(text);
+    await waitFor(() => expect(choices()).toEqual(["הוספת \"ילדים\""]));
+  });
+
   it("does not offer to add a name that is already a layout or a type", async () => {
     render(<Form />, { wrapper });
     await open();

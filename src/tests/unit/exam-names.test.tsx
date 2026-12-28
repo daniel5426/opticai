@@ -5,13 +5,16 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { ExamsTable } from "@/components/exams-table"
 import { ExamBreadcrumbFields } from "@/components/exam/ExamBreadcrumbFields"
+import { ExamDetailsCard } from "@/components/exam/ExamDetailsCard"
 import { examNameToStore, fullExamName, trashedExamLabel } from "@/lib/exam-names"
 import { optitechExamKind } from "@/lib/optitech-exam-tabs"
 import i18n from "@/localization/i18n"
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }))
+const lookups = vi.hoisted(() => ({ all: vi.fn(), create: vi.fn() }))
+vi.mock("@/lib/db/lookup-db", () => ({ lookupTables: { examName: { getAll: lookups.all, create: lookups.create } } }))
 vi.mock("@/contexts/UserContext", () => {
-  const user = { currentClinic: { id: 1, company_id: 1, name: "סניף" }, currentUser: { id: 1, company_id: 1 } }
+  const user = { currentClinic: { id: 1, company_id: 1, name: "סניף" }, currentUser: { id: 1, company_id: 1, role_level: 2 } }
   return { useUser: () => user }
 })
 vi.mock("@/components/ClientSelectModal", () => ({ ClientSelectModal: () => null }))
@@ -25,7 +28,11 @@ Element.prototype.hasPointerCapture = () => false
 Element.prototype.scrollIntoView = vi.fn()
 
 const t = i18n.t.bind(i18n)
-beforeEach(async () => { await i18n.changeLanguage("he") })
+beforeEach(async () => {
+  await i18n.changeLanguage("he")
+  lookups.all.mockReset().mockResolvedValue([{ id: 3, name: "ביקורת", layout_id: null }, { id: -1, name: "משקפיים", layout_id: 1 }])
+  lookups.create.mockReset().mockImplementation(async (data) => ({ id: 4, ...data }))
+})
 afterEach(cleanup)
 
 // The backend's test_full_exam_name holds the same cases.
@@ -98,7 +105,7 @@ test("the type filter finds a renamed exam by its own name and by its layout", a
   expect(screen.getByText("לפני ניתוח", { selector: "td *" })).toBeInTheDocument()
 })
 
-function Header({ exam, onName }: { exam: any; onName: (name: string) => void }) {
+function Header({ exam, onName }: { exam: any; onName?: (name: string) => void }) {
   const [isEditing, setIsEditing] = React.useState(false)
   const [formData, setFormData] = React.useState<any>(exam)
   React.useEffect(() => {
@@ -106,35 +113,76 @@ function Header({ exam, onName }: { exam: any; onName: (name: string) => void })
     window.addEventListener("prysm:scan-edit-exam", edit)
     return () => window.removeEventListener("prysm:scan-edit-exam", edit)
   }, [])
-  const change = (value: string, name: string) => { onName(value); setFormData((prev: any) => ({ ...prev, [name]: value })) }
+  const change = (value: string, name: string) => { onName?.(value); setFormData((prev: any) => ({ ...prev, [name]: value })) }
   return <div data-header-scroll-row="" style={{ columnGap: 0, paddingLeft: 0, paddingRight: 0 }}><ExamBreadcrumbFields detailProps={{ exam, formData, isEditing, setFormData, handleInputChange: () => {}, handleSelectChange: change } as any} /></div>
 }
+const header = (exam: any, onName?: (name: string) => void) => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <Header exam={{ type: "exam", exam_date: "2026-11-11", ...exam }} onName={onName} />
+  </QueryClientProvider>,
+)
+const pencil = () => screen.getByRole("button", { name: i18n.t("examList.rename") })
+const nameField = () => screen.getByRole("combobox", { name: i18n.t("examName"), hidden: true })
+const choices = () => screen.queryAllByRole("option").map((option) => option.textContent)
+const type = (text: string) => fireEvent.change(document.querySelector("[cmdk-input]")!, { target: { value: text } })
 
-test("the pencil opens the name for typing, and an imported name is never stored translated or empty", async () => {
+test("the pencil opens the clinic's names, and choosing one gives it to the exam", async () => {
   const onName = vi.fn()
-  render(<Header exam={{ test_name: "OptiTech vision", type: "exam", exam_date: "2026-11-11" }} onName={onName} />)
-  const input = screen.getByRole("textbox", { name: i18n.t("examName") })
-  expect(input).toHaveValue("תפקודי ראייה")
-  expect(input).toBeDisabled()
-
-  await userEvent.click(screen.getByRole("button", { name: i18n.t("examList.rename") }))
-  await waitFor(() => expect(input).toHaveFocus())
-  fireEvent.blur(input)
+  header({ test_name: "ישנה" }, onName)
+  expect(screen.getByRole("textbox", { name: i18n.t("examName") })).toBeDisabled()
+  await userEvent.click(pencil())
+  await waitFor(() => expect(choices()).toEqual(["ישנה", "ביקורת", "משקפיים"]))
   expect(onName).not.toHaveBeenCalled()
-
-  await userEvent.clear(input)
-  await userEvent.type(input, "  לפני ניתוח ")
-  fireEvent.blur(input)
-  expect(onName).toHaveBeenLastCalledWith("לפני ניתוח")
-  expect(input).toHaveValue("לפני ניתוח")
-
-  await userEvent.clear(input)
-  fireEvent.blur(input)
-  expect(onName).toHaveBeenLastCalledWith("OptiTech vision")
-  await waitFor(() => expect(input).toHaveValue("תפקודי ראייה"))
+  await userEvent.click(screen.getByRole("option", { name: "ביקורת" }))
+  expect(onName).toHaveBeenCalledTimes(1)
+  expect(onName).toHaveBeenCalledWith("ביקורת")
+  expect(nameField()).toHaveTextContent("ביקורת")
+  expect(lookups.create).not.toHaveBeenCalled()
+  // The name it was loaded with can still be taken back.
+  await userEvent.click(nameField())
+  await waitFor(() => expect(choices()).toEqual(["ביקורת", "ישנה", "משקפיים"]))
 })
 
-test.each([[70, true], [40, false]])("a header %ipx wide moves the name into the menu, with a pencil beside it: %s", async (width, pencil) => {
+test("a typed name goes to the exam at once and is added to the list", async () => {
+  const onName = vi.fn()
+  header({ test_name: "ישנה" }, onName)
+  await userEvent.click(pencil())
+  await waitFor(() => expect(choices()).toHaveLength(3))
+  for (const text of ["ל", "לפ", "  לפני ניתוח "]) type(text)
+  await waitFor(() => expect(choices()).toEqual([i18n.t("examList.names.add", { name: "לפני ניתוח" })]))
+  fireEvent.keyDown(document.querySelector("[cmdk-input]")!, { key: "Enter" })
+  expect(onName).toHaveBeenCalledWith("לפני ניתוח")
+  await waitFor(() => expect(lookups.create).toHaveBeenCalledWith({ clinic_id: 1, name: "לפני ניתוח" }))
+  expect(nameField()).toHaveTextContent("לפני ניתוח")
+})
+
+test("the exam keeps the typed name when the list refuses it or cannot be read", async () => {
+  lookups.all.mockRejectedValue(new Error("offline"))
+  lookups.create.mockResolvedValue(null)
+  const onName = vi.fn()
+  header({ test_name: "ישנה" }, onName)
+  await userEvent.click(pencil())
+  await waitFor(() => expect(choices()).toEqual(["ישנה"]))
+  type("חדש")
+  await userEvent.click(await screen.findByRole("option", { name: i18n.t("examList.names.add", { name: "חדש" }) }))
+  expect(nameField()).toHaveTextContent("חדש")
+  expect(onName).toHaveBeenCalledWith("חדש")
+})
+
+test("a name already in the list is not offered again, and an imported name is never stored translated", async () => {
+  const onName = vi.fn()
+  header({ test_name: "OptiTech vision" }, onName)
+  await userEvent.click(pencil())
+  await waitFor(() => expect(choices()).toEqual(["תפקודי ראייה", "ביקורת", "משקפיים"]))
+  type(" ביקורת ")
+  await waitFor(() => expect(choices()).toEqual(["ביקורת"]))
+  await userEvent.click(screen.getByRole("option"))
+  await userEvent.click(nameField())
+  await userEvent.click(await screen.findByRole("option", { name: "תפקודי ראייה" }))
+  expect(onName.mock.calls).toEqual([["ביקורת"], ["OptiTech vision"]])
+})
+
+test.each([[70, true], [40, false]])("a header %ipx wide moves the name into the menu, with a pencil beside it: %s", async (width, beside) => {
   // Only the header row and the menu button have a size here; the name never fits.
   const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     const measured = this.parentElement?.getAttribute("aria-hidden") === "true"
@@ -142,17 +190,27 @@ test.each([[70, true], [40, false]])("a header %ipx wide moves the name into the
   })
   const row = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(Number(width))
   try {
-    render(<Header exam={{ test_name: "משקפיים", type: "exam", exam_date: "2026-11-11" }} onName={vi.fn()} />)
+    header({ test_name: "ישנה" })
     expect(screen.queryByRole("textbox", { name: i18n.t("examName") })).toBeNull()
-    const rename = screen.queryByRole("button", { name: i18n.t("examList.rename") })
-    expect(Boolean(rename)).toBe(pencil)
-    if (!rename) await userEvent.click(screen.getByRole("button", { name: i18n.t("examDetails") }))
-    await userEvent.click(rename ?? await screen.findByRole("button", { name: i18n.t("examList.rename") }))
-    const input = await screen.findByRole("textbox", { name: i18n.t("examName") })
-    await waitFor(() => expect(input).toHaveFocus())
-    expect(input).toBeEnabled()
+    expect(screen.queryAllByRole("button", { name: i18n.t("examList.rename") })).toHaveLength(beside ? 1 : 0)
+    if (!beside) await userEvent.click(screen.getByRole("button", { name: i18n.t("examDetails") }))
+    await userEvent.click(pencil())
+    await waitFor(() => expect(choices()).toEqual(["ישנה", "ביקורת", "משקפיים"]))
   } finally {
     rect.mockRestore()
     row.mockRestore()
   }
+})
+
+test("the exam details card offers the same names", async () => {
+  const change = vi.fn()
+  const exam = { test_name: "ישנה", type: "exam", exam_date: "2026-11-11" }
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ExamDetailsCard mode="detail" detailProps={{ exam, formData: exam, isEditing: true, setFormData: vi.fn(), handleInputChange: vi.fn(), handleSelectChange: change } as any} />
+    </QueryClientProvider>,
+  )
+  await userEvent.click(nameField())
+  await userEvent.click(await screen.findByRole("option", { name: "ביקורת" }))
+  expect(change).toHaveBeenCalledWith("ביקורת", "test_name")
 })

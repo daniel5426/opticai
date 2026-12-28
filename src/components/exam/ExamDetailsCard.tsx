@@ -23,6 +23,7 @@ interface ExamDetailsCardProps {
   actions?: React.ReactNode;
 }
 
+import { ExamNameField } from "./ExamNameField";
 import { FastInput } from "./shared/OptimizedInputs";
 import { useAppLocale } from "@/localization/use-app-locale";
 import { useTranslation } from "react-i18next";
@@ -59,23 +60,22 @@ export const ExamDetailsCard = ({
             <span className="bg-accent/50 w-full rounded-lg px-3 py-1 text-center">
               {testNameValue}
             </span>
+          ) : isEditing && detailProps ? (
+            <ExamNameField
+              exam={detailProps.exam}
+              name={detailProps.formData.test_name}
+              type={detailProps.formData.type}
+              onChange={(name) => detailProps.handleSelectChange(name, "test_name")}
+            />
           ) : (
             <FastInput
               type="text"
               name="test_name"
               placeholder={t("examName")}
               value={importedExamName(t, detailProps?.formData.test_name)}
-              onChange={
-                isEditing
-                  ? (val) =>
-                      detailProps?.handleInputChange({
-                        target: { name: "test_name", value: val },
-                      } as any)
-                  : undefined
-              }
               className="h-9 w-full text-sm"
-              readOnly={!isEditing}
-              disabled={!isEditing}
+              readOnly
+              disabled
             />
           )}
         </div>

@@ -78,3 +78,31 @@ describe("clearing an exam select that keeps imported values", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 });
+
+it("choosing frees the page at once, without waiting for the list's closing animation", async () => {
+  // jsdom has no stylesheet, so this stands in for Tailwind: a closing animation, and the class that skips it.
+  const real = window.getComputedStyle.bind(window)
+  const styles = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+    const style = real(element, pseudo)
+    const state = element.getAttribute("data-state")
+    if (!element.className?.includes?.("animate-out")) return style
+    const hidden = state === "closed" && element.className.includes("data-[state=closed]:hidden")
+    return new Proxy(style, {
+      get: (target, key) => {
+        if (key === "animationName") return state === "closed" ? "exit" : "enter"
+        if (key === "display" && hidden) return "none"
+        const value = Reflect.get(target, key)
+        return typeof value === "function" ? value.bind(target) : value
+      },
+    })
+  })
+  try {
+    render(<SearchableSelect searchable value="" options={[{ value: "a", label: "Alpha" }]} onValueChange={() => {}} aria-label="Pick" />)
+    fireEvent.click(screen.getByRole("combobox", { name: "Pick" }))
+    fireEvent.click(await screen.findByRole("option", { name: "Alpha" }))
+    expect(screen.queryByRole("option")).toBeNull()
+    expect(document.body.style.pointerEvents).not.toBe("none")
+  } finally {
+    styles.mockRestore()
+  }
+})
