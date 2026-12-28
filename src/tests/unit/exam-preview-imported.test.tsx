@@ -42,6 +42,16 @@ test("lays out an imported exam that has no layout from its filled components", 
   expect(types).not.toContain("notes");
 });
 
+test("does not show the imported copy of the final prescription as a second card", () => {
+  const data = {
+    "final-prescription": { r_sph: -1.25, card_instance_id: "final-prescription-1" },
+    "compact-prescription": { r_sph: -1.25, card_instance_id: "compact-prescription-1" },
+    "old-ref": { source: "x", card_instance_id: "old-ref-1" },
+  };
+  const types = parseLayoutData(buildFullDataLayoutDataFromExamData(data, true)).items.map((item) => item.type);
+  expect(types).toEqual(["final-prescription"]);
+});
+
 test("the quick preview shows the cards of an imported exam without a layout", async () => {
   fixture.pageData.mockResolvedValue(softopticExam);
   render(<ExamPreviewModal isOpen examId={5} onClose={() => {}} />);

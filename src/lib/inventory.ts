@@ -206,3 +206,11 @@ export const inventoryVariantDescription = (variant: CatalogVariant) => {
     .filter(Boolean)
     .join(" · ");
 };
+
+const FRAME_SIZES = ["eye_size", "bridge", "temple_length", "height"] as const;
+
+/** A frame's attributes as edited. An imported size such as "54/18" is no number and stays as stored, like fields the form does not show. */
+export function frameAttributes(form: Record<"color" | (typeof FRAME_SIZES)[number], string>, stored: Record<string, unknown> = {}): Record<string, unknown> {
+  const size = (value: string) => value && Number.isFinite(Number(value)) ? Number(value) : value || undefined;
+  return { ...stored, color: form.color, ...Object.fromEntries(FRAME_SIZES.map(field => [field, size(form[field])])) };
+}

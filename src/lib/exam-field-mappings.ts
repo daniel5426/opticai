@@ -1,4 +1,6 @@
 import { OPTICPLUS_CARD_TYPES, type OpticPlusCardType } from './opticplus-cards'
+import { IMPORTED_COPY_FLAG } from './imported-exam-seed'
+import { PrismAxisCompatibility } from './prism-axis-compatibility'
 import {
   SOFTOPTIC_COVER_TEST_FIELDS,
   SOFTOPTIC_MADDOX_GRID_FIELDS,
@@ -38,6 +40,18 @@ import {
   OcularMotorAssessmentExam,
   NPCExam
 } from './db/schema-interface'
+
+/** Bookkeeping that says where a card is drawn, not what was measured. */
+export const CARD_BOOKKEEPING: ReadonlySet<string> = new Set(['layout_instance_id', 'source_layout_instance_id', 'card_instance_id', 'card_id', 'tab_index', 'title', 'id', IMPORTED_COPY_FLAG])
+
+// The type of an old-refraction tab is kept with the tab, and a new tab already has one.
+const TAB_TYPE_FIELDS = new Set(['r_glasses_type', 'l_glasses_type'])
+
+const isMeasurementField = (field: string) => !CARD_BOOKKEEPING.has(field) && !TAB_TYPE_FIELDS.has(field) && !field.startsWith('_')
+
+/** Whether a tab holds anything besides its place and its type. */
+export const hasTabContent = (data: Record<string, unknown>) =>
+  Object.entries(data).some(([field, value]) => isMeasurementField(field) && value != null && String(value).trim() !== '')
 
 export type ExamComponentType =
   | OpticPlusCardType
@@ -471,7 +485,10 @@ export class ExamFieldMapper {
     sourceType: ExamComponentType,
     targetType: ExamComponentType
   ): Record<string, unknown> {
-    const mapping = this.getFieldMapping(sourceType, targetType)
+    const mapping = { ...this.getFieldMapping(sourceType, targetType) }
+    if (sourceType === targetType) {
+      for (const field of [...this.plainFields(targetData), ...this.plainFields(sourceData)]) mapping[field] ??= field
+    }
     const result: Record<string, unknown> = { ...targetData }
 
     Object.entries(mapping).forEach(([sourceField, targetField]) => {
@@ -481,13 +498,33 @@ export class ExamFieldMapper {
       }
     })
 
+    // The horizontal prism is stored under two names; a source with only one of them sets both.
+    const written = new Set(Object.values(mapping))
+    for (const field of written) {
+      const linked = field && PrismAxisCompatibility.linkedField(targetType, field)
+      if (linked && !written.has(linked)) result[linked] = result[field]
+    }
+
     return result
+  }
+
+  /** The fields a copy changes in the target card, as its change handler takes them. Everything else in the card stays as stored. */
+  static copyChanges(...args: Parameters<typeof ExamFieldMapper.copyData>): Array<[string, string]> {
+    const targetData = args[1]
+    return Object.entries(this.copyData(...args))
+      .filter(([field, value]) => (field === 'title' || !CARD_BOOKKEEPING.has(field)) && value !== undefined && value !== targetData[field])
+      .map(([field, value]) => [field, (typeof value === 'boolean' ? value : String(value ?? '')) as string])
+  }
+
+  /** Measurements a card holds beyond the listed fields, such as a second unit or an imported detail. */
+  private static plainFields(data: Record<string, unknown>): string[] {
+    return Object.keys(data || {}).filter(field => isMeasurementField(field) && typeof data[field] !== 'object')
   }
 
   static clearData(data: Record<string, unknown>, componentType: ExamComponentType): Record<string, unknown> {
     const clearedData: Record<string, unknown> = {}
 
-    this.getFieldNames(componentType).forEach(key => {
+    new Set([...this.getFieldNames(componentType), ...this.plainFields(data)]).forEach(key => {
       clearedData[key as keyof Record<string, unknown>] = '' as unknown as string
     })
 

@@ -131,22 +131,12 @@ export function useExamClipboard({
         });
         return;
       }
-      const copiedData = ExamFieldMapper.copyData(
+      ExamFieldMapper.copyChanges(
         sourceData as any,
         targetData as any,
         sourceType,
         targetType,
-      );
-      Object.entries(copiedData).forEach(([k, value]) => {
-        if (
-          k !== "id" &&
-          k !== "layout_instance_id" &&
-          value !== undefined &&
-          targetChangeHandler
-        ) {
-          targetChangeHandler(k, String(value ?? ""));
-        }
-      });
+      ).forEach(([field, value]) => targetChangeHandler(field, value));
       toast.success("הנתונים הודבקו בהצלחה", {
         description: `מ'${sourceType}' ל'${targetType}'.`,
         duration: 2000,
