@@ -567,18 +567,6 @@ export function ClientDetailsTab({
                 />
               </div>
               <div className="space-y-2">
-                <ModernLabel>מיקוד</ModernLabel>
-                <Input
-                  type="text"
-                  name="postal_code"
-                  value={formData.postal_code || ''}
-                  onChange={handleInputChange}
-                  disabled={!showEditableFields || isSaving}
-                  className={`text-sm h-9 disabled:opacity-100 disabled:cursor-default ${direction === 'rtl' ? 'text-right' : 'text-left'}`}
-                  placeholder={showEditableFields ? "הכנס מיקוד" : ""}
-                />
-              </div>
-              <div className="space-y-2">
                 <ModernLabel>דירה/מספר בית</ModernLabel>
                 <Input
                   type="text"
@@ -588,6 +576,18 @@ export function ClientDetailsTab({
                   disabled={!showEditableFields || isSaving}
                   className={`text-sm h-9 disabled:opacity-100 disabled:cursor-default ${direction === 'rtl' ? 'text-right' : 'text-left'}`}
                   placeholder={showEditableFields ? "הכנס דירה/מספר בית" : ""}
+                />
+              </div>
+              <div className="space-y-2">
+                <ModernLabel>מיקוד</ModernLabel>
+                <Input
+                  type="text"
+                  name="postal_code"
+                  value={formData.postal_code || ''}
+                  onChange={handleInputChange}
+                  disabled={!showEditableFields || isSaving}
+                  className={`text-sm h-9 disabled:opacity-100 disabled:cursor-default ${direction === 'rtl' ? 'text-right' : 'text-left'}`}
+                  placeholder={showEditableFields ? "הכנס מיקוד" : ""}
                 />
               </div>
               <div className="space-y-2">
