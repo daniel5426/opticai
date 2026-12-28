@@ -86,6 +86,10 @@ export function CityLookupInput({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Tab') {
+      setIsOpen(false)
+      return
+    }
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       if (!isOpen) {
@@ -158,6 +162,8 @@ export function CityLookupInput({
           variant="ghost"
           size="icon"
           className={cn("absolute end-0 top-0 h-full w-7 hover:bg-transparent", showClear && clearableField.arrow)}
+          // Tab goes from field to field; the down arrow opens the list from the keyboard.
+          tabIndex={-1}
           onClick={() => setIsOpen(!isOpen)}
           disabled={disabled}
         >

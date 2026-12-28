@@ -25,6 +25,7 @@ import { useUser } from "@/contexts/UserContext"
 import { SaveIcon, XIcon, ChevronDownIcon, CheckIcon, ChevronsUpDownIcon } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { CityLookupInput } from "@/components/ui/city-lookup-input"
+import { StreetLookupInput } from "@/components/ui/street-lookup-input"
 import { hebrewKeysToEnglish } from "@/lib/hebrew-keys-to-english"
 import { DateInput } from "@/components/ui/date"
 import { NotesCard } from "@/components/ui/notes-card"
@@ -556,14 +557,13 @@ export function ClientDetailsTab({
               </div>
               <div className="space-y-2">
                 <ModernLabel>רחוב</ModernLabel>
-                <Input
-                  type="text"
-                  name="address_street"
+                <StreetLookupInput
                   value={formData.address_street || ''}
-                  onChange={handleInputChange}
-                  disabled={!showEditableFields || isSaving}
-                  className={`text-sm h-9 disabled:opacity-100 disabled:cursor-default ${direction === 'rtl' ? 'text-right' : 'text-left'}`}
+                  onChange={(v) => onFieldChange('address_street', v)}
+                  city={formData.address_city || ''}
                   placeholder={showEditableFields ? "הכנס רחוב" : ""}
+                  disabled={!showEditableFields || isSaving}
+                  dir={direction}
                 />
               </div>
               <div className="space-y-2">
@@ -579,7 +579,16 @@ export function ClientDetailsTab({
                 />
               </div>
               <div className="space-y-2">
-                <ModernLabel>מיקוד</ModernLabel>
+                <div className="flex items-baseline justify-between gap-2">
+                  <ModernLabel>מיקוד</ModernLabel>
+                  {showEditableFields && (
+                    // Israel Post has no open postal code service, so its own page is the reliable source.
+                    <a href="https://doar.israelpost.co.il/locatezip" target="_blank" rel="noopener noreferrer" tabIndex={-1}
+                      className="text-primary text-xs underline-offset-4 hover:underline">
+                      {t("streetLookup.findPostalCode")}
+                    </a>
+                  )}
+                </div>
                 <Input
                   type="text"
                   name="postal_code"
