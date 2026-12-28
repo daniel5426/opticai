@@ -1,11 +1,22 @@
-/** Keep headers and eye rows aligned while reserving room for numeric suffixes. */
+/** Shares of the free width by what a field has to show, next to 1 for an ordinary number. */
+const FIELD_WEIGHTS: Record<string, number> = {
+  cyl: 1.15, // two digits and a sign: "-10.25"
+  ad: 1.05,
+  va: 1.5, // list arrow, "6/7.5", letters and the +/- buttons
+};
+
+/** Keep headers and eye rows aligned while sizing each field to its content. */
 export function getExamInputGridTemplate(
   columns: readonly { key: string; suffix?: string }[],
   hideEyeLabels: boolean,
 ): string {
   const tracks = columns.map(({ key, suffix }) => {
-    if (key === "reflex") return "2fr";
-    return suffix ? "minmax(4rem, 1.2fr)" : "1fr";
+    // Fits "Scissors" beside the list arrow.
+    if (key === "reflex") return "minmax(5rem, 1fr)";
+    // At most three digits, which must stay readable when a crowded card has no free width.
+    if (key === "ax") return "minmax(2.5rem, 0.8fr)";
+    if (suffix) return "minmax(3.5rem, 1.2fr)";
+    return `${FIELD_WEIGHTS[key] ?? 1}fr`;
   });
   return [...(hideEyeLabels ? [] : ["20px"]), ...tracks].join(" ");
 }

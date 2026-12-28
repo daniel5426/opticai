@@ -65,7 +65,7 @@ export function RetinoscopDilationTab({
     { key: "sph", ...EXAM_FIELDS.SPH, type: "number" },
     { key: "cyl", ...EXAM_FIELDS.CYL, type: "number" },
     { key: "ax", ...EXAM_FIELDS.AXIS, label: "AX", type: "number" },
-    { key: "reflex", label: "REFLEX", step: "1", type: "text" },
+    { key: "reflex", label: "REFLEX", step: "1", type: "text", center: true },
     { key: "pd_far", ...EXAM_FIELDS.PD_FAR, type: "number" },
     { key: "pd_close", ...EXAM_FIELDS.PD_NEAR, label: "PD NEAR", type: "number" },
   ];

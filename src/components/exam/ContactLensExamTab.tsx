@@ -6,6 +6,7 @@ import { ContactLensExam } from "@/lib/db/schema-interface";
 import { ChevronUp, ChevronDown } from "lucide-react";
 import { EXAM_FIELDS } from "./data/exam-field-definitions";
 import { FastInput, inputSyncManager } from "./shared/OptimizedInputs";
+import { getExamInputGridTemplate } from "@/components/exam/shared/examInputGrid";
 import { usePrescriptionLogic } from "./shared/usePrescriptionLogic";
 import { CylTitle } from "./shared/CylTitle";
 import { useAxisWarning } from "./shared/useAxisWarning";
@@ -121,7 +122,8 @@ export function ContactLensExamTab({
           </div>
 
           <div
-            className={`exam-eye-grid grid ${hideEyeLabels ? "grid-cols-[repeat(9,1fr)]" : "grid-cols-[20px_repeat(9,1fr)]"} items-center gap-2`}
+            className="exam-eye-grid grid items-center gap-2"
+            style={{ gridTemplateColumns: getExamInputGridTemplate(columns, hideEyeLabels) }}
           >
             {!hideEyeLabels && <div></div>}
             {columns.map(({ key, label }) => (

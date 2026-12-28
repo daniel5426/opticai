@@ -135,7 +135,7 @@ export function KeratometerTab({
             <div className="flex-1" /> {/* Spacer for symmetry */}
           </div>
 
-          <div className={`exam-eye-grid grid ${hideEyeLabels ? 'grid-cols-[2fr_1fr_2fr_1fr_2fr]' : 'grid-cols-[20px_2fr_1fr_2fr_1fr_2fr]'} gap-2 items-center`}>
+          <div className={`exam-eye-grid grid ${hideEyeLabels ? 'grid-cols-[1fr_auto_1fr_auto_1fr]' : 'grid-cols-[20px_1fr_auto_1fr_auto_1fr]'} gap-2 items-center`}>
             {!hideEyeLabels && <div></div>}
             {columns.map(({ label }) => (
               <React.Fragment key={label}>
