@@ -1,7 +1,7 @@
 import { hasOpticPlusLayout } from '@/lib/opticplus-cards';
 import { examComponentRegistry } from '@/lib/exam-component-registry';
 import { CARD_BOOKKEEPING } from '@/lib/exam-field-mappings';
-import { ensureLayoutDataForRows, EXAM_DATA_UI_KEY } from '@/lib/exam-ui-metadata';
+import { ensureLayoutDataForRows, EXAM_DATA_UI_KEY, OLD_REFRACTION_SOURCE } from '@/lib/exam-ui-metadata';
 import { IMPORTED_COPY_FLAG } from '@/lib/imported-exam-seed';
 import { stableSaveJson, type ExamWorkspacePayload } from '@/lib/exam-workspace';
 import type { ConflictChoices } from '@/lib/save-conflicts';
@@ -274,6 +274,8 @@ export function mergeExamChanges(latest: ExamPage | undefined, changes: ExamChan
       if (contested && clash({ id: `${id}:${group}`, kind: 'card', key, eye: eyeOf(members[0]), mine: pick(mine), theirs: pick(theirs) })) continue;
       for (const name of members) if (blank(mine[name]) === null) delete result[name]; else result[name] = mine[name];
     }
+    // It says which prescription the values came from and stops counting once they differ, so the user's own can stay.
+    if (mine[OLD_REFRACTION_SOURCE]) result[OLD_REFRACTION_SOURCE] = mine[OLD_REFRACTION_SOURCE];
     bucket[key] = result;
   }
 

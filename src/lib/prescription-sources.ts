@@ -124,10 +124,10 @@ const emptyExamPrescription = (examData: Record<string, any>, kind: Prescription
 
 /**
  * The client's recent exams that filled the prescription card of a kind, newest first.
- * With `includeEmpty`, exams whose card was left empty are listed too, with that empty card.
+ * `only` limits which exams are read. With `includeEmpty`, exams whose card was left empty are listed too, with that empty card.
  */
-export async function loadExamPrescriptions(clientId: number, kind: PrescriptionKind, { includeEmpty = false } = {}): Promise<ExamPrescription[]> {
-  const exams = (await getExamsByClientId(clientId)).filter((exam) => exam.id).slice(0, EXAMS_TO_READ);
+export async function loadExamPrescriptions(clientId: number, kind: PrescriptionKind, { includeEmpty = false, only = () => true }: { includeEmpty?: boolean; only?: (exam: OpticalExam) => boolean } = {}): Promise<ExamPrescription[]> {
+  const exams = (await getExamsByClientId(clientId)).filter((exam) => exam.id && only(exam)).slice(0, EXAMS_TO_READ);
   const pages = await Promise.all(exams.map((exam) => getExamPageData(exam.id!)));
   return exams.flatMap((exam, index) => {
     const instances: any[] = pages[index]?.instances || [];

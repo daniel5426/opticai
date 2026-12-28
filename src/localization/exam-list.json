@@ -20,6 +20,26 @@
       "use": "Use \"{{name}}\" for this exam",
       "added": "\"{{name}}\" was added to the exam names",
       "addFailed": "\"{{name}}\" was chosen for this exam, but could not be added to the exam names list"
+    },
+    "step": {
+      "label": "Move between the client's exams",
+      "older": "Previous exam · {{date}}",
+      "newer": "Next exam · {{date}}",
+      "first": "This is the client's first exam",
+      "last": "This is the client's latest exam"
+    },
+    "oldRx": {
+      "older": "Older prescription · {{date}}",
+      "newer": "Newer prescription · {{date}}",
+      "noOlder": "No older prescription",
+      "noNewer": "This is the latest earlier prescription",
+      "loading": "Loading earlier prescriptions…",
+      "failed": "The earlier prescriptions could not be loaded",
+      "source": "Prescription from {{date}}",
+      "replaceTitle": "Replace the typed values?",
+      "replaceText": "The values typed in this card will be replaced by the prescription from {{date}}.",
+      "replace": "Replace",
+      "keep": "Keep my values"
     }
   },
   "he": {
@@ -43,6 +63,26 @@
       "use": "שימוש בשם \"{{name}}\" לבדיקה הזו",
       "added": "\"{{name}}\" נוסף לשמות הבדיקה",
       "addFailed": "\"{{name}}\" נבחר לבדיקה הזו, אבל לא נוסף לרשימת שמות הבדיקה"
+    },
+    "step": {
+      "label": "מעבר בין הבדיקות של הלקוח",
+      "older": "לבדיקה הקודמת · {{date}}",
+      "newer": "לבדיקה הבאה · {{date}}",
+      "first": "זו הבדיקה הראשונה של הלקוח",
+      "last": "זו הבדיקה האחרונה של הלקוח"
+    },
+    "oldRx": {
+      "older": "למרשם ישן יותר · {{date}}",
+      "newer": "למרשם חדש יותר · {{date}}",
+      "noOlder": "אין מרשם ישן יותר",
+      "noNewer": "זה המרשם הקודם העדכני ביותר",
+      "loading": "טוען מרשמים קודמים…",
+      "failed": "לא ניתן לטעון את המרשמים הקודמים",
+      "source": "מרשם מתאריך {{date}}",
+      "replaceTitle": "להחליף את הערכים שהוקלדו?",
+      "replaceText": "הערכים שהוקלדו בכרטיס יוחלפו במרשם מתאריך {{date}}.",
+      "replace": "החלפה",
+      "keep": "השארת הערכים"
     }
   },
   "fr": {
@@ -66,6 +106,26 @@
       "use": "Utiliser « {{name}} » pour cet examen",
       "added": "« {{name}} » a été ajouté aux noms d’examen",
       "addFailed": "« {{name}} » a été choisi pour cet examen, mais n’a pas pu être ajouté à la liste des noms d’examen"
+    },
+    "step": {
+      "label": "Parcourir les examens du client",
+      "older": "Examen précédent · {{date}}",
+      "newer": "Examen suivant · {{date}}",
+      "first": "C’est le premier examen du client",
+      "last": "C’est le dernier examen du client"
+    },
+    "oldRx": {
+      "older": "Prescription plus ancienne · {{date}}",
+      "newer": "Prescription plus récente · {{date}}",
+      "noOlder": "Aucune prescription plus ancienne",
+      "noNewer": "C’est la prescription antérieure la plus récente",
+      "loading": "Chargement des prescriptions antérieures…",
+      "failed": "Impossible de charger les prescriptions antérieures",
+      "source": "Prescription du {{date}}",
+      "replaceTitle": "Remplacer les valeurs saisies ?",
+      "replaceText": "Les valeurs saisies dans cette fiche seront remplacées par la prescription du {{date}}.",
+      "replace": "Remplacer",
+      "keep": "Garder mes valeurs"
     }
   }
 }

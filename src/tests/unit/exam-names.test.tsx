@@ -182,11 +182,11 @@ test("a name already in the list is not offered again, and an imported name is n
   expect(onName.mock.calls).toEqual([["ביקורת"], ["OptiTech vision"]])
 })
 
-test.each([[70, true], [40, false]])("a header %ipx wide moves the name into the menu, with a pencil beside it: %s", async (width, beside) => {
-  // Only the header row and the menu button have a size here; the name never fits.
+test.each([[170, true], [140, false]])("a header %ipx wide moves the name into the menu, with a pencil beside it: %s", async (width, beside) => {
+  // Only the header row, the menu button and the date as text have a size here; the name never fits.
   const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     const measured = this.parentElement?.getAttribute("aria-hidden") === "true"
-    return { width: measured ? (this.classList.contains("w-8") ? 32 : 300) : this.getAttribute("aria-hidden") === "true" ? 500 : 0 } as DOMRect
+    return { width: measured ? (this.classList.contains("w-8") ? 32 : this.classList.contains("tabular-nums") ? 100 : 300) : this.getAttribute("aria-hidden") === "true" ? 500 : 0 } as DOMRect
   })
   const row = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(Number(width))
   try {

@@ -116,6 +116,9 @@ export const sortTabMetadata = (tabs: ExamCardTabMetadata[]) =>
     return String(a.id).localeCompare(String(b.id));
   });
 
+/** Where an old refraction's values were pulled from (see old-refraction-source). */
+export const OLD_REFRACTION_SOURCE = "__source";
+
 const getOldRefractionTabType = (
   data: Record<string, any> | null | undefined,
 ) => {
@@ -125,7 +128,8 @@ const getOldRefractionTabType = (
     rightType != null && String(rightType).trim() !== "" ? rightType : leftType;
   return type != null && String(type).trim() !== ""
     ? String(type)
-    : DEFAULT_OLD_REFRACTION_TYPE;
+    // A pulled prescription that names no glasses type is not assumed to be for distance.
+    : data?.[OLD_REFRACTION_SOURCE] ? undefined : DEFAULT_OLD_REFRACTION_TYPE;
 };
 
 const normalizeTabMetadataDefaults = (
@@ -160,6 +164,7 @@ const backfillOldRefractionTabDataDefaults = (
     if (!tabData || typeof tabData !== "object") return;
 
     const tabType = tab.type || getOldRefractionTabType(tabData);
+    if (!tabType) return;
     const hasRightType =
       tabData.r_glasses_type != null &&
       String(tabData.r_glasses_type).trim() !== "";

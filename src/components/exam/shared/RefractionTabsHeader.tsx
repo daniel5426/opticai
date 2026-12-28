@@ -9,6 +9,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { GLASSES_TYPES } from "@/components/exam/data/exam-constants";
+import { useTranslation } from "react-i18next";
+import { formatIsoDate } from "@/lib/iso-date";
 import { OrdersHistoryButton } from "./OrdersHistoryButton";
 
 interface RefractionTabsHeaderProps {
@@ -28,6 +30,8 @@ interface RefractionTabsHeaderProps {
   tabLabel?: string;
   /** Shows the orders button beside the title. */
   onShowOrdersHistory?: () => void;
+  /** The date of the prescription the values were pulled from. */
+  sourceDate?: string;
 }
 
 export function RefractionTabsHeader({
@@ -45,9 +49,22 @@ export function RefractionTabsHeader({
   hideTabs = false,
   tabLabel,
   onShowOrdersHistory,
+  sourceDate,
 }: RefractionTabsHeaderProps) {
+  const { t } = useTranslation();
   const [menuIndex, setMenuIndex] = useState<number | null>(null);
   const { direction } = useAppLocale();
+
+  const source = sourceDate ? (
+    <span
+      className="text-muted-foreground/80 text-[11px] font-normal whitespace-nowrap tabular-nums"
+      dir="ltr"
+      title={t("examList.oldRx.source", { date: formatIsoDate(sourceDate) })}
+      data-old-rx-date=""
+    >
+      {formatIsoDate(sourceDate)}
+    </span>
+  ) : null;
 
   if (hideTabs) {
     return (
@@ -55,6 +72,7 @@ export function RefractionTabsHeader({
         <h3 className="text-muted-foreground inline-flex items-center gap-1 font-medium">
           {tabLabel ? `${title} · ${tabLabel}` : title}
           {onShowOrdersHistory && <OrdersHistoryButton onClick={onShowOrdersHistory} />}
+          {source}
         </h3>
       </div>
     );
@@ -174,6 +192,7 @@ export function RefractionTabsHeader({
         <h3 className="text-muted-foreground inline-flex items-center gap-1 font-medium">
           {title}
           {onShowOrdersHistory && <OrdersHistoryButton onClick={onShowOrdersHistory} />}
+          {source}
         </h3>
       </div>
     </div>

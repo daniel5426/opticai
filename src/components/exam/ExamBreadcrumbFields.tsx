@@ -10,11 +10,16 @@ import type { DetailProps } from "@/components/exam/ExamCardRenderer";
 import { useAppLocale } from "@/localization/use-app-locale";
 import { ExamNameField } from "./ExamNameField";
 import { FastInput } from "./shared/OptimizedInputs";
+import { ExamStepper } from "./ExamStepper";
+import { formatIsoDate } from "@/lib/iso-date";
 
 // The pencil on its own, right beside the menu button (size-7, with the row's gap taken back).
 const PENCIL_WIDTH = 28;
+// The arrows on both sides of the date.
+const STEPPER_WIDTH = 52;
 
-export function ExamBreadcrumbFields({ detailProps }: { detailProps: DetailProps }) {
+/** `onOpenExam` adds arrows to the client's other exams around the date. */
+export function ExamBreadcrumbFields({ detailProps, onOpenExam }: { detailProps: DetailProps; onOpenExam?: (examId: number) => void }) {
   const { direction } = useAppLocale();
   const { t } = useTranslation();
   const { exam, formData, isEditing, handleInputChange, handleSelectChange, setFormData } = detailProps;
@@ -27,6 +32,7 @@ export function ExamBreadcrumbFields({ detailProps }: { detailProps: DetailProps
   const nameWidth = `${Math.min(isContactOrder ? 42 : 24, Math.max(10, (examName || t("examName")).length + (isContactOrder ? 5 : 2)))}ch`;
   // Room for the pencil, which stays at the end of the name.
   const nameBoxWidth = `calc(${nameWidth} + 1.75rem)`;
+  // The date is always on screen; without room for its field it is plain text, and the field is in the menu.
   const hideDate = density !== "full";
   const hideName = density === "pencil" || density === "menu";
 
@@ -45,16 +51,16 @@ export function ExamBreadcrumbFields({ detailProps }: { detailProps: DetailProps
       ) + parseFloat(rowStyle.columnGap || "0") * (children.length - 1)
         + parseFloat(rowStyle.paddingLeft) + parseFloat(rowStyle.paddingRight);
       const otherWidth = occupiedWidth - fields.getBoundingClientRect().width;
-      const fullWidth = measurement.getBoundingClientRect().width;
-      const measuredChildren = measurement.children;
-      const menuWidth = measuredChildren[2].getBoundingClientRect().width;
-      const nameOnlyWidth = measuredChildren[0].getBoundingClientRect().width + menuWidth
-        + parseFloat(getComputedStyle(measurement).columnGap);
+      const gap = parseFloat(getComputedStyle(measurement).columnGap) || 0;
+      const [nameSpace, dateSpace, menuSpace, textDateSpace] = Array.from(measurement.children)
+        .map((child) => child.getBoundingClientRect().width + gap);
+      const fullWidth = nameSpace + dateSpace + menuSpace;
+      const textDateWidth = textDateSpace + menuSpace;
       const availableWidth = row.clientWidth + 1;
       const nextDensity = otherWidth + fullWidth <= availableWidth
         ? "full"
-        : otherWidth + nameOnlyWidth <= availableWidth ? "name"
-          : otherWidth + PENCIL_WIDTH + menuWidth <= availableWidth ? "pencil" : "menu";
+        : otherWidth + nameSpace + textDateWidth <= availableWidth ? "name"
+          : otherWidth + PENCIL_WIDTH + textDateWidth <= availableWidth ? "pencil" : "menu";
 
       if (nextDensity === densityRef.current) return;
       // Commit an in-progress field before moving it between header and popover.
@@ -157,23 +163,29 @@ export function ExamBreadcrumbFields({ detailProps }: { detailProps: DetailProps
     />
   );
 
+  const shownDate = formData.exam_date ? formatIsoDate(formData.exam_date) : "—";
+  const stepper = (date: React.ReactNode) => (
+    <ExamStepper clientId={Number(formData.client_id) || 0} examId={exam?.id} onOpenExam={onOpenExam}>{date}</ExamStepper>
+  );
+
   return (
     <div ref={fieldsRef} className="flex shrink-0 items-center gap-1" dir={direction} data-exam-breadcrumb-density={density}>
       <div ref={measurementRef} aria-hidden="true" className="pointer-events-none invisible fixed top-0 start-0 flex w-max items-center gap-1">
         <span className="shrink-0 text-base font-medium md:text-sm" style={{ width: nameBoxWidth }} />
         <span className="flex shrink-0 items-center gap-1">
           <span className="px-1">/</span>
-          <span className="w-36" />
+          <span style={{ width: `calc(9rem + ${STEPPER_WIDTH}px)` }} />
         </span>
         <span className="w-8 shrink-0" />
+        <span className="flex shrink-0 text-sm tabular-nums" style={{ paddingInlineEnd: STEPPER_WIDTH }}>{shownDate}</span>
       </div>
       {!hideName ? nameInput : null}
       {!hideDate ? (
         <div className="flex shrink-0 items-center gap-1">
           <span className="text-muted-foreground px-1" aria-hidden="true">/</span>
-          <div className="w-36">{dateInput}</div>
+          {stepper(<div className="w-36">{dateInput}</div>)}
         </div>
-      ) : null}
+      ) : stepper(<span className="text-sm tabular-nums" dir="ltr">{shownDate}</span>)}
       {density === "pencil" ? renameButton("-me-1 size-7 shrink-0") : null}
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverTrigger asChild>
