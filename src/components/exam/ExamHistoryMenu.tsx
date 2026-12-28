@@ -86,36 +86,36 @@ export function ExamHistoryMenu({ exams, examId, onOpenExam, date }: ExamHistory
               const details = [fullExamName(t, exam), exam.full_name || exam.username].filter(Boolean).join(" · ");
               const shownDate = exam.exam_date ? formatIsoDate(exam.exam_date) : "—";
               return (
-                  <li
-                    key={id}
-                    className={cn("flex items-center rounded-lg pe-1 transition-colors", current ? "bg-primary/8" : "hover:bg-muted/70")}
-                    onPointerEnter={() => !current && load(id)}
-                    onFocus={() => !current && load(id)}
+                <li
+                  key={id}
+                  className={cn("flex items-center rounded-lg pe-1 transition-colors", current ? "bg-primary/8" : "hover:bg-muted/70")}
+                  onPointerEnter={() => !current && load(id)}
+                  onFocus={() => !current && load(id)}
+                >
+                  <button
+                    type="button"
+                    aria-current={current || undefined}
+                    onClick={() => openExam(id)}
+                    className="focus-visible:ring-ring min-w-0 flex-1 rounded-lg px-2.5 py-2 text-start focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
                   >
+                    <span className="flex items-center gap-2">
+                      <span className={cn("text-sm font-medium tabular-nums", current && "text-primary")} dir="ltr">{shownDate}</span>
+                      {current && <span className="text-primary text-[11px]">{t("examList.history.current")}</span>}
+                    </span>
+                    {details && <span className="text-muted-foreground block truncate text-xs" title={details}>{details}</span>}
+                  </button>
+                  {!current && (
                     <button
                       type="button"
-                      aria-current={current || undefined}
-                      onClick={() => openExam(id)}
-                      className="focus-visible:ring-ring min-w-0 flex-1 rounded-lg px-2.5 py-2 text-start focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+                      aria-label={`${t("examList.preview")} · ${shownDate}`}
+                      title={t("examList.preview")}
+                      onClick={() => { setOpen(false); setPreviewId(id); }}
+                      className="text-muted-foreground hover:text-foreground hover:bg-background focus-visible:ring-ring inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
                     >
-                      <span className="flex items-center gap-2">
-                        <span className={cn("text-sm font-medium tabular-nums", current && "text-primary")} dir="ltr">{shownDate}</span>
-                        {current && <span className="text-primary text-[11px]">{t("examList.history.current")}</span>}
-                      </span>
-                      {details && <span className="text-muted-foreground block truncate text-xs" title={details}>{details}</span>}
+                      <Eye className="size-4" aria-hidden="true" />
                     </button>
-                    {!current && (
-                      <button
-                        type="button"
-                        aria-label={`${t("examList.preview")} · ${shownDate}`}
-                        title={t("examList.preview")}
-                        onClick={() => { setOpen(false); setPreviewId(id); }}
-                        className="text-muted-foreground hover:text-foreground hover:bg-background focus-visible:ring-ring inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                      >
-                        <Eye className="size-4" aria-hidden="true" />
-                      </button>
-                    )}
-                  </li>
+                  )}
+                </li>
               );
             })}
           </ul>
