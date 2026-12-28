@@ -54,4 +54,14 @@ describe("Maddox rod compatibility", () => {
     });
     expect(next.notes).toEqual({ note: "keep" });
   });
+
+  test("keeps a left reading that differs from the right one, on every later save", () => {
+    const once = normalizeMaddoxRodExam({ c_r_h: 2, c_l_h: 5, c_r_v: 1, c_l_v: 1 } as Record<string, unknown>);
+    expect(once).toMatchObject({ with_horizontal_prism: 2, legacy_c_l_h: 5 });
+    expect(once).not.toHaveProperty("legacy_c_l_v");
+    const { with_horizontal_prism: _cleared, ...cleared } = once;
+    const again = normalizeMaddoxRodExam(cleared);
+    expect(again).toMatchObject({ legacy_c_l_h: 5 });
+    expect(again.with_horizontal_prism).toBeUndefined();
+  });
 });

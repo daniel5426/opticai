@@ -90,6 +90,13 @@ export const normalizeMaddoxRodExam = <T extends Record<string, unknown>>(
     next[key] = value;
   });
 
+  // The old card had a reading per eye and this one has a single reading, so a different left one is kept aside.
+  for (const [right, left] of [["c_r_h", "c_l_h"], ["c_r_v", "c_l_v"], ["wc_r_h", "wc_l_h"], ["wc_r_v", "wc_l_v"]]) {
+    const reading = firstPresent(data[left]);
+    const other = firstPresent(data[right]);
+    if (reading !== undefined && other !== undefined && String(reading) !== String(other)) next[`legacy_${left}`] = reading;
+  }
+
   next.schema_version = 2;
   next.with_horizontal_prism = withHorizontalPrism;
   next.with_vertical_prism = withVerticalPrism;

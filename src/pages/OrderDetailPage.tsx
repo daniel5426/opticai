@@ -613,21 +613,14 @@ export function LegacyOrderDetailPage({
       return;
     }
 
-    const copiedData = ExamFieldMapper.copyData(
+    ExamFieldMapper.copyChanges(
       sourceData as Record<string, unknown>,
       finalPrescriptionFormDataRef.current as Record<string, unknown>,
       sourceType,
       type,
+    ).forEach(([field, value]) =>
+      handleFinalPrescriptionChange(field as keyof FinalPrescriptionExam, value),
     );
-
-    Object.entries(copiedData).forEach(([key, value]) => {
-      if (key !== "id" && value !== undefined) {
-        handleFinalPrescriptionChange(
-          key as keyof FinalPrescriptionExam,
-          String(value),
-        );
-      }
-    });
 
     toast.success("נתונים הודבקו בהצלחה");
   };
