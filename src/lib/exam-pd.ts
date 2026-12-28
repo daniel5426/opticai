@@ -177,9 +177,9 @@ export function withOldGlassesTab(bucket: Data, cards: Array<{ id: string; type:
       ...next,
       [getTabDataKey(OLD_GLASSES, card.id, tabId)]: {
         card_instance_id: tabId, card_id: card.id, tab_index: 0, layout_instance_id: instanceId,
-        r_glasses_type: "רחוק", l_glasses_type: "רחוק",
+        r_glasses_type: "", l_glasses_type: "",
       },
-    }, OLD_GLASSES, card.id, [{ id: tabId, index: 0, type: "רחוק" }]);
+    }, OLD_GLASSES, card.id, [{ id: tabId, index: 0 }]);
   }
   return next;
 }
