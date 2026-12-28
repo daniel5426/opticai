@@ -35,7 +35,7 @@ import {
 } from "@/components/exam/ExamCardRenderer";
 import { createToolboxActions } from "@/components/exam/ExamToolbox";
 import { examComponentRegistry } from "@/lib/exam-component-registry";
-import { ExamComponentType } from "@/lib/exam-field-mappings";
+import { hasTabContent, type ExamComponentType } from "@/lib/exam-field-mappings";
 import { getClipboardContentType } from "@/lib/exam-clipboard";
 import { ClientSpaceLayout } from "@/layouts/ClientSpaceLayout";
 import { useClientSidebar } from "@/contexts/ClientSidebarContext";
@@ -77,6 +77,8 @@ import {
 // Import new hooks
 import { useLayoutTabs } from "@/hooks/exam/useLayoutTabs";
 import { IMPORTED_COPY_FLAG, seedLayoutFromImportedData } from "@/lib/imported-exam-seed";
+import { fillPd, hasPd, hasPdCard, isOldGlassesCard, parsePdField, readPd, spreadPd, withOldGlassesTab, withoutSharedPd, type PdEdit, type PdValues } from "@/lib/exam-pd";
+import { findLatestPd } from "@/lib/client-latest-pd";
 import { inheritedDominantEye } from "@/lib/inherited-dominant-eye";
 import { normalizeDominantEye } from "@/hooks/client/useClientDominantEye";
 import { examPageView } from "@/lib/optitech-exam-notes";
@@ -132,6 +134,9 @@ function makeImportedExamView(data: Record<string, any>, instanceId: number, sof
   const layout = parseLayoutData(buildFullDataLayoutDataFromExamData(data, softoptic));
   return { sources, bucket, layout };
 }
+
+/** A layout tab the exam was recorded in, as opposed to one drawn from imported data. */
+const isOwnLayoutTab = (tab: LayoutTab) => isPersistableLayoutTab(tab) && !tab.instance_layout;
 
 // A copy this recent is opened as is; an older one is shown while the stored exam is checked.
 const FRESH_COPY_MS = 5_000;
@@ -415,7 +420,9 @@ function ExamForm({
       }
     });
 
-    return initialData;
+    return layoutData
+      ? withOldGlassesTab(initialData, parseLayoutData(layoutData).rows.flatMap(row => row.cards), instanceKey)
+      : initialData;
   };
 
   const initializeFormData = (instanceKey: number, layoutData?: string, setCurrent = true) => {
@@ -426,13 +433,17 @@ function ExamForm({
       const seeded = seedLayoutFromImportedData(source, rows.flatMap(row => row.cards), instanceKey);
       initialData = ensureLayoutDataForRows({ ...initialData, ...seeded }, rows, instanceKey).examData;
     }
+    // A layout added later shows the PD the exam already has; without any PD card so far, the client's last one.
+    const examBuckets = layoutTabs.filter(isOwnLayoutTab).map(tab => tab.id === activeInstanceId ? examFormData : examFormDataByInstance[tab.id]);
+    initialData = fillPd(initialData, readPd(examBuckets));
+    const needsLatestPd = !examBuckets.some(hasPdCard);
 
     if (setCurrent) setExamFormData(initialData);
     setExamFormDataByInstance((prev) => ({
       ...prev,
       [instanceKey]: initialData,
     }));
-    if (isNewMode) void fillAddedLayout(instanceKey, initialData);
+    if (isNewMode) void fillAddedLayout(instanceKey, initialData, needsLatestPd);
   };
 
   /** The client's last ordered lenses, when a new exam's layout has a card for them. */
@@ -444,25 +455,38 @@ function ExamForm({
         })
       : null;
 
+  /** The client's last PD, looked up once per new exam. Without an answer the exam starts with an empty PD. */
+  const latestPd = useRef<Promise<PdValues | null> | null>(null);
+  const loadLatestPd = () => (latestPd.current ??= findLatestPd(Number(clientId)).catch((error) => {
+    console.error("Error loading the client's last PD:", error);
+    latestPd.current = null;
+    return null;
+  }));
+
   const prepareNewExamFormData = async (instanceKey: number, layoutData?: string) => {
     const initialData = createInitialFormDataBucket(instanceKey, layoutData);
-    const lenses = await findLensesFor(initialData);
-    return lenses ? fillOldContactLenses(initialData, lenses) : initialData;
+    const [lenses, pd] = await Promise.all([findLensesFor(initialData), hasPdCard(initialData) ? loadLatestPd() : null]);
+    return fillPd(lenses ? fillOldContactLenses(initialData, lenses) : initialData, pd);
   };
 
   /** A layout added to a new exam gets the values it would have had if the exam had opened with it. */
-  const fillAddedLayout = async (instanceKey: number, initialData: Record<string, any>) => {
-    const lenses = await findLensesFor(initialData).catch((error) => {
-      console.error("Error loading the client's last lenses:", error);
-      return null;
-    });
-    if (!lenses) return;
+  const fillAddedLayout = async (instanceKey: number, initialData: Record<string, any>, needsLatestPd: boolean) => {
+    const [lenses, pd] = await Promise.all([
+      findLensesFor(initialData).catch((error) => {
+        console.error("Error loading the client's last lenses:", error);
+        return null;
+      }),
+      needsLatestPd && hasPdCard(initialData) ? loadLatestPd() : null,
+    ]);
+    if (!lenses && !hasPd(pd)) return;
+    const fill = (bucket: Record<string, any>) => fillPd(lenses ? fillOldContactLenses(bucket, lenses) : bucket, pd);
     // The tab is already open: what was typed into it meanwhile stays.
     inputSyncManager.flush();
     setExamFormDataByInstance((prev) => prev[instanceKey]
-      ? { ...prev, [instanceKey]: fillOldContactLenses(prev[instanceKey], lenses) }
+      ? { ...prev, [instanceKey]: fill(prev[instanceKey]) }
       : prev);
-    if (activeInstanceIdRef.current === instanceKey) setExamFormData((prev) => fillOldContactLenses(prev, lenses));
+    // The answer may come before the tab is drawn, so the data itself tells whether it is the tab on screen.
+    setExamFormData((prev) => Object.values(prev).some((block) => block?.layout_instance_id === instanceKey) ? fill(prev) : prev);
   };
 
   const applyLayoutStructure = (layoutData?: string) => {
@@ -951,6 +975,29 @@ function ExamForm({
     computedOldRefractionExtensionTabs,
   ]);
 
+  // The exam has one PD: editing it in a card updates the exam's other cards, in every layout tab. Imported data and
+  // the copies shown of it keep their values.
+  const pdEdits = useRef<Array<PdEdit & { instanceId: number | null }>>([]);
+  const ownLayoutIds = useRef(new Set<string>());
+  ownLayoutIds.current = new Set(layoutTabs.filter(isOwnLayoutTab).map(tab => String(tab.id)));
+  const isOwnPdBlock = useCallback((block: Record<string, any>) => ownLayoutIds.current.has(String(
+    isVirtualFullDataTabId(activeInstanceIdRef.current) ? block.source_layout_instance_id : activeInstanceIdRef.current)), []);
+  const { cardHandlers, transferHandlers } = useMemo(() => {
+    const syncPd = (transfer: boolean) => Object.fromEntries(Object.entries(fieldHandlers).map(([key, handler]) => [
+      key,
+      (field: string, value: string) => {
+        handler(field, value);
+        const pd = parsePdField(field);
+        // Clearing a card, or pasting into the old glasses, says nothing about the client's PD.
+        if (!pd || (transfer && (!String(value ?? "").trim() || isOldGlassesCard(key)))) return;
+        const edit = { key, ...pd };
+        pdEdits.current.push({ ...edit, instanceId: activeInstanceIdRef.current });
+        setExamFormData(prev => prev[key] && isOwnPdBlock(prev[key]) ? spreadPd(prev, prev[key], [edit], isOwnPdBlock) : prev);
+      },
+    ])) as typeof fieldHandlers;
+    return { cardHandlers: syncPd(false), transferHandlers: syncPd(true) };
+  }, [fieldHandlers, isOwnPdBlock]);
+
   const examFormDataRef = useRef(examFormData);
   useLayoutEffect(() => {
     examFormDataRef.current = examFormData;
@@ -960,8 +1007,8 @@ function ExamForm({
 
   // const fieldHandlers = createFieldHandlers(); (removed)
   const toolboxActions = useMemo(
-    () => createToolboxActions(getExamFormData, fieldHandlers),
-    [getExamFormData, fieldHandlers],
+    () => createToolboxActions(getExamFormData, transferHandlers),
+    [getExamFormData, transferHandlers],
   );
 
   // Clipboard hook
@@ -972,7 +1019,7 @@ function ExamForm({
     handlePaste,
   } = useExamClipboard({
     getExamFormData,
-    fieldHandlers,
+    fieldHandlers: transferHandlers,
     activeCoverTestTabs,
     computedCoverTestTabs,
     activeOldRefractionTabs,
@@ -1541,6 +1588,7 @@ function ExamForm({
           session.current = { page: pageData };
           if (pageData) await showPage(pageData);
         } else {
+          if (layoutIdFromSearch) void loadLatestPd();
           const layoutsTree = await getAllExamLayouts(currentClinic?.id, true);
           if (cancelled) return;
           setAvailableLayouts(layoutsTree as ExamLayout[]);
@@ -1832,6 +1880,23 @@ function ExamForm({
     });
   }, [examFormData, activeInstanceId]);
 
+  // The layout tabs that are not on screen take the same PD.
+  useEffect(() => {
+    const edits = pdEdits.current.splice(0).filter(edit => edit.instanceId === activeInstanceId);
+    const sources = edits.filter(edit => examFormData[edit.key] && isOwnPdBlock(examFormData[edit.key]));
+    if (!sources.length) return;
+    setExamFormDataByInstance(prev => {
+      const next = { ...prev };
+      for (const id of ownLayoutIds.current) {
+        if (id === String(activeInstanceId) || !next[id]) continue;
+        for (const key of new Set(sources.map(edit => edit.key))) {
+          next[id] = spreadPd(next[id], examFormData[key], sources.filter(edit => edit.key === key));
+        }
+      }
+      return next;
+    });
+  }, [examFormData]);
+
   // Event handlers
   const handleInputChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
@@ -1882,7 +1947,7 @@ function ExamForm({
         exam,
         formData,
         examFormData,
-        fieldHandlers,
+        cardHandlers,
         handleInputChange,
         handleSelectChange,
         setFormData,
@@ -1911,7 +1976,11 @@ function ExamForm({
             activeOldRefractionExtensionTabs as any,
           setActiveOldRefractionExtensionTabs:
             setActiveOldRefractionExtensionTabs as any,
-          addOldRefractionExtensionTab: addOldRefractionExtensionTab as any,
+          addOldRefractionExtensionTab: ((cardId: string, type: string) => {
+            addOldRefractionExtensionTab(cardId, type);
+            if (ownLayoutIds.current.has(String(activeInstanceId))) setExamFormData(prev => fillPd(prev, readPd([prev]),
+              key => isOldGlassesCard(key) && prev[key].card_id === cardId && !hasTabContent(prev[key])));
+          }) as any,
           removeOldRefractionExtensionTab:
             removeOldRefractionExtensionTab as any,
           duplicateOldRefractionExtensionTab:
@@ -1928,7 +1997,7 @@ function ExamForm({
       exam,
       formData,
       examFormData,
-      fieldHandlers,
+      cardHandlers,
       toolboxActions,
       cardRows,
       computedCoverTestTabs,
@@ -2170,11 +2239,13 @@ function ExamForm({
                 handleActivateFullDataTab()
               }}
               hasTabData={(tab) =>
-                Object.entries(
+                Object.entries(withoutSharedPd(
                   tab.id === activeInstanceId
                     ? examFormData
                     : examFormDataByInstance[tab.id] || {},
-                ).some(([key, value]) => isNonEmptyComponent(key, value))
+                  layoutTabs.filter(other => other.id !== tab.id && isOwnLayoutTab(other))
+                    .map(other => other.id === activeInstanceId ? examFormData : examFormDataByInstance[other.id]),
+                )).some(([key, value]) => isNonEmptyComponent(key, value))
               }
               onRemoveTab={id => {if (!isSaveInFlight) {setIsEditing(true); void handleRemoveLayoutTab(id)}}}
               actions={headerActions}
