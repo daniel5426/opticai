@@ -3,6 +3,8 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMe
 import { Input } from './input'
 import { Button } from './button'
 import { Card } from './card'
+import { FieldClearButton, clearableField } from './field-clear-button'
+import { cn } from '@/utils/tailwind'
 import { IconChevronDown, IconPlus, IconCheck } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { useLookupData } from '@/hooks/useLookupData'
@@ -168,10 +170,11 @@ export const LookupSelect = React.memo(function LookupSelect({
     setIsOpen(true)
   }
 
-  const handleOptionSelect = (option: LookupItem) => {
-    updateValueInternal(option.name)
-    lastSentValueRef.current = option.name
-    
+  /** Hands a value to the parent now, without waiting for the typing pause. */
+  const commitValue = (next: string) => {
+    updateValueInternal(next)
+    lastSentValueRef.current = next
+
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current)
       debounceTimerRef.current = null
@@ -180,12 +183,27 @@ export const LookupSelect = React.memo(function LookupSelect({
 
     if (typeof onChange === 'function') {
       flushSync(() => {
-        onChange(option.name)
+        onChange(next)
       })
     }
+  }
+
+  const handleOptionSelect = (option: LookupItem) => {
+    commitValue(option.name)
     setIsOpen(false)
   }
 
+  const handleClear = () => {
+    commitValue('')
+    setIsOpen(true)
+  }
+
+  /** Leaving with Tab keeps the typed text and closes the list, which would cover the fields below. */
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== 'Tab') return
+    handleSync()
+    setIsOpen(false)
+  }
 
   const handleCreateNew = async () => {
     if (!inputValue.trim()) return
@@ -193,18 +211,7 @@ export const LookupSelect = React.memo(function LookupSelect({
     try {
       const newItem = await createItem(inputValue.trim())
       if (newItem) {
-        updateValueInternal(newItem.name)
-        lastSentValueRef.current = newItem.name
-        
-        if (debounceTimerRef.current) {
-          clearTimeout(debounceTimerRef.current)
-          debounceTimerRef.current = null
-        }
-        inputSyncManager.unregister(handleSync)
-
-        flushSync(() => {
-          onChange(newItem.name)
-        })
+        commitValue(newItem.name)
         setIsOpen(false)
         toast.success(t('lookupSelectCreated'))
       } else {
@@ -220,6 +227,7 @@ export const LookupSelect = React.memo(function LookupSelect({
     option.name.toLowerCase() === inputValue.toLowerCase()
   )
 
+  const showClear = Boolean(inputValue) && !disabled
   const showCreateOption = inputValue.trim() && !exactMatch && !loading && !error
 
   return (
@@ -227,9 +235,10 @@ export const LookupSelect = React.memo(function LookupSelect({
       ref={containerRef}
       className={`relative ${variant === 'text' ? 'inline-block align-middle' : ''} ${className}`}
       dir={dir}
+      onKeyDown={handleKeyDown}
     >
-      {variant === 'text' && <span aria-hidden="true" className="invisible whitespace-pre">{inputValue || resolvedPlaceholder || "\u00a0"}</span>}
-      <div className={variant === 'text' ? "absolute inset-0 min-w-0" : "relative"}>
+      {variant === 'text' && <span aria-hidden="true" className={`invisible whitespace-pre ${showClear ? 'pe-5' : ''}`}>{inputValue || resolvedPlaceholder || "\u00a0"}</span>}
+      <div className={variant === 'text' ? "absolute inset-0 min-w-0" : clearableField.container}>
         <Input
           ref={inputRef}
           value={inputValue}
@@ -239,15 +248,23 @@ export const LookupSelect = React.memo(function LookupSelect({
           aria-label={ariaLabel}
           placeholder={resolvedPlaceholder}
           disabled={disabled}
-          className={variant === 'text' ? 'h-auto rounded-none border-0 bg-transparent dark:bg-transparent p-0 text-sm leading-[inherit] font-[inherit] shadow-none focus-visible:border-0 focus-visible:ring-0 md:text-sm' : `text-start pe-5 disabled:opacity-100 disabled:cursor-default ${center ? 'text-center' : ''}`}
+          className={variant === 'text' ? cn('h-auto rounded-none border-0 bg-transparent dark:bg-transparent p-0 text-sm leading-[inherit] font-[inherit] shadow-none focus-visible:border-0 focus-visible:ring-0 md:text-sm', showClear && 'pe-5') : cn('text-start pe-5 disabled:opacity-100 disabled:cursor-default', center && 'text-center', showClear && clearableField.input)}
           style={variant === 'text' ? {font: 'inherit'} : undefined}
           dir={dir}
         />
+        {showClear && <FieldClearButton
+          fieldRef={inputRef}
+          onClear={handleClear}
+          label={ariaLabel}
+          className={variant === 'text' ? '-inset-y-1 end-0 w-5' : clearableField.clear}
+        />}
         {variant !== 'text' && <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="absolute top-0 end-0 h-full w-7 px-1 hover:bg-transparent"
+          className={cn("absolute top-0 end-0 h-full w-7 px-1 hover:bg-transparent", showClear && clearableField.arrow)}
+          // The field itself opens the list, so Tab goes from field to field.
+          tabIndex={-1}
           onClick={() => setIsOpen(!isOpen)}
           disabled={disabled}
         >

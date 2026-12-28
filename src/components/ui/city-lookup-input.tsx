@@ -3,6 +3,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Input } from './input'
 import { Button } from './button'
 import { Card } from './card'
+import { FieldClearButton, clearableField } from './field-clear-button'
+import { cn } from '@/utils/tailwind'
 import { IconChevronDown, IconCheck } from '@tabler/icons-react'
 import israelCities from '@/utils/israel_cities.json'
 
@@ -28,6 +30,7 @@ export function CityLookupInput({
   const [isOpen, setIsOpen] = useState(false)
   const [inputValue, setInputValue] = useState(value)
   const containerRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1)
 
@@ -67,8 +70,9 @@ export function CityLookupInput({
     el?.scrollIntoView({ block: 'nearest' })
   }, [highlightedIndex, isOpen])
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newValue = e.target.value
+  const showClear = Boolean(inputValue) && !disabled
+
+  const changeText = (newValue: string) => {
     setInputValue(newValue)
     onChange(newValue)
     // Keep dropdown visible while typing to reflect filtering; does not auto-open on mere focus/click
@@ -137,21 +141,23 @@ export function CityLookupInput({
 
   return (
     <div ref={containerRef} className={`relative ${className}`} dir={dir}>
-      <div className="relative">
+      <div className={clearableField.container}>
         <Input
+          ref={inputRef}
           value={inputValue}
-          onChange={handleInputChange}
+          onChange={(e) => changeText(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           disabled={disabled}
           dir={dir}
-          className="text-start pe-10 disabled:opacity-100 disabled:cursor-default"
+          className={cn("text-start pe-7 disabled:opacity-100 disabled:cursor-default", showClear && clearableField.input)}
         />
+        {showClear && <FieldClearButton fieldRef={inputRef} onClear={() => changeText('')} className={clearableField.clear} />}
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="absolute end-0 top-0 h-full px-3 hover:bg-transparent"
+          className={cn("absolute end-0 top-0 h-full w-7 hover:bg-transparent", showClear && clearableField.arrow)}
           onClick={() => setIsOpen(!isOpen)}
           disabled={disabled}
         >
