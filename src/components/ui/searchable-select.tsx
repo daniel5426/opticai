@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from "react"
+import React, { useMemo, useRef, useState } from "react"
 import { ChevronDownIcon, PlusIcon } from "lucide-react"
 import { useTranslation } from "react-i18next"
+import { FieldClearButton, clearableField } from "@/components/ui/field-clear-button"
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useQuickPick } from "@/lib/quick-pick-preference"
@@ -80,6 +81,7 @@ export function SearchableSelect({
   const { t } = useTranslation()
   const { direction } = useAppLocale()
   const quickPick = useQuickPick() || searchable
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
 
@@ -132,10 +134,15 @@ export function SearchableSelect({
     )
   }
 
-  return (
+  // A field that is always searched is a lookup to the user, so it gets the lookups' X; other lists keep the clear row only.
+  const lookup = searchable && clearable
+  const showClear = lookup && Boolean(selected) && !disabled
+
+  const field = (
     <Popover open={open} onOpenChange={next => changeOpen(next)} modal>
       <PopoverTrigger asChild>
         <button
+          ref={triggerRef}
           type="button"
           id={id}
           role="combobox"
@@ -152,6 +159,7 @@ export function SearchableSelect({
             "relative m-0 flex h-9 w-full min-w-0 items-center gap-2 rounded-md border border-transparent py-2 text-sm whitespace-nowrap transition-[color] outline-none",
             "focus-visible:border-ring data-[state=open]:border-ring disabled:cursor-default disabled:opacity-100",
             center ? "justify-center pr-2 pl-5" : "justify-between px-3",
+            showClear && clearableField.input,
             className,
             disabled ? "!bg-accent/50 dark:!bg-accent/50" : "bg-field dark:bg-field",
           )}
@@ -164,6 +172,7 @@ export function SearchableSelect({
             className={cn(
               "text-muted-foreground size-3 shrink-0 opacity-50",
               center && "absolute top-1/2 left-1 -translate-y-1/2",
+              showClear && "absolute end-2 top-1/2 hidden -translate-y-1/2 @min-[10rem]/field:block",
             )}
           />
         </button>
@@ -216,5 +225,16 @@ export function SearchableSelect({
         </Command>
       </PopoverContent>
     </Popover>
+  )
+
+  if (!lookup) return field
+
+  return (
+    <div dir={dir ?? direction} className={clearableField.container}>
+      {field}
+      {showClear && (
+        <FieldClearButton fieldRef={triggerRef} onClear={() => choose("")} label={ariaLabel} className={clearableField.clear} />
+      )}
+    </div>
   )
 }

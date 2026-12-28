@@ -3,6 +3,7 @@ import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { Loader2, PackageCheck, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
+import { FieldClearButton } from "@/components/ui/field-clear-button";
 import { Input } from "@/components/ui/input";
 import { ProductBarcodeScan } from "@/components/inventory/BarcodeScanButton";
 import { catalogProductName } from "@/components/inventory/InventoryCatalogCombobox";
@@ -69,6 +70,8 @@ export function ProductPicker({ clinicId, autoFocus, onPick, onAddFree }: Produc
     addFree();
   };
 
+  const changeText = (text: string) => { setQuery(text); setHighlighted(-1); setOpen(true); };
+
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -93,7 +96,7 @@ export function ProductPicker({ clinicId, autoFocus, onPick, onAddFree }: Produc
     <div className="flex items-center gap-2">
       <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
         <PopoverPrimitive.Anchor asChild>
-          <div className="min-w-0 flex-1">
+          <div className="relative min-w-0 flex-1">
             <Input
               ref={input}
               autoFocus={autoFocus}
@@ -107,10 +110,12 @@ export function ProductPicker({ clinicId, autoFocus, onPick, onAddFree }: Produc
               dir={direction}
               value={query}
               readOnly={adding}
-              onChange={event => { setQuery(event.target.value); setHighlighted(-1); setOpen(true); }}
+              className={query && !adding ? "pe-8" : undefined}
+              onChange={event => changeText(event.target.value)}
               onClick={() => setOpen(true)}
               onKeyDown={onKeyDown}
             />
+            {query && !adding && <FieldClearButton fieldRef={input} onClear={() => changeText("")} label={t("productsOrder.add")} className="end-0 w-8" />}
           </div>
         </PopoverPrimitive.Anchor>
         <PopoverPrimitive.Portal>

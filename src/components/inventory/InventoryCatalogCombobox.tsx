@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { Check, ChevronDown, Loader2, PackageCheck, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -6,10 +6,12 @@ import { useTranslation } from "react-i18next";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FieldClearButton, clearableField } from "@/components/ui/field-clear-button";
 import { Input } from "@/components/ui/input";
 import { useLookupData } from "@/hooks/useLookupData";
 import { LoadError } from "@/components/LoadError";
 import { useAppLocale } from "@/localization/use-app-locale";
+import { cn } from "@/utils/tailwind";
 import {
   CatalogVariant,
   FulfillmentSource,
@@ -110,6 +112,7 @@ export function InventoryCatalogCombobox({
     onCreate: () => Promise<void>;
   };
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [isCreatingProduct, setIsCreatingProduct] = useState(false);
@@ -179,6 +182,13 @@ export function InventoryCatalogCombobox({
     if (!nextOpen) setQuery("");
   };
 
+  const showClear = Boolean(value) && !disabled;
+  const changeText = (text: string) => {
+    onChange(text);
+    setQuery(text);
+    setOpen(true);
+  };
+
   const toggleDropdown = () => {
     if (open) {
       setDropdownOpen(false);
@@ -191,27 +201,32 @@ export function InventoryCatalogCombobox({
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={setDropdownOpen}>
       <PopoverPrimitive.Anchor asChild>
-        <div className={`relative ${className}`} dir={direction}>
+        <div className={cn(clearableField.container, className)} dir={direction}>
           <Input
+            ref={inputRef}
             aria-label={ariaLabel}
             value={value}
-            onChange={(event) => {
-              onChange(event.target.value);
-              setQuery(event.target.value);
-              setOpen(true);
-            }}
+            onChange={(event) => changeText(event.target.value)}
             onFocus={openAfterFocus}
             placeholder={placeholder}
             disabled={disabled}
             autoComplete="off"
             dir={direction}
-            className={`pe-8 disabled:cursor-default disabled:opacity-100 ${center ? "text-center" : "text-start"} ${inputClassName}`}
+            className={cn("pe-7 disabled:cursor-default disabled:opacity-100", center ? "text-center" : "text-start", inputClassName, showClear && clearableField.input)}
           />
+          {showClear && (
+            <FieldClearButton
+              fieldRef={inputRef}
+              onClear={() => changeText("")}
+              label={ariaLabel || lookupLabel}
+              className={clearableField.clear}
+            />
+          )}
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="absolute end-0 top-0 h-full w-8 hover:bg-transparent"
+            className={cn("absolute end-0 top-0 h-full w-7 hover:bg-transparent", showClear && clearableField.arrow)}
             onClick={toggleDropdown}
             disabled={disabled}
             aria-label={t("orderWorkspace.openOptions", {label: lookupLabel})}
