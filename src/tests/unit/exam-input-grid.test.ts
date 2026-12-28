@@ -15,3 +15,9 @@ test("a lens model name gets more room than the lens type and the numbers", () =
   expect(model).toBeGreaterThan(type);
   expect(type).toBeGreaterThan(bc);
 });
+
+test("VA is as wide as its longest value and does not grow with the card", () => {
+  const [sph, va] = getExamInputGridTemplate([{ key: "sph" }, { key: "va" }], true).split(/ (?!\d+(?:\.\d+)?rem\))/);
+  expect(sph).toContain("fr");
+  expect(va).toBe("minmax(3.75rem, 5.25rem)");
+});

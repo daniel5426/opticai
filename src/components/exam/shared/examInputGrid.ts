@@ -2,8 +2,10 @@
 const FIELD_WEIGHTS: Record<string, number> = {
   cyl: 1.15, // two digits and a sign: "-10.25"
   ad: 1.05,
-  va: 1.5, // list arrow, "6/7.5", letters and the +/- buttons
 };
+
+/** As wide as the longest value, "6/7.5+2" with the +/- buttons. A wide card gives the rest to the other fields. */
+export const VA_TRACK = "minmax(3.75rem, 5.25rem)";
 
 /** Keep headers and eye rows aligned while sizing each field to its content. */
 export function getExamInputGridTemplate(
@@ -15,6 +17,7 @@ export function getExamInputGridTemplate(
     if (key === "reflex") return "minmax(5rem, 1fr)";
     // At most three digits, which must stay readable when a crowded card has no free width.
     if (key === "ax") return "minmax(2.5rem, 0.8fr)";
+    if (key === "va") return VA_TRACK;
     // Free text: a lens type or model name.
     if (key === "type") return "minmax(3.5rem, 1.8fr)";
     if (key === "model") return "minmax(3.5rem, 3fr)";
