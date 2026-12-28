@@ -11,6 +11,7 @@ import { installAgentTransport } from './lib/agent-native-transport';
 import { messagingTopupFromAppUrl } from './lib/messaging-topup-return';
 import { askBeforeReload, askToLeave } from './lib/desktop-leave-guard';
 import { installRecovery } from './lib/desktop-recovery';
+import { createStabilityStore, installStability, reloadAfterPageCrash } from './lib/desktop-stability';
 
 // Load the appropriate .env file based on environment
 if (process.env.NODE_ENV === 'production') {
@@ -144,10 +145,12 @@ function configureAppStoragePaths() {
 
 configureAppStoragePaths();
 
+const stability = createStabilityStore(app.getPath('userData'));
 const singleInstanceLock = app.requestSingleInstanceLock();
 if (!singleInstanceLock) {
   app.quit();
 } else {
+  installStability(app, stability);
   app.on('second-instance', (_event, argv) => {
     const callbackUrl = argv.find(arg => arg.startsWith(`${AUTH_PROTOCOL}://`));
     if (callbackUrl) forwardAppCallbackUrl(callbackUrl);
@@ -328,9 +331,8 @@ if (!inDevelopment) {
   // Enable hardware acceleration (enabled by default, but explicit for clarity)
   // app.disableHardwareAcceleration() // DON'T call this - we WANT hardware acceleration
   
-  // Optimize memory usage
-  app.commandLine.appendSwitch('disable-software-rasterizer');
-  app.commandLine.appendSwitch('disable-gpu-sandbox');
+  // Keep Chromium's software rendering and GPU sandbox on. Without the software fallback, a few graphics driver
+  // crashes end the whole app at once ("GPU process isn't usable. Goodbye.").
 }
 
 // Configure auto-updater
@@ -438,11 +440,27 @@ function createWindow() {
     mainWindow = null;
   });
 
-  if (inDevelopment) {
-    mainWindow.loadURL(process.env.PRYSM_RENDERER_URL || 'http://localhost:5126');
-  } else {
-    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
-  }
+  const window = mainWindow;
+  const loadApp = () => {
+    const loading = inDevelopment
+      ? window.loadURL(process.env.PRYSM_RENDERER_URL || 'http://localhost:5126')
+      : window.loadFile(path.join(__dirname, '../dist/index.html'));
+    loading.catch(error => console.error('Unable to load the app page:', error));
+  };
+  reloadAfterPageCrash(window, stability, loadApp, async () => {
+    const { response } = await dialog.showMessageBox(window, {
+      type: 'error',
+      title: 'Prysm',
+      message: 'התוכנה נתקלה בבעיה כמה פעמים ברצף.',
+      detail: 'אפשר לטעון אותה מחדש. אם זה חוזר, כדאי להפעיל מחדש את המחשב ולפנות לתמיכה.',
+      buttons: ['טען מחדש', 'סגור'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response !== 0 && !window.isDestroyed()) window.destroy();
+    return response === 0;
+  });
+  loadApp();
   installAgentTransport(mainWindow);
 
 
