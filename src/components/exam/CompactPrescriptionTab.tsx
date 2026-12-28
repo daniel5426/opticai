@@ -8,6 +8,7 @@ import { EXAM_FIELDS } from "./data/exam-field-definitions"
 import { PDCalculationUtils } from "./data/exam-constants"
 import { BaseSelect } from "./shared/BaseSelect"
 import { FastInput, inputSyncManager } from "./shared/OptimizedInputs"
+import { getExamInputGridTemplate } from "@/components/exam/shared/examInputGrid";
 import { usePrescriptionLogic } from "./shared/usePrescriptionLogic"
 import { CylTitle } from "./shared/CylTitle"
 import { useAxisWarning } from "./shared/useAxisWarning"
@@ -214,7 +215,7 @@ export function CompactPrescriptionTab({
             )}
           </div>
 
-          <div className={`exam-eye-grid grid ${hideEyeLabels ? 'grid-cols-[repeat(8,1fr)]' : 'grid-cols-[20px_repeat(8,1fr)]'} gap-2 items-center`}>
+          <div className="exam-eye-grid grid gap-2 items-center" style={{ gridTemplateColumns: getExamInputGridTemplate(columns, hideEyeLabels) }}>
             {!hideEyeLabels && <div></div>}
             {columns.map(({ key, label }) => (
               <div key={key} className="h-4 flex items-center justify-center">

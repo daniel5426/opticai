@@ -35,6 +35,7 @@ export function VAListField({
   children,
 }: VAListFieldProps) {
   const [open, setOpen] = useState(false)
+  const showLetters = Boolean(modifier && value)
   const importedValue = value && !options.includes(value) ? value : null
 
   return (
@@ -49,7 +50,7 @@ export function VAListField({
         className
       )}
     >
-      <div  className="flex-1 flex items-center justify-center pr-5 relative min-w-0 h-full">
+      <div className="flex-1 flex items-center justify-center pr-4 relative min-w-0 h-full">
         <Select
           key={listKey}
           value={value}
@@ -77,7 +78,12 @@ export function VAListField({
           }}
         >
           <SelectTrigger dir="ltr"
-            className="border-none focus:ring-0 focus:ring-offset-0 h-full w-full !bg-transparent data-[disabled]:!bg-transparent shadow-none px-2"
+            className={cn(
+              "border-none focus:ring-0 focus:ring-offset-0 h-full w-full !bg-transparent data-[disabled]:!bg-transparent shadow-none",
+              showLetters ? "px-0" : "pl-4 pr-0.5",
+            )}
+            // The letters need the arrow's room; the whole field opens the list.
+            hideIcon={showLetters}
             size="sm"
             centered
             data-clinical-nav-item="true"
@@ -105,7 +111,7 @@ export function VAListField({
             }}
           >
             <SelectValue placeholder="" />
-            {modifier && value && (
+            {showLetters && (
               <span data-slot="va-modifier-value" className="-ms-1.5 shrink-0 text-[0.85em] font-semibold text-primary">
                 {modifier}
               </span>

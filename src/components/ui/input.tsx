@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useUser } from "@/contexts/UserContext";
 import {
+  advanceClinicalNav,
   focusClinicalNavSibling,
   isInClinicalNavScope,
   normalizeClinicalNumberInput,
@@ -29,6 +30,8 @@ interface InputProps extends React.ComponentProps<"input"> {
   leadingOverlayWidth?: number;
   showLeadingOverlay?: boolean;
   warningMessage?: string | null;
+  /** Where the first step lands in an empty field, whichever way it goes. Only works with type="number" */
+  emptyStepValue?: number;
   /** Layout classes for the outer control wrapper (for example margins). */
   wrapperClassName?: string;
 }
@@ -136,6 +139,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
       leadingOverlayWidth = 12,
       showLeadingOverlay = false,
       warningMessage,
+      emptyStepValue,
       wrapperClassName,
       ...props
     },
@@ -257,11 +261,12 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
                 ? parseFloat(props.max as string)
                 : undefined;
             newVal =
-              minValue !== undefined && minValue > 0
+              emptyStepValue ??
+              (minValue !== undefined && minValue > 0
                 ? minValue
                 : maxValue !== undefined && maxValue < 0
                   ? maxValue
-                  : 0;
+                  : 0);
           } else {
             newVal = increment ? parsed + step : parsed - step;
           }
@@ -317,6 +322,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         props.min,
         props.max,
         stepPrecision,
+        emptyStepValue,
       ],
     );
 
@@ -493,7 +499,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
               ) {
                 const input = e.currentTarget;
                 window.setTimeout(() => {
-                  if (document.activeElement === input) focusClinicalNavSibling(input, "next");
+                  if (document.activeElement === input) advanceClinicalNav(input);
                 }, 0);
               }
             }
@@ -538,7 +544,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
                 e.currentTarget.dataset.clinicalNavKind === "number"
               ) {
                 e.preventDefault();
-                focusClinicalNavSibling(e.currentTarget, "next");
+                advanceClinicalNav(e.currentTarget);
                 return;
               }
             }

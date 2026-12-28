@@ -80,3 +80,16 @@ export function deriveKeratometerAvgAndCyl(
     cyl: Math.abs(toDiopters(h) - toDiopters(v)).toFixed(2),
   };
 }
+
+/** Whether a filled AVG differs from the average of the two readings, beyond rounding to two decimals. */
+export function isKeratometerAvgMismatch(
+  rh: string | number | undefined | null,
+  rv: string | number | undefined | null,
+  avg: string | number | undefined | null,
+): boolean {
+  const h = toKeratometerNumber(rh);
+  const v = toKeratometerNumber(rv);
+  if (h === null || v === null || avg === undefined || avg === null || avg === "") return false;
+  const value = typeof avg === "number" ? avg : parseFloat(avg.replace(",", "."));
+  return Number.isFinite(value) && Math.abs(value - (h + v) / 2) > 0.005 + 1e-6;
+}

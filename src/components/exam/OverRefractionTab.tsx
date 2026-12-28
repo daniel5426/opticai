@@ -57,8 +57,8 @@ export function OverRefractionTab({
   ];
 
   const gridClassName = hideEyeLabels
-    ? "grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_1fr_136px]"
-    : "grid-cols-[20px_1fr_1fr_1fr_1fr_1fr_1fr_1fr_136px]";
+    ? "grid-cols-[1fr_1fr_1fr_minmax(3.75rem,4.5rem)_1fr_1fr_1fr_136px]"
+    : "grid-cols-[20px_1fr_1fr_1fr_minmax(3.75rem,4.5rem)_1fr_1fr_1fr_136px]";
 
   const quickPick = useQuickPick()
 

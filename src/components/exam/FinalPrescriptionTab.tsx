@@ -5,6 +5,8 @@ import { FinalPrescriptionExam } from "@/lib/db/schema-interface"
 import { ChevronUp, ChevronDown } from "lucide-react"
 import { EXAM_FIELDS, PDFieldConfigProvider } from "./data/exam-field-definitions"
 import { PDCalculationUtils } from "./data/exam-constants"
+import { VASelect } from "./shared/VASelect"
+import { NVJSelect } from "./shared/NVJSelect"
 import { BaseSelect } from "./shared/BaseSelect"
 import { FastInput, inputSyncManager } from "./shared/OptimizedInputs"
 import { getExamInputGridTemplate } from "@/components/exam/shared/examInputGrid";
@@ -57,6 +59,8 @@ export function FinalPrescriptionTab({
     { key: "pris", ...EXAM_FIELDS.PRISM },
     { key: "base", ...EXAM_FIELDS.BASE, type: "select" },
     { key: "ad", ...EXAM_FIELDS.ADD },
+    { key: "va", ...EXAM_FIELDS.VA, type: "va" },
+    { key: "j", ...EXAM_FIELDS.J, type: "j" },
     { key: "pd_far", ...EXAM_FIELDS.PD_FAR },
     { key: "pd_close", ...EXAM_FIELDS.PD_NEAR },
   ];
@@ -127,14 +131,18 @@ export function FinalPrescriptionTab({
     );
   };
 
-  const renderInput = (eye: "R" | "L", col: (typeof columns)[number]) => {
+  const renderInput = (eye: "R" | "L" | "C", col: (typeof columns)[number]) => {
     const { key, step, ...colProps } = col;
     const type = (col as any).type as string | undefined;
     const prescriptionWarningMessage =
-      key === "sph" || key === "cyl" ? getPrescriptionWarningMessage(eye) : null;
+      eye !== "C" && (key === "sph" || key === "cyl") ? getPrescriptionWarningMessage(eye) : null;
     const prescriptionAriaInvalid = prescriptionWarningMessage ? true : undefined;
 
     switch (type) {
+      case "va":
+        return <VASelect value={getFieldValue(eye, key)} onChange={(value) => handleChange(eye, key, value)} disabled={!isEditing} />;
+      case "j":
+        return <NVJSelect value={getFieldValue(eye, key)} onChange={(value) => handleChange(eye, key, value)} disabled={!isEditing} />;
       case "select":
         return (
           <BaseSelect
@@ -238,7 +246,9 @@ export function FinalPrescriptionTab({
 
             {!hideEyeLabels && <div className="flex items-center justify-center h-8">
             </div>}
-            {columns.map(({ key, step, ...colProps }) => {
+            {columns.map((col) => {
+              const { key, step } = col;
+              if (key === "va" || key === "j") return <div key={`c-${key}`}>{renderInput("C", col)}</div>;
               if (key === 'pd_far' || key === 'pd_close') {
                 const pdCombProps = EXAM_FIELDS.PD_COMB;
                 return (

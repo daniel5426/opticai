@@ -78,6 +78,42 @@ export function focusClinicalNavSibling(
   return true;
 }
 
+/** The enabled stops of the card's Tab path, in its order, with the place of an element on it. */
+function getTabPath(current: Element) {
+  const card = current.closest<HTMLElement>("[data-tab-path]");
+  const names = card?.dataset.tabPath?.split(" ") ?? [];
+  const index = names.indexOf((current as HTMLElement).dataset?.tabStop ?? "");
+  if (!card || index < 0) return null;
+  const find = (name: string) => card.querySelector<HTMLInputElement | HTMLButtonElement>(`[data-tab-stop="${name}"]`);
+  return { card, names, index, find };
+}
+
+/**
+ * Moves along the Tab path of the card, for a card whose order differs from its rows. False when the element is not on
+ * a path or the path ends there: focus then stands on the card's last field, so the browser's own Tab leaves the card.
+ */
+export function focusTabPathNeighbor(current: Element, direction: NavigationDirection) {
+  const path = getTabPath(current);
+  if (!path) return false;
+  const rest = direction === "next" ? path.names.slice(path.index + 1) : path.names.slice(0, path.index).reverse();
+  for (const name of rest) {
+    const target = path.find(name);
+    if (!target || target.disabled) continue;
+    target.focus();
+    if (target instanceof HTMLInputElement && target.value) target.select();
+    return true;
+  }
+  const stops = path.card.querySelectorAll<HTMLInputElement | HTMLButtonElement>("[data-tab-stop]:not(:disabled)");
+  (direction === "next" ? stops[stops.length - 1] : stops[0])?.focus();
+  return false;
+}
+
+/** Goes on after a field is completed: along the card's Tab path when it has one, else to the next field on screen. */
+export function advanceClinicalNav(current: Element) {
+  if (focusTabPathNeighbor(current, "next")) return true;
+  return focusClinicalNavSibling(getTabPath(current) ? (document.activeElement ?? current) : current, "next");
+}
+
 export function isClinicalPrintableKey(event: Pick<KeyboardEvent, "key" | "altKey" | "ctrlKey" | "metaKey">) {
   return event.key.length === 1 && !event.altKey && !event.ctrlKey && !event.metaKey;
 }

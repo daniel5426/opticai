@@ -12,7 +12,7 @@ import { CylTitle } from "./shared/CylTitle"
 import { useAxisWarning } from "./shared/useAxisWarning"
 import { AxisWarningInput } from "./shared/AxisWarningInput"
 import { ToggleTextNumberInput } from "./shared/ToggleTextNumberInput"
-import { handleRetinoscopyTabStops } from "./shared/retinoscopyTabStops"
+import { RETINOSCOPY_TAB_PATH, tabPathProps } from "./shared/examTabPaths"
 import { useAppLocale } from "@/localization/use-app-locale"
 import { useTranslation } from "react-i18next"
 
@@ -128,7 +128,7 @@ export function RetinoscopTab({
 
   return (
     <Card className="w-full examcard pb-4 pt-3">
-      <CardContent className="px-4 " style={{ scrollbarWidth: 'none' }} onKeyDownCapture={handleRetinoscopyTabStops}>
+      <CardContent className="px-4 " style={{ scrollbarWidth: 'none' }} {...tabPathProps(RETINOSCOPY_TAB_PATH)}>
         <div className="space-y-3">
           <div className="flex h-6 items-center justify-center">
             <Tabs
@@ -192,9 +192,9 @@ export function RetinoscopTab({
                   <AxisWarningInput
                     {...colProps}
                     key={`r-${key}`}
+                    data-tab-stop={`r-${key}`}
                     eye="R"
                     field={key as "cyl" | "ax"}
-                    data-tab-stop={key === "ax" ? "r-ax" : undefined}
                     value={getFieldValue("R", key)}
                     missingAxis={eyeWarnings.missingAxis}
                     missingCyl={eyeWarnings.missingCyl}
@@ -218,6 +218,7 @@ export function RetinoscopTab({
                     textValueAliases={colProps.textValueAliases}
                     textDisplayAliases={colProps.displayAliases}
                     numericProps={{
+                      "data-tab-stop": `r-${key}`,
                       step: colProps.step,
                       min: colProps.min,
                       max: colProps.max,
@@ -235,6 +236,7 @@ export function RetinoscopTab({
                   <FastSelect
                     {...colProps}
                     key={`r-${key}`}
+                    data-tab-stop={`r-${key}`}
                     allowImportedValue
                     options={colProps.options}
                     value={getFieldValue("R", key)}
@@ -251,6 +253,7 @@ export function RetinoscopTab({
                   {...colProps}
                   max={key === "pd_close" ? PDFieldConfigProvider.getNearConfig(getFieldValue("R", "pd_far")).max : colProps.max}
                   key={`r-${key}`}
+                  data-tab-stop={`r-${key}`}
                   type={type as any}
                   step={type === "number" ? step : undefined}
                   value={getFieldValue("R", key)}
@@ -274,7 +277,7 @@ export function RetinoscopTab({
                     {...pdCombProps}
                     max={key === "pd_close" ? PDFieldConfigProvider.getNearConfig(getFieldValue("C", "pd_far")).max : pdCombProps.max}
                     key={`c-${key}`}
-                    data-tab-stop={key === "pd_far" ? "c-pd_far" : undefined}
+                    data-tab-stop={`c-${key}`}
                     type={type as any}
                     value={getFieldValue("C", key)}
                     onChange={(val) => handleChange("C", key, val)}
@@ -309,9 +312,9 @@ export function RetinoscopTab({
                   <AxisWarningInput
                     {...colProps}
                     key={`l-${key}`}
+                    data-tab-stop={`l-${key}`}
                     eye="L"
                     field={key as "cyl" | "ax"}
-                    data-tab-stop={key === "ax" ? "l-ax" : undefined}
                     value={getFieldValue("L", key)}
                     missingAxis={eyeWarnings.missingAxis}
                     missingCyl={eyeWarnings.missingCyl}
@@ -335,7 +338,7 @@ export function RetinoscopTab({
                     textValueAliases={colProps.textValueAliases}
                     textDisplayAliases={colProps.displayAliases}
                     numericProps={{
-                      "data-tab-stop": "l-sph",
+                      "data-tab-stop": `l-${key}`,
                       step: colProps.step,
                       min: colProps.min,
                       max: colProps.max,
@@ -353,6 +356,7 @@ export function RetinoscopTab({
                   <FastSelect
                     {...colProps}
                     key={`l-${key}`}
+                    data-tab-stop={`l-${key}`}
                     allowImportedValue
                     options={colProps.options}
                     value={getFieldValue("L", key)}
@@ -368,6 +372,7 @@ export function RetinoscopTab({
                   {...colProps}
                   max={key === "pd_close" ? PDFieldConfigProvider.getNearConfig(getFieldValue("L", "pd_far")).max : colProps.max}
                   key={`l-${key}`}
+                  data-tab-stop={`l-${key}`}
                   type={type as any}
                   value={getFieldValue("L", key)}
                   onChange={(val) => handleChange("L", key, val)}

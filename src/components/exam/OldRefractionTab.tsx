@@ -12,6 +12,7 @@ import {
   FastInput,
   inputSyncManager,
 } from "./shared/OptimizedInputs";
+import { getExamInputGridTemplate } from "@/components/exam/shared/examInputGrid";
 import { usePrescriptionLogic } from "./shared/usePrescriptionLogic";
 import { CylTitle } from "./shared/CylTitle";
 import { useAxisWarning } from "./shared/useAxisWarning";
@@ -256,7 +257,8 @@ export const OldRefractionTab = React.memo(function OldRefractionTab({
           />
 
           <div
-            className={`exam-eye-grid grid ${hideEyeLabels ? "grid-cols-[repeat(8,1fr)]" : "grid-cols-[20px_repeat(8,1fr)]"} items-center gap-2`}
+            className="exam-eye-grid grid items-center gap-2"
+            style={{ gridTemplateColumns: getExamInputGridTemplate(mainColumns, hideEyeLabels) }}
           >
             {!hideEyeLabels && <div></div>}
             {mainColumns.map(({ key, label }) => (

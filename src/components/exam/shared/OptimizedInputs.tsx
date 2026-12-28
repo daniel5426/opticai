@@ -18,6 +18,7 @@ import { useUser } from "@/contexts/UserContext";
 import { inputSyncManager } from "@/lib/input-sync-manager";
 export { inputSyncManager } from "@/lib/input-sync-manager";
 import {
+    advanceClinicalNav,
     focusClinicalNavSibling,
     isClinicalPrintableKey,
     isInClinicalNavScope,
@@ -506,6 +507,7 @@ interface FastSelectProps extends Omit<React.ComponentProps<typeof Select>, 'val
     size?: "default" | "sm" | "xs";
     center?: boolean;
     allowImportedValue?: boolean;
+    "data-tab-stop"?: string;
 }
 
 
@@ -521,6 +523,7 @@ export const FastSelect = memo(function FastSelect({
     size = "default",
     center,
     allowImportedValue = false,
+    "data-tab-stop": tabStop,
     ...props
 }: FastSelectProps) {
     const { t } = useTranslation();
@@ -563,6 +566,7 @@ export const FastSelect = memo(function FastSelect({
                 size={size}
                 className={triggerClassName + " text-center" }
                 centered={center}
+                data-tab-stop={tabStop}
                 data-clinical-nav-item="true"
                 data-clinical-nav-kind="select"
                 onKeyDown={(event) => {
@@ -579,7 +583,7 @@ export const FastSelect = memo(function FastSelect({
                     }
                     if (event.key === " ") {
                         event.preventDefault();
-                        focusClinicalNavSibling(event.currentTarget, "next");
+                        advanceClinicalNav(event.currentTarget);
                         return;
                     }
                     if (event.key === "ArrowDown" || event.key === "ArrowUp" || isClinicalPrintableKey(event.nativeEvent)) {

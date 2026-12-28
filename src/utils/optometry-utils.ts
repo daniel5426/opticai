@@ -71,6 +71,11 @@ export function getCylNotation(cyl: string | number | undefined): "minus" | "plu
   return num < 0 ? "minus" : "plus";
 }
 
+/** The smallest cylinder in the user's notation: where stepping an empty CYL field starts. */
+export function getCylStartValue(notation: string | null | undefined): number {
+  return notation === "plus" ? 0.25 : -0.25;
+}
+
 /**
  * Transposes a prescription between Minus and Plus cylinder notation.
  * Formula:

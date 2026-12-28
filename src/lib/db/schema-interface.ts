@@ -440,6 +440,9 @@ export interface FinalPrescriptionExam {
   r_diam?: number;
   l_diam?: number;
   comb_va?: string | number;
+  r_j?: string | number;
+  l_j?: string | number;
+  comb_j?: string | number;
   comb_pd_far?: number;
   comb_pd_close?: number;
   comb_pd?: number;
@@ -739,6 +742,10 @@ export interface ContactLensExam {
   layout_instance_id: number;
   comb_va?: number | string;
   comb_j?: number | string;
+  r_type?: string;
+  l_type?: string;
+  r_model?: string;
+  l_model?: string;
   // exam
   l_bc?: number | string;
   l_oz?: number;

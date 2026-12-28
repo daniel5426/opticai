@@ -49,3 +49,17 @@ test('grabbing a compacted card starts the drag at its saved position', () => {
   expect(offset * examColumnPitch()).toBeCloseTo(316);
   expect(examColumnFromPointer(lane, clientX, [item]) - offset).toBeCloseTo(item.x);
 });
+
+test('a prescription card may outgrow its saved width, while other cards give way down to their minimum', () => {
+  const items: GridLayoutItem[] = [
+    { id: 'rx', type: 'final-prescription', x: 0, y: 0, w: 12 },
+    { id: 'notes', type: 'notes', x: 12, y: 0, w: 12 },
+  ];
+  const { container } = render(<ExamLayoutLane items={items}>
+    {(card, _index, style) => <div data-grid-card={card.id} style={style} />}
+  </ExamLayoutLane>);
+  const [rx, notes] = container.querySelectorAll<HTMLElement>('[data-grid-card]');
+  expect(rx.style.minWidth).toBe('min-content');
+  expect(notes.style.minWidth).toMatch(/px$/);
+  expect(notes.style.flexShrink).toBe('1');
+});

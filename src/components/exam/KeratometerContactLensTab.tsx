@@ -8,9 +8,10 @@ import { usePrescriptionLogic } from "./shared/usePrescriptionLogic"
 import { CylTitle } from "./shared/CylTitle"
 import { useAxisWarning } from "./shared/useAxisWarning"
 import { AxisWarningInput } from "./shared/AxisWarningInput"
+import { KERATOMETER_CONTACT_LENS_TAB_PATH, tabPathProps } from "./shared/examTabPaths"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAppLocale } from "@/localization/use-app-locale"
-import { convertKeratometerValue, deriveKeratometerAvgAndCyl, getKeratometerRange, getKeratometerStep, KeratometerUnit } from "@/utils/keratometer-utils"
+import { convertKeratometerValue, deriveKeratometerAvgAndCyl, getKeratometerRange, getKeratometerStep, isKeratometerAvgMismatch, KeratometerUnit } from "@/utils/keratometer-utils"
 
 interface KeratometerContactLensTabProps {
   keratometerContactLensData: KeratometerContactLens;
@@ -102,6 +103,9 @@ export function KeratometerContactLensTab({
     return keratometerContactLensData[eyeField]?.toString() || "";
   };
 
+  const isAvgWrong = (eye: "R" | "L") =>
+    isKeratometerAvgMismatch(getFieldValue(eye, "rh"), getFieldValue(eye, "rv"), getFieldValue(eye, "avg"));
+
   const handleChange = (eye: "R" | "L", field: string, value: string) => {
     if (field === "cyl" || field === "ax") {
       handleAxisChange(eye, field, value);
@@ -142,7 +146,7 @@ export function KeratometerContactLensTab({
 
   return (
     <Card className="w-full examcard pb-4 pt-3">
-      <CardContent className="px-4" style={{ scrollbarWidth: 'none' }}>
+      <CardContent className="px-4" style={{ scrollbarWidth: 'none' }} {...tabPathProps(KERATOMETER_CONTACT_LENS_TAB_PATH)}>
         <div className="space-y-3">
           <div className="relative flex h-6 items-center justify-between">
             <div className="flex-1">
@@ -210,6 +214,7 @@ export function KeratometerContactLensTab({
                     min={min}
                     max={max}
                     key={`r-${key}`}
+                    data-tab-stop={`r-${key}`}
                     eye="R"
                     field={key as "cyl" | "ax"}
                     value={getFieldValue("R", key)}
@@ -226,11 +231,13 @@ export function KeratometerContactLensTab({
                 <FastInput
                   {...colProps}
                   key={`r-${key}`}
+                  data-tab-stop={`r-${key}`}
                   type="number"
                   step={step}
                   min={min}
                   max={max}
                   value={getFieldValue("R", key)}
+                  aria-invalid={key === "avg" && isAvgWrong("R") ? true : undefined}
                   onChange={(val) => handleChange("R", key, val)}
                   disabled={!isEditing}
                   suffix={(key === "rh" || key === "rv") ? unit : undefined}
@@ -268,6 +275,7 @@ export function KeratometerContactLensTab({
                     min={min}
                     max={max}
                     key={`l-${key}`}
+                    data-tab-stop={`l-${key}`}
                     eye="L"
                     field={key as "cyl" | "ax"}
                     value={getFieldValue("L", key)}
@@ -284,11 +292,13 @@ export function KeratometerContactLensTab({
                 <FastInput
                   {...colProps}
                   key={`l-${key}`}
+                  data-tab-stop={`l-${key}`}
                   type="number"
                   step={step}
                   min={min}
                   max={max}
                   value={getFieldValue("L", key)}
+                  aria-invalid={key === "avg" && isAvgWrong("L") ? true : undefined}
                   onChange={(val) => handleChange("L", key, val)}
                   disabled={!isEditing}
                   suffix={(key === "rh" || key === "rv") ? unit : undefined}

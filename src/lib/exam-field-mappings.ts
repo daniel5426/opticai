@@ -329,7 +329,7 @@ export class ExamFieldMapper {
       case 'final-subjective':
         return ['r_sph', 'r_cyl', 'r_ax', 'r_pris', 'r_base', 'r_pr_h', 'r_base_h', 'r_pr_v', 'r_base_v', 'r_va', 'r_j', 'r_pd_close', 'r_pd_far', 'l_sph', 'l_cyl', 'l_ax', 'l_pris', 'l_base', 'l_pr_h', 'l_base_h', 'l_pr_v', 'l_base_v', 'l_va', 'l_j', 'l_pd_close', 'l_pd_far', 'comb_va', 'comb_j', 'comb_pd_close', 'comb_pd_far']
       case 'final-prescription':
-        return ['r_sph', 'r_cyl', 'r_ax', 'r_pris', 'r_base', 'r_va', 'r_ad', 'r_pd_far', 'r_pd_close', 'r_high', 'r_diam', 'l_sph', 'l_cyl', 'l_ax', 'l_pris', 'l_base', 'l_va', 'l_ad', 'l_pd_far', 'l_pd_close', 'l_high', 'l_diam', 'comb_va', 'comb_pd_far', 'comb_pd_close', 'comb_high']
+        return ['r_sph', 'r_cyl', 'r_ax', 'r_pris', 'r_base', 'r_va', 'r_j', 'r_ad', 'r_pd_far', 'r_pd_close', 'r_high', 'r_diam', 'l_sph', 'l_cyl', 'l_ax', 'l_pris', 'l_base', 'l_va', 'l_j', 'l_ad', 'l_pd_far', 'l_pd_close', 'l_high', 'l_diam', 'comb_va', 'comb_j', 'comb_pd_far', 'comb_pd_close', 'comb_high']
       case 'compact-prescription':
         return ['r_sph', 'r_cyl', 'r_ax', 'r_pris', 'r_base', 'r_va', 'r_ad', 'r_pd', 'l_sph', 'l_cyl', 'l_ax', 'l_pris', 'l_base', 'l_va', 'l_ad', 'l_pd', 'comb_va', 'comb_pd']
       case 'addition':
@@ -385,7 +385,7 @@ export class ExamFieldMapper {
       case 'keratometer-contact-lens':
         return ['r_rh', 'r_rv', 'r_avg', 'r_cyl', 'r_ax', 'r_ecc', 'l_rh', 'l_rv', 'l_avg', 'l_cyl', 'l_ax', 'l_ecc']
       case 'contact-lens-exam':
-        return ['r_bc', 'r_oz', 'r_diam', 'r_sph', 'r_cyl', 'r_ax', 'r_read_ad', 'r_dd', 'r_va', 'r_j', 'l_bc', 'l_oz', 'l_diam', 'l_sph', 'l_cyl', 'l_ax', 'l_read_ad', 'l_dd', 'l_va', 'l_j', 'comb_va', 'comb_j']
+        return ['r_type', 'r_model', 'r_bc', 'r_oz', 'r_diam', 'r_sph', 'r_cyl', 'r_ax', 'r_read_ad', 'r_dd', 'r_va', 'r_j', 'l_type', 'l_model', 'l_bc', 'l_oz', 'l_diam', 'l_sph', 'l_cyl', 'l_ax', 'l_read_ad', 'l_dd', 'l_va', 'l_j', 'comb_va', 'comb_j']
       case 'contact-lens-order':
         return ['contact_lens_id', 'clinic_id', 'supply_in_clinic_id', 'order_status', 'advisor', 'deliverer', 'delivery_date', 'priority', 'guaranteed_date', 'approval_date', 'cleaning_solution', 'disinfection_solution', 'rinsing_solution']
       case 'over-refraction':
@@ -457,10 +457,12 @@ export class ExamFieldMapper {
     })
 
     // Compact cards store distance PD as *_pd; full cards use *_pd_far.
+    // The old and new contact lenses cards store the lens type as *_lens_type; the other lens cards use *_type.
     for (const eye of ['r', 'l', 'comb']) {
-      const compact = `${eye}_pd`, distance = `${eye}_pd_far`;
-      if (sourceFields.includes(compact) && targetFields.includes(distance)) mapping[compact] = distance;
-      if (sourceFields.includes(distance) && targetFields.includes(compact)) mapping[distance] = compact;
+      for (const [one, other] of [['pd', 'pd_far'], ['lens_type', 'type']].map(pair => pair.map(field => `${eye}_${field}`))) {
+        if (sourceFields.includes(one) && targetFields.includes(other)) mapping[one] = other;
+        if (sourceFields.includes(other) && targetFields.includes(one)) mapping[other] = one;
+      }
     }
     return mapping
   }

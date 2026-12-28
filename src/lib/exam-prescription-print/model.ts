@@ -141,7 +141,8 @@ function contactColumns(block: Bucket, details: Bucket): PrescriptionColumn[] {
   const lens = (field: string[]) => {
     const values = eyeValues(details, field, toDisplayString);
     const own = eyeValues(block, field, toDisplayString);
-    return { r: values.r || own.r, l: values.l || own.l };
+    // What the prescription card itself names wins over the lens details card.
+    return { r: own.r || values.r, l: own.l || values.l };
   };
   const columns: PrescriptionColumn[] = [
     { key: "bc", label: "BC", ...eyeValues(block, "bc", formatPlainNumber) },

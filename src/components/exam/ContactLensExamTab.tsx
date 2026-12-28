@@ -6,6 +6,7 @@ import { ContactLensExam } from "@/lib/db/schema-interface";
 import { ChevronUp, ChevronDown } from "lucide-react";
 import { EXAM_FIELDS } from "./data/exam-field-definitions";
 import { FastInput, inputSyncManager } from "./shared/OptimizedInputs";
+import { getExamInputGridTemplate } from "@/components/exam/shared/examInputGrid";
 import { usePrescriptionLogic } from "./shared/usePrescriptionLogic";
 import { CylTitle } from "./shared/CylTitle";
 import { useAxisWarning } from "./shared/useAxisWarning";
@@ -13,6 +14,9 @@ import { AxisWarningInput } from "./shared/AxisWarningInput";
 import { ToggleTextNumberInput } from "./shared/ToggleTextNumberInput";
 import { VASelect } from "./shared/VASelect";
 import { NVJSelect } from "./shared/NVJSelect";
+import { LookupSelect } from "@/components/ui/lookup-select";
+import { useAppLocale } from "@/localization/use-app-locale";
+import { useTranslation } from "react-i18next";
 
 const CONTACT_ADD_OPTIONS = ["Low", "Medium", "High"];
 
@@ -27,6 +31,8 @@ interface ContactLensExamTabProps {
   needsMiddleSpacer?: boolean;
   /** In an order: a button beside the title fills the card from the client's earlier orders or exams. */
   prescriptionSource?: OrderPrescriptionSource;
+  /** Lens type and model, in an exam. An order keeps them in its lens details card. */
+  showLens?: boolean;
 }
 
 export function ContactLensExamTab({
@@ -35,7 +41,10 @@ export function ContactLensExamTab({
   isEditing,
   hideEyeLabels = false,
   prescriptionSource,
+  showLens = false,
 }: ContactLensExamTabProps) {
+  const { t } = useTranslation();
+  const { direction } = useAppLocale();
   const [hoveredEye, setHoveredEye] = useState<"R" | "L" | null>(null);
 
   const { fieldWarnings, handleAxisChange, handleAxisBlur } = useAxisWarning(
@@ -54,6 +63,12 @@ export function ContactLensExamTab({
   );
 
   const columns = [
+    ...(showLens
+      ? [
+          { key: "type", ...EXAM_FIELDS.CONTACT_LENS_TYPE, label: t("contactLensDetails.type") },
+          { key: "model", ...EXAM_FIELDS.CONTACT_LENS_MODEL, label: t("contactLensDetails.model") },
+        ]
+      : []),
     { key: "bc", ...EXAM_FIELDS.CONTACT_LENS_BC },
     { key: "oz", ...EXAM_FIELDS.CONTACT_LENS_OZ },
     { key: "diam", ...EXAM_FIELDS.CONTACT_LENS_DIAM },
@@ -121,7 +136,8 @@ export function ContactLensExamTab({
           </div>
 
           <div
-            className={`exam-eye-grid grid ${hideEyeLabels ? "grid-cols-[repeat(9,1fr)]" : "grid-cols-[20px_repeat(9,1fr)]"} items-center gap-2`}
+            className="exam-eye-grid grid items-center gap-2"
+            style={{ gridTemplateColumns: getExamInputGridTemplate(columns, hideEyeLabels) }}
           >
             {!hideEyeLabels && <div></div>}
             {columns.map(({ key, label }) => (
@@ -154,7 +170,19 @@ export function ContactLensExamTab({
             )}
             {columns.map(({ key, step, min, max, ...colProps }) => (
               <div key={`r-${key}`}>
-                {key === "cyl" || key === "ax" ? (
+                {colProps.lookupType ? (
+                  <LookupSelect
+                    disabled={!isEditing}
+                    dir={direction}
+                    ariaLabel={`${colProps.label} R`}
+                    value={getFieldValue("R", key)}
+                    onChange={(val) => handleChange("R", key, val)}
+                    lookupType={colProps.lookupType}
+                    placeholder=""
+                    className="bg-white text-xs"
+                    center={true}
+                  />
+                ) : key === "cyl" || key === "ax" ? (
                   <AxisWarningInput
                     {...colProps}
                     step={step}
@@ -287,7 +315,19 @@ export function ContactLensExamTab({
             )}
             {columns.map(({ key, step, min, max, ...colProps }) => (
               <div key={`l-${key}`}>
-                {key === "cyl" || key === "ax" ? (
+                {colProps.lookupType ? (
+                  <LookupSelect
+                    disabled={!isEditing}
+                    dir={direction}
+                    ariaLabel={`${colProps.label} L`}
+                    value={getFieldValue("L", key)}
+                    onChange={(val) => handleChange("L", key, val)}
+                    lookupType={colProps.lookupType}
+                    placeholder=""
+                    className="bg-white text-xs"
+                    center={true}
+                  />
+                ) : key === "cyl" || key === "ax" ? (
                   <AxisWarningInput
                     {...colProps}
                     step={step}

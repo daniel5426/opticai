@@ -169,9 +169,9 @@ export function withAddition(source: Order, type: AdditionAddType, additions: Ad
   } as unknown as Order;
 }
 
-// The fields an order's prescription card holds, so a fill replaces the whole card.
+// The fields an order's prescription holds, so a fill replaces all of it. The glasses card keeps VA and J without showing them.
 const ORDER_CARD_FIELDS: Record<PrescriptionKind, string[]> = {
-  glasses: [...eyes(["sph", "cyl", "ax", "pris", "base", "ad", "pd_far", "pd_close", "high"]), "comb_pd_far", "comb_pd_close", "comb_high"],
+  glasses: [...eyes(["sph", "cyl", "ax", "pris", "base", "ad", "va", "j", "pd_far", "pd_close", "high"]), "comb_va", "comb_j", "comb_pd_far", "comb_pd_close", "comb_high"],
   contact: [...eyes(["bc", "oz", "diam", "sph", "cyl", "ax", "read_ad", "va", "j"]), "comb_va", "comb_j"],
 };
 // Older prescriptions kept the far PD under these names.
