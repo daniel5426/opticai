@@ -435,7 +435,8 @@ export function SiteHeader({
                       </div>
                       {lastExamDate && (
                         <span
-                          className="bg-muted text-muted-foreground hidden items-center gap-1 rounded-full px-2 py-0.5 text-xs whitespace-nowrap sm:inline-flex"
+                          // Inside an exam the date has arrows to the other exams, so on a narrow screen the tabs get this room.
+                          className={`bg-muted text-muted-foreground hidden items-center gap-1 rounded-full px-2 py-0.5 text-xs whitespace-nowrap ${hasCustomExamInfo ? "2xl:inline-flex" : "sm:inline-flex"}`}
                           title={t("clientLastExam")}
                         >
                           {t("clientLastExam")}:
