@@ -579,7 +579,7 @@ export function ClientDetailsTab({
                 />
               </div>
               <div className="space-y-2">
-                <div className="flex items-baseline justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 [&>label]:mb-0">
                   <ModernLabel>מיקוד</ModernLabel>
                   {showEditableFields && (
                     // Israel Post has no open postal code service, so its own page is the reliable source.
