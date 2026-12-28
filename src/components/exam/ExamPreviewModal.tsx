@@ -55,6 +55,7 @@ const FULL_DATA_NAME = "כל הנתונים";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useAppLocale } from "@/localization/use-app-locale";
 import { LoadError } from "@/components/LoadError";
 
 export function ExamPreviewModal({
@@ -68,6 +69,7 @@ export function ExamPreviewModal({
   onOpenExam,
 }: ExamPreviewModalProps) {
   const { t, i18n } = useTranslation();
+  const { direction } = useAppLocale();
   const queryClient = useQueryClient();
   // The exam asked for last: a slower answer for an earlier one must not replace it.
   const requestedId = useRef<number | null>(null);
@@ -266,7 +268,7 @@ export function ExamPreviewModal({
     () => (
       <div className="flex items-center gap-4">
         {layoutTabs.length > 0 && (
-          <div dir="ltr" className="" style={{ position: "relative" }}>
+          <div dir={direction} className="relative max-w-[40vw] overflow-x-auto whitespace-nowrap" style={{ scrollbarWidth: "none" }}>
             <Tabs
               activeKey={activeInstanceId?.toString() || ""}
               style={{
@@ -331,7 +333,7 @@ export function ExamPreviewModal({
         </div>
       </div>
     ),
-    [layoutTabs, activeInstanceId, onNext, onPrev, hasNext, hasPrev, onOpenExam, t],
+    [layoutTabs, activeInstanceId, onNext, onPrev, hasNext, hasPrev, onOpenExam, t, direction],
   );
 
   // An exam that recorded no dominant eye shows the client's, as the client sidebar does.
