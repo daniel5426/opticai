@@ -128,3 +128,21 @@ test("an exam row is named by its glasses type, then the types its Addition card
   expect(examTypesName("רחוק", {})).toBe("רחוק");
   expect(examTypesName("", {})).toBe("");
 });
+
+it("filling an order from one whose SPH took the addition keeps the record of it", async () => {
+  const { orderCardFill } = await import("@/lib/prescription-sources");
+  const near = { r_sph: 3, r_ad: 2, add_type: "read", sph_add_type: "read", r_sph_far: "1", r_sph_add: "2" };
+  expect(orderCardFill(prescriptionAsOrder(near, "glasses"), "glasses")).toMatchObject({ r_sph: "3", r_ad: "2", sph_add_type: "read", r_sph_far: "1", r_sph_add: "2" });
+  // A source without one clears what the card held.
+  expect(orderCardFill(prescriptionAsOrder({ r_sph: 3 }, "glasses"), "glasses")).toMatchObject({ sph_add_type: "", r_sph_far: "" });
+});
+
+it("a picked source starts a new order as it is, with an exam's near addition inside SPH", async () => {
+  const { asNewOrderSource, orderPrescription, withAddition } = await import("@/lib/prescription-sources");
+  const saved = { r_sph: 3, r_ad: 2, add_type: "read", sph_add_type: "read", r_sph_far: "1", r_sph_add: "2" };
+  expect(orderPrescription(asNewOrderSource(prescriptionAsOrder(saved, "glasses"), "glasses"), "glasses")).toEqual(saved);
+  const picked = withAddition(prescriptionAsOrder({ r_sph: -2, l_sph: -1 }, "glasses"), "read", { read: { r_ad: 1.5, l_ad: 1.5 } });
+  const taken = orderPrescription(asNewOrderSource(picked, "glasses"), "glasses");
+  expect(taken).toMatchObject({ r_sph: -0.5, l_sph: 0.5, r_ad: 1.5, sph_add_type: "read", r_sph_far: "-2" });
+  expect(taken).not.toHaveProperty("__addition_from_exam");
+});

@@ -30,6 +30,7 @@ import {
   ADDITION_ADD_TYPE_LABELS,
   getAdditionAddTypeOptions,
   normalizeAdditionAddType,
+  withoutFoldedAdd,
   type AdditionAddSourceMap,
   type AdditionAddType,
 } from "@/lib/addition-add-sources";
@@ -94,7 +95,7 @@ const PREVIEW_COLUMNS: Record<PrescriptionKind, Array<[string, string, (value: u
 
 /** The prescription a row would fill the card with. */
 function PrescriptionPreview({ kind, source }: { kind: PrescriptionKind; source: Order }) {
-  const values: Record<string, any> = kind === "contact" ? contactOrderLenses(source) : orderPrescription(source, "glasses");
+  const values: Record<string, any> = kind === "contact" ? contactOrderLenses(source) : withoutFoldedAdd(orderPrescription(source, "glasses"));
   const columns = PREVIEW_COLUMNS[kind].filter(([, field]) => ["r", "l"].some((eye) => plain(values[`${eye}_${field}`])));
   const models = kind === "contact" ? (["r", "l"] as const).map((eye) => [values[`${eye}_model`], values[`${eye}_lens_type`]].filter(Boolean).join(" · ")) : [];
   if (!columns.length && !models.some(Boolean)) return <p className="text-muted-foreground text-xs">—</p>;

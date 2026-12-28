@@ -6,6 +6,7 @@ import {
   renderContactOrderPdfHtml,
   renderRegularOrderPdfHtml,
 } from "@/lib/order-docx";
+import { buildOrderForm } from "@/lib/order-docx/order-form";
 import { forceRtlDocxXml } from "@/lib/docx-rtl";
 import { extractTemplatePlaceholders } from "@/lib/order-docx/template-audit";
 
@@ -403,21 +404,45 @@ describe("order-docx print models", () => {
     expect(html).toContain("<h2>הערות</h2>");
   });
 
-  test("an SPH that took the addition is marked +ADD in the SPH heading", () => {
+  test("an SPH that took the addition is marked, and no separate ADD is printed or exported", () => {
     const context = createRegularContext();
     const prescription = (context.order as any).order_data["final-prescription"];
-    Object.assign(prescription, { r_sph: 3.25, r_sph_far: 1.25, r_sph_add: 2, sph_add_type: "read" });
+    Object.assign(prescription, { add_type: "read", sph_add_type: "read", r_sph: 3.25, r_sph_far: "1.25", r_sph_add: "2", r_ad: 2, l_sph: 1, l_sph_far: "-1", l_sph_add: "2", l_ad: 2, comb_pd_far: 61 });
+    const stored = structuredClone(prescription);
 
     const model = buildRegularOrderPrintModel(context);
-    expect(model.sph_with_add).toBe(true);
-    expect(model.r_sph).not.toContain("ADD");
-    expect(renderRegularOrderPdfHtml(model)).toContain("<th>SPH +ADD</th>");
+    expect(model).toMatchObject({ r_add: "", l_add: "", lens_tab_type: "קרוב" });
+    expect(model.r_sph).toContain("3.25");
+    const html = renderRegularOrderPdfHtml(model);
+    expect(html).toContain("<th>SPH +ADD קרוב</th>");
+    expect(html).not.toContain("<th>ADD</th>");
+    expect(html).not.toContain("2.00");
+    // Both the print and the Word export are drawn from this form; its columns stay aligned without ADD.
+    const grid = buildOrderForm("regular", model).blocks.find((block) => block.type === "grid" && block.title === "מרשם") as any;
+    expect(grid.labels).toHaveLength(8);
+    expect(grid.rows.map((row: unknown[]) => row.length)).toEqual([8, 8]);
+    expect(grid.summary.cells).toHaveLength(8);
+    expect(grid.summary.cells[grid.labels.indexOf("PD FAR")]).toBe(model.comb_pd);
+    expect(prescription).toEqual(stored);
 
-    // A hand edit of SPH drops the calculation, and with it the mark.
-    prescription.r_sph = 3;
-    const edited = buildRegularOrderPrintModel(context);
-    expect(edited.sph_with_add).toBe(false);
-    expect(renderRegularOrderPdfHtml(edited)).toContain("<th>SPH</th>");
+    // A hand edit of one SPH drops its calculation: that eye's ADD is its own again, and the other says where its ADD is.
+    prescription.l_sph = 1.5;
+    const mixed = renderRegularOrderPdfHtml(buildRegularOrderPrintModel(context));
+    expect(mixed).toContain("<th>SPH</th>");
+    expect(mixed).toContain("<th>ADD</th>");
+    expect(mixed.match(/כלול ב-SPH/g)).toHaveLength(1);
+    expect(mixed).toContain("2.00");
+  });
+
+  test.each(["bif", "mul", "read"])("an order without a calculation prints its ADD (%s)", (add_type) => {
+    const context = createRegularContext();
+    (context.order as any).order_data["final-prescription"].add_type = add_type;
+    const model = buildRegularOrderPrintModel(context);
+    expect(model.lens_tab_type).toBe("רחוק");
+    const html = renderRegularOrderPdfHtml(model);
+    expect(html).toContain("<th>SPH</th>");
+    expect(html).toContain("<th>ADD</th>");
+    expect(html).toContain("+1.50");
   });
 
   test("buildRegularOrderPrintModel falls back to legacy generic lens fields", () => {

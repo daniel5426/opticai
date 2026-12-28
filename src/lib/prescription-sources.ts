@@ -3,12 +3,15 @@ import { getOrdersByClientId } from "@/lib/db/orders-db";
 import { isProductsOrder } from "@/lib/products-order";
 import type { OpticalExam, Order } from "@/lib/db/schema-interface";
 import {
+  CLEARED_SPH_ADD,
   extractAdditionAddSourcesFromExamPageData,
   isSphAddType,
+  sphAdditionFor,
   sphWithAddition,
   type AdditionAddSourceMap,
   type AdditionAddType,
   normalizeOrderGlassesType,
+  prescriptionAddSource,
   ORDER_GLASSES_TYPE_LABELS,
 } from "@/lib/addition-add-sources";
 import {
@@ -129,6 +132,10 @@ const emptyExamPrescription = (examData: Record<string, any>, kind: Prescription
  */
 export async function loadExamPrescriptions(clientId: number, kind: PrescriptionKind, { includeEmpty = false } = {}): Promise<ExamPrescription[]> {
   const exams = (await getExamsByClientId(clientId)).filter((exam) => exam.id).slice(0, EXAMS_TO_READ);
+  return readExamPrescriptions(exams, kind, includeEmpty);
+}
+
+async function readExamPrescriptions(exams: OpticalExam[], kind: PrescriptionKind, includeEmpty = false): Promise<ExamPrescription[]> {
   const pages = await Promise.all(exams.map((exam) => getExamPageData(exam.id!)));
   return exams.flatMap((exam, index) => {
     const instances: any[] = pages[index]?.instances || [];
@@ -143,6 +150,28 @@ export async function loadExamPrescriptions(clientId: number, kind: Prescription
       typeName: glassesTypeName([...new Set(roles)]),
     }];
   });
+}
+
+/** The client's latest exam that has a prescription of a kind. Usually the newest one, so it is read on its own first. */
+export async function latestExamPrescription(clientId: number, kind: PrescriptionKind): Promise<ExamPrescription | null> {
+  const [newest, ...older] = (await getExamsByClientId(clientId))
+    .filter((exam) => exam.id)
+    .sort((a, b) => String(b.exam_date || "").localeCompare(String(a.exam_date || "")) || b.id! - a.id!)
+    .slice(0, EXAMS_TO_READ);
+  if (!newest) return null;
+  return (await readExamPrescriptions([newest], kind))[0] ?? (await readExamPrescriptions(older, kind))[0] ?? null;
+}
+
+/** A source picked in the list, as a new order takes it: near and intermediate additions from an exam already inside SPH. */
+export function asNewOrderSource(source: Order, kind: PrescriptionKind): Order {
+  if (kind === "contact") return source;
+  const { __addition_from_exam: fromExam, ...prescription } = orderPrescription(source, kind);
+  if (fromExam && isSphAddType(prescription.add_type)) {
+    const patch = sphWithAddition(prescription, prescription.add_type, prescriptionAddSource(prescription), true);
+    // Powers are kept as numbers; the record of the calculation as text, as the order card writes it.
+    if (patch) Object.assign(prescription, patch, ...["r_sph", "l_sph"].filter((field) => patch[field]).map((field) => ({ [field]: Number(patch[field]) })));
+  }
+  return { ...source, order_data: { [EXAM_CARD.glasses]: prescription } } as unknown as Order;
 }
 
 /** An exam's prescription in an order's shape, so a card fills from it the way it fills from an order. */
@@ -188,6 +217,11 @@ export function orderCardFill(source: Order, kind: PrescriptionKind): Record<str
   );
   if (!Object.values(values).some(Boolean)) return null;
   if (kind === "glasses" && filled(block.add_type)) values.add_type = String(block.add_type);
+  // An SPH that already took its addition keeps the record of it, or its ADD would read as one still to be added.
+  if (kind === "glasses") {
+    const folded = (["R", "L"] as const).some((eye) => sphAdditionFor(block, eye));
+    Object.assign(values, CLEARED_SPH_ADD, folded && Object.fromEntries(Object.keys(CLEARED_SPH_ADD).map((field) => [field, filled(block[field]) ? String(block[field]) : ""])));
+  }
   // Near and intermediate glasses from an exam addition carry it in SPH, as an order opened from the exam does.
   if (kind === "glasses" && block.__addition_from_exam && isSphAddType(block.add_type)) {
     const add = (eye: "r" | "l") => (filled(block[`${eye}_ad`]) ? Number(block[`${eye}_ad`]) : undefined);

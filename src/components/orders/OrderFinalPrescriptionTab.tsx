@@ -24,6 +24,7 @@ import { ToggleTextNumberInput } from "@/components/exam/shared/ToggleTextNumber
 import { copyEyeRowFields } from "@/components/exam/shared/copyEyeRowFields";
 import {
   ORDER_GLASSES_TYPE_LABELS,
+  isAddFolded,
   isAdditionAddType,
   isSphAddType,
   normalizeOrderGlassesType,
@@ -104,6 +105,12 @@ export function OrderFinalPrescriptionTab({
     { autoTransposeOnEdit: false },
   );
 
+  // An ADD already inside SPH is not shown beside it. Typing in SPH drops the calculation mid-number, so the
+  // columns wait for the field to be left before they change.
+  const [sphFocused, setSphFocused] = useState(false);
+  const addFolded = useRef(false);
+  if (!sphFocused) addFolded.current = isAddFolded(finalPrescriptionData as Record<string, unknown>);
+
   const columns = [
     { key: "sph", ...EXAM_FIELDS.SPH },
     { key: "cyl", ...EXAM_FIELDS.CYL },
@@ -122,7 +129,10 @@ export function OrderFinalPrescriptionTab({
       suffix: "mm",
       showPlus: false,
     },
-  ];
+  ].filter(({ key }) => key !== "ad" || !addFolded.current);
+
+  const sphFocus = (key: string) =>
+    key === "sph" ? { onFocus: () => setSphFocused(true), onBlur: () => setSphFocused(false) } : {};
 
   const getFieldValue = (eye: "R" | "L" | "C", field: string) => {
     if (eye === "C") {
@@ -233,6 +243,10 @@ export function OrderFinalPrescriptionTab({
           />
         );
       default:
+        // The other eye still has an ADD of its own; this one's is inside its SPH.
+        if (key === "ad" && sphAdditions.some((addition) => addition.eye === eye)) {
+          return <div className="flex h-8 items-center justify-center text-[11px] whitespace-nowrap text-muted-foreground" dir={direction}>{t("orderAddInSph")}</div>;
+        }
         if (key === "cyl" || key === "ax") {
           return (
             <AxisWarningInput
@@ -427,7 +441,7 @@ export function OrderFinalPrescriptionTab({
               </div>
             )}
             {columns.map((col) => (
-              <div key={`r-${col.key}`}>{renderInput("R", col)}</div>
+              <div key={`r-${col.key}`} {...sphFocus(col.key)}>{renderInput("R", col)}</div>
             ))}
 
             {!hideEyeLabels && <div className="flex h-8 items-center justify-center"></div>}
@@ -471,7 +485,7 @@ export function OrderFinalPrescriptionTab({
               </div>
             )}
             {columns.map((col) => (
-              <div key={`l-${col.key}`}>{renderInput("L", col)}</div>
+              <div key={`l-${col.key}`} {...sphFocus(col.key)}>{renderInput("L", col)}</div>
             ))}
           </div>
         </div>

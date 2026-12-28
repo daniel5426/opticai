@@ -24,6 +24,7 @@ import { OrderField } from '@/components/orders/layout/OrderSheet';
 import { lensDetailsMatch } from '@/components/orders/regular/types';
 import { ProductsOrderEntry } from './ProductsOrderEntry';
 import { isProductsOrder, newOrderKind, PRODUCTS_ORDER_TYPE, type NewOrderKind } from '@/lib/products-order';
+import { AddEntryMenu, type OrderOnScreen } from './AddEntryMenu';
 import { OrderGroupPanelSkeleton, OrderGroupTabs, OrderGroupToolbar } from './OrderGroupChrome';
 import { useKeyboardSave } from "@/hooks/shared/useKeyboardSave";
 import { useUnsavedChanges } from '@/hooks/shared/useUnsavedChanges';
@@ -32,9 +33,9 @@ import { useClientSidebar } from '@/contexts/ClientSidebarContext';
 import { useUser } from '@/contexts/UserContext';
 import { getClientById } from '@/lib/db/clients-db';
 import { inputSyncManager } from '@/components/exam/shared/OptimizedInputs';
-import { billingOnlyLines, groupRequest, applySuggestion, applySourcePrice, hasCode, loadOrderGroupCapabilities, maybeStored, onlyPaymentsChanged, refusedLine, setLensBillingLayout, settleLineAmounts, type BillingSourceSlot, type OrderGroup, type GroupEntry, type GroupLineItem, type EntryHandle, type OrderKind } from '@/lib/order-groups';
+import { billingOnlyLines, groupRequest, applySuggestion, applySourcePrice, hasCode, loadOrderGroupCapabilities, maybeStored, onlyPaymentsChanged, refusedLine, setLensBillingLayout, settleLineAmounts, type BillingSourceSlot, type OrderGroup, type GroupEntry, type GroupLineItem, type EntryHandle, type EntrySource, type OrderKind } from '@/lib/order-groups';
 import { continueSave, linesFor, mayFollowLostSave, mergeOrderSave, recoverSave, resendLost, sendSave, type GroupSave, type UnconfirmedSave } from '@/lib/order-save';
-import type { Billing, BillingPayment, Client } from '@/lib/db/schema-interface';
+import type { Billing, BillingPayment, Client, Order } from '@/lib/db/schema-interface';
 import { printOrderGroup } from '@/lib/order-docx/print-order-group';
 import { exportOrderToDocx } from '@/lib/order-docx/export-order-to-docx';
 import { cn } from '@/utils/tailwind';
@@ -46,7 +47,7 @@ import { NotifyClientDialog, type NotifyTarget } from "@/components/client-messa
 import { useClientMessagesEnabled, useLatestOrderMessages } from "@/lib/client-messages";
 
 const readyForPickup=(entry?:GroupEntry)=>(entry?.kind==='contact'?entry.order.order_status:entry?.order.order_data?.details?.order_status)==='ממתין לאיסוף לקוח';
-interface DraftEntry extends GroupEntry { key: string; client: Client }
+interface DraftEntry extends GroupEntry { key: string; client: Client; /** Where an added order takes its prescription from. */ source?: EntrySource }
 type SavedBilling = Pick<OrderGroup,'id'|'revision'|'payer_client_id'|'billing'>&{line_items?:GroupLineItem[]};
 interface Problem { key: string; values?: Record<string, unknown> }
 /** Why a save failed, in words; a refused invoice line is named. */
@@ -96,7 +97,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  const [removed,setRemoved]=useState<number[]>([]);const [snapshots,setSnapshots]=useState<Record<string,string>>({});
  const [editing,setEditing]=useState(props.mode==='new');const [loading,setLoading]=useState(true);const [problem,setProblem]=useState<Problem|null>(null);const [loadFailed,setLoadFailed]=useState(false);
  const billingOpen=clientSidebarOpen&&panelMode==='billing';
- const [pendingKind,setPendingKind]=useState<NewOrderKind|null>(null);const [removing,setRemoving]=useState<DraftEntry|null>(null);
+ const [removing,setRemoving]=useState<DraftEntry|null>(null);
  const [printing,setPrinting]=useState(false);
  const messagesEnabled=useClientMessagesEnabled();const [notifying,setNotifying]=useState<NotifyTarget|null>(null);const latestMessage=useLatestOrderMessages(entries.map(entry=>({kind:entry.kind,id:entry.order.id})));
  const handles=useRef(new Map<string,EntryHandle>());const pendingBaseline=useRef(false);const stateRef=useRef({group,entries,billing,lines,snapshots,payerId});stateRef.current={group,entries,billing,lines,snapshots,payerId};
@@ -198,7 +199,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
   const baseline=billingOf(savedBilling.current);
   setBilling(previous=>recalculateLineBilling(previous,lines,baseline.billing,baseline.lines));
  },[financialLines,loading]);
- const entryWorkspaces=useMemo(()=>new Map(entries.map(entry=>[entry.key,{key:entry.key,kind:entry.kind,record:entry.order,client:entry.client,active:entry.key===active,editing:editing&&!guard.isSaveInFlight,register,onChange,suggest,setPrice,setLensBillingLayout:updateLensBillingLayout,lines,currency:billing.currency}])),[entries,active,editing,guard.isSaveInFlight,register,onChange,suggest,setPrice,updateLensBillingLayout,lines,billing.currency]);
+ const entryWorkspaces=useMemo(()=>new Map(entries.map(entry=>[entry.key,{key:entry.key,kind:entry.kind,record:entry.order,client:entry.client,source:entry.source,active:entry.key===active,editing:editing&&!guard.isSaveInFlight,register,onChange,suggest,setPrice,setLensBillingLayout:updateLensBillingLayout,lines,currency:billing.currency}])),[entries,active,editing,guard.isSaveInFlight,register,onChange,suggest,setPrice,updateLensBillingLayout,lines,billing.currency]);
  const metadata=(entry:DraftEntry)=>{const snapshot=snapshots[entry.key];if(!snapshot)return entry.order;const data=JSON.parse(snapshot);return entry.kind==='regular'?data.formData:data.contactFormData};
  const save=async()=>{
   flushSync(()=>inputSyncManager.flush());if(guard.isSaveInFlight||saveController.busy.current||billingSaveInFlight.current||loading||loadFailed)return;
@@ -244,10 +245,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
   });}catch(reason){if(requestGeneration===loadGeneration.current){const next=saveProblem(reason,billingLines);setProblem(next);toast.error(t(next.key,next.values))}}finally{guard.setIsSaveInFlight(false)}
  };
  useKeyboardSave({enabled:editing&&!loading,isSaving:guard.isSaveInFlight,canSave:editable,onSave:save});
- const addClient=async(clientId:number)=>{
-  const kind=pendingKind;setPendingKind(null);if(!kind)return;
-  try{const client=await getClientById(clientId);if(!client)throw new Error();const key=crypto.randomUUID();setEntries(previous=>[...previous,{key,position:previous.length,...newEntry(kind,client,group?.clinic_id||currentClinic?.id)}]);setActive(key);setEditing(true)}catch{toast.error(t('orderGroupClientMissing'))}
- };
+ const addOrder=(kind:NewOrderKind,client:Client,source?:EntrySource)=>{const key=crypto.randomUUID();setEntries(previous=>[...previous,{key,position:previous.length,...newEntry(kind,client,group?.clinic_id||currentClinic?.id),source}]);setActive(key);setEditing(true)};
  const remove=()=>{if(!removing)return;if(removing.id)setRemoved(previous=>[...previous,removing.id!]);setEntries(previous=>previous.filter(entry=>entry.key!==removing.key));if(active===removing.key)setActive(entries.find(entry=>entry.key!==removing.key)?.key||'');setRemoving(null)};
  // Payments save immediately, so while editing they adjust the draft without touching its other unsaved changes.
  const applyPaymentResult=(value:OrderGroup)=>{
@@ -359,13 +357,21 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  // A products order on its own shows the whole invoice in its page, so it needs no billing panel.
  const soleProducts=entries.length===1&&isProductsOrder(entries[0].order);
 
+ const pageClient=currentClient||entries.find(entry=>entry.client.id===contextClientId)?.client||group?.clients.find(client=>client.id===contextClientId);
+ const orderOnScreen=():OrderOnScreen|null=>{
+  const handle=activeEntry&&handles.current.get(activeEntry.key);
+  if(!handle?.ready||isProductsOrder(activeEntry!.order))return null;
+  flushSync(()=>inputSyncManager.flush());
+  return{kind:activeEntry!.kind,order:handle.serialize().order as Order};
+ };
+
  // The header keeps 'orders' highlighted until the unsaved-changes prompt lets the client tab open.
  const openClientTab=(tab:string)=>{if(tab!=='orders')guard.handleNavigationAttempt(()=>navigate({to:'/clients/$clientId',params:{clientId:String(contextClientId)},search:{tab}}))};
  return <><SiteHeader title={t('clients')} backLink="/clients" clientBackLink={`/clients/${contextClientId}`} examInfo={<span>{t('orderGroupTitle')}</span>} hasUnsavedChanges={guard.hasUnsavedChanges} tabs={{activeTab:'orders',onTabChange:openClientTab}}/>
  <ClientSpaceLayout><div className="relative flex h-full min-h-0 flex-1" dir={direction}>
  <div className={workspaceColumnClassName}>
  <div className="flex shrink-0 items-end gap-3">
- <OrderGroupTabs entries={tabEntries} activeKey={active} editing={editing&&!guard.isSaveInFlight} addDisabled={loading||!editable||guard.isSaveInFlight} direction={direction} onSelect={setActive} onReorder={reorder} onRemove={key=>setRemoving(entries.find(entry=>entry.key===key)||null)} onMetadataChange={(key,patch)=>handles.current.get(key)?.setMetadata(patch as Record<string, unknown>)} onAdd={setPendingKind}/>
+ <OrderGroupTabs entries={tabEntries} activeKey={active} editing={editing&&!guard.isSaveInFlight} direction={direction} onSelect={setActive} onReorder={reorder} onRemove={key=>setRemoving(entries.find(entry=>entry.key===key)||null)} onMetadataChange={(key,patch)=>handles.current.get(key)?.setMetadata(patch as Record<string, unknown>)} addMenu={<AddEntryMenu client={activeEntry?.client||pageClient||undefined} getOnScreen={orderOnScreen} disabled={loading||!editable||guard.isSaveInFlight} direction={direction} onAdd={addOrder}/>}/>
  <SaveStatus hideSaved state={saveController.state==='conflict'?'clean':saveController.state} onRetry={()=>void save()}/><OrderGroupToolbar notify={activeEntry?.order.id?<NotifyClientButton key={activeEntry.key} kind={activeEntry.kind} orderId={activeEntry.order.id} latest={latestMessage(activeEntry.kind,activeEntry.order.id)} variant="outline" size="icon"/>:undefined} direction={direction} printDisabled={!group||!entries.length} printBlockedReason={guard.hasUnsavedChanges?t('orderGroupSaveBeforePrint'):undefined} printing={printing} onPrint={all=>void print(all)} onExportWord={()=>void exportWord()} billingOpen={billingOpen} billingDisabled={loading} onToggleBilling={soleProducts&&!billingOpen?undefined:()=>{if(billingOpen)closeSidebar();else openBillingPanel()}} editing={editing} saving={guard.isSaveInFlight} editDisabled={loading||!editable||(editing&&billingSaving)||loadFailed} onEditOrSave={()=>{if(editing)void save();else setEditing(true)}}/>
  </div>
  <div data-order-surface className={cn(workspaceSurfaceClassName,entries[0]?.key===active&&'rounded-ss-none')} style={{scrollbarWidth:'none'}}>
@@ -381,7 +387,7 @@ function OrderGroupWorkspaceContent(props: OrderDetailPageProps) {
  <BillingTab compact {...billingProps} isEditing={editable} onSaveBilling={saveBilling}/>
  </>,panelHost)}
  </div></ClientSpaceLayout>
- <ClientSelectModal isOpen={pendingKind!==null||payerPicker} onClose={()=>{setPendingKind(null);setPayerPicker(false)}} onClientSelect={id=>{if(payerPicker){setPayerPicker(false);void getClientById(id).then(client=>{if(client){setOtherPayers(previous=>[...previous,client]);void saveBilling(undefined,undefined,id)}}).catch(()=>toast.error(t('orderGroupClientMissing')))}else void addClient(id)}} preferredClient={currentClient||entries.find(entry=>entry.client.id===contextClientId)?.client||group?.clients.find(client=>client.id===contextClientId)}/>
+ <ClientSelectModal isOpen={payerPicker} onClose={()=>setPayerPicker(false)} onClientSelect={id=>{setPayerPicker(false);void getClientById(id).then(client=>{if(client){setOtherPayers(previous=>[...previous,client]);void saveBilling(undefined,undefined,id)}}).catch(()=>toast.error(t('orderGroupClientMissing')))}} preferredClient={pageClient}/>
  <CustomModal isOpen={Boolean(removing)} onClose={()=>setRemoving(null)} onConfirm={remove} title={t('orderGroupRemoveOrder')} description={t('orderGroupRemoveConfirm')} confirmText={t('orderGroupRemoveOrder')} cancelText={t('cancel')} direction={direction}/>
  <NotifyClientDialog target={notifying} onClose={()=>setNotifying(null)}/>
  <UnsavedChangesDialog open={guard.showUnsavedDialog} onConfirm={guard.handleUnsavedConfirm} onCancel={guard.handleUnsavedCancel}/>

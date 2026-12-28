@@ -182,6 +182,21 @@ export function sphAdditionFor(prescription: Record<string, unknown>, eye: "R" |
   return Math.abs(round(far + add) - sph) < 0.001 ? { type, far, add, fromExam: prescription.sph_add_source === "exam" } : null;
 }
 
+/** A prescription as it is shown and printed: without the ADD of an eye whose SPH already took it. The stored values stay. */
+export function withoutFoldedAdd<T extends Record<string, unknown>>(prescription: T): T {
+  const shown: Record<string, unknown> = { ...prescription };
+  EYES.forEach((eye) => {
+    if (sphAdditionFor(prescription, eye === "r" ? "R" : "L")) shown[`${eye}_ad`] = undefined;
+  });
+  return shown as T;
+}
+
+/** Whether SPH took the addition and no eye is left with an ADD of its own, so ADD has nothing to show. */
+export function isAddFolded(prescription: Record<string, unknown>): boolean {
+  const shown = withoutFoldedAdd(prescription);
+  return (["R", "L"] as const).some((eye) => sphAdditionFor(prescription, eye)) && !hasValue(shown.r_ad) && !hasValue(shown.l_ad);
+}
+
 /** The far SPH back in place of an SPH that took an addition, for glasses that do not take one. */
 export function sphWithoutAddition(prescription: Record<string, unknown>): Record<string, string> | null {
   const patch: Record<string, string> = { ...CLEARED_SPH_ADD };

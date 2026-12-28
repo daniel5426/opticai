@@ -1,6 +1,6 @@
 import React, { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Edit, Eye, FileText, Glasses, Loader2, MoreVertical, Package, Plus, Printer, Receipt, Save } from "lucide-react";
+import { Edit, FileText, Loader2, MoreVertical, Printer, Receipt, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { OrderSheetSkeleton } from "@/components/orders/OrderSheetSkeleton";
 import {
@@ -11,7 +11,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { Client } from "@/lib/db/schema-interface";
-import type { NewOrderKind } from "@/lib/products-order";
 import { OrderMetaFields, type OrderMetaValues } from "@/components/orders/OrderMetaStrip";
 import { formatIsoDate } from "@/lib/iso-date";
 import { toast } from "sonner";
@@ -29,13 +28,13 @@ interface OrderGroupTabsProps {
   entries: OrderTabEntry[];
   activeKey: string;
   editing: boolean;
-  addDisabled: boolean;
   direction: "rtl" | "ltr";
   onSelect: (key: string) => void;
   onReorder: (from: string, to: string) => void;
   onRemove: (key: string) => void;
   onMetadataChange: (key: string, patch: Partial<OrderMetaValues>) => void;
-  onAdd: (kind: NewOrderKind) => void;
+  /** The plus after the last tab. */
+  addMenu?: React.ReactNode;
 }
 
 const initialsOf = (client: Client) =>
@@ -45,13 +44,12 @@ export function OrderGroupTabs({
   entries,
   activeKey,
   editing,
-  addDisabled,
   direction,
   onSelect,
   onReorder,
   onRemove,
   onMetadataChange,
-  onAdd,
+  addMenu,
 }: OrderGroupTabsProps) {
   const { t } = useTranslation();
   const tabRefs = useRef(new Map<string, HTMLDivElement>());
@@ -176,34 +174,7 @@ export function OrderGroupTabs({
         })}
         </div>
       </div>
-      <DropdownMenu dir={direction}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            size="icon"
-            variant="ghost"
-            className="mb-1 size-8 shrink-0"
-            disabled={addDisabled}
-            aria-label={t("orderGroupAddOrder")}
-            title={t("orderGroupAddOrder")}
-          >
-            <Plus className="size-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          <DropdownMenuItem onSelect={() => onAdd("regular")}>
-            <Glasses className="size-4" />
-            {t("orderGroupGlasses")}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onAdd("contact")}>
-            <Eye className="size-4" />
-            {t("orderGroupContact")}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onAdd("products")}>
-            <Package className="size-4" />
-            {t("orderGroupProducts")}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {addMenu}
     </div>
   );
 }
