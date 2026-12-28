@@ -584,8 +584,9 @@ export function ClientDetailsTab({
                   {showEditableFields && (
                     // Israel Post has no open postal code service, so its own page is the reliable source.
                     <a href="https://doar.israelpost.co.il/locatezip" target="_blank" rel="noopener noreferrer" tabIndex={-1}
-                      className="text-primary text-xs underline-offset-4 hover:underline">
-                      {t("streetLookup.findPostalCode")}
+                      title={t("streetLookup.findPostalCode")}
+                      className="text-primary truncate text-xs leading-none underline-offset-4 hover:underline">
+                      {t("streetLookup.findShort")}
                     </a>
                   )}
                 </div>
