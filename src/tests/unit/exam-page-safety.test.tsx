@@ -72,6 +72,7 @@ import { NavigationGuardProvider } from '@/contexts/NavigationGuardContext';
 import { createDesktopHistory } from '@/lib/desktop-history';
 import { SaveConflictHost } from '@/components/SaveConflictHost';
 import ExamDetailPage from '@/pages/ExamDetailPage';
+import { fullExamsList } from '@/lib/exam-field-mappings';
 
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 const measured = (data: any) => Object.fromEntries(Object.entries(data || {}).filter(([key, value]) => value !== '' && value != null && !/_id$|^title$/.test(key)));
@@ -539,5 +540,78 @@ describe('an imported OptiTech exam', () => {
     await save();
     expect(measured70('notes-notes-1')).toEqual({ note: 'second' });
     expect(measured70('optitech-examination')).toEqual({ NPCR: '9' });
+  });
+});
+
+describe('every card type reaches the server', () => {
+  const layoutOf = (...cards: Array<[string, string]>) => JSON.stringify({ version: 2, grid: { columns: 24 },
+    items: cards.map(([type, id], y) => ({ id, type, x: 0, y, w: 12 })) });
+  const useLayout = (data: string) => {
+    api.layouts = [{ id: 5, name: 'Layout', layout_data: data, is_group: false, children: [] }];
+    Object.assign(api.exams[7].instances[0], { layout: { id: 5, name: 'Layout', layout_data: data } });
+    api.exams[7].instances[0].instance.layout_data = data;
+  };
+  const reopen = async (id: number) => { cleanup(); await open(`/clients/2/exams/${id}`); };
+  // Cover tests and old refractions keep a card per tab, so their handler is named after the tab.
+  const handlerOf = (type: string) => Object.keys(api.props.detailProps.fieldHandlers).filter(key => key.startsWith(`${type}-c1`)).sort((a, b) => b.length - a.length)[0];
+
+  it.each(fullExamsList)('%s: typed in a new exam, still there after a reload', async type => {
+    useLayout(layoutOf([type, 'c1']));
+    const field = type === 'cover-test' ? 'fv_1' : 'r_sph';
+    await open('/clients/2/exams/new?layoutId=5');
+    const key = handlerOf(type);
+    await change(key, field, '1.25'); await save();
+    expect(api.saves[0].payload.instances[0].exam_data[key]).toMatchObject({ [field]: '1.25' });
+    await reopen(100);
+    expect(api.props.examFormData[key]).toMatchObject({ [field]: '1.25' });
+  });
+
+  it.each(['compact-prescription', 'old-ref'])('%s: typed in an existing exam, then cleared', async type => {
+    useLayout(layoutOf(['objective', 'o1'], [type, 'c1']));
+    await open('/clients/2/exams/7'); await edit();
+    await change(`${type}-c1`, 'r_sph', '-2.00'); await save();
+    expect(serverCard(7, `${type}-c1`)).toEqual({ r_sph: '-2.00' });
+    await reopen(7); await edit();
+    expect(measured(api.props.examFormData[`${type}-c1`])).toEqual({ r_sph: '-2.00' });
+    await change(`${type}-c1`, 'r_sph', ''); await save();
+    expect(serverCard(7, `${type}-c1`)).toEqual({});
+  });
+
+  it.each(['compact-prescription', 'old-ref'])('%s: stored values survive an edit of another card', async type => {
+    useLayout(layoutOf(['objective', 'o1'], [type, 'c1']));
+    api.exams[7].instances[0].exam_data[`${type}-c1`] = { card_instance_id: 'c1', layout_instance_id: 70, r_sph: -3 };
+    await open('/clients/2/exams/7'); await edit();
+    await change('objective-o1', 'r_sph', '-2.00'); await save();
+    expect(serverCard(7)).toMatchObject({ r_sph: '-2.00' });
+    expect(serverCard(7, `${type}-c1`)).toEqual({ r_sph: -3 });
+  });
+
+  it('keeps a compact prescription typed in one layout tab when another tab is added', async () => {
+    const compact = layoutOf(['compact-prescription', 'c1']);
+    useLayout(compact);
+    api.layouts.push({ id: 6, name: 'Second', layout_data: layoutOf(['compact-prescription', 'c2']), is_group: false, children: [] });
+    await open('/clients/2/exams/7'); await edit();
+    await change('compact-prescription-c1', 'r_sph', '-1.00');
+    await act(async () => { await api.layoutMenu.onSelectLayout(6); }); await wait(300);
+    await change('compact-prescription-c2', 'r_sph', '-2.00'); await save();
+    const [first, second] = api.exams[7].instances.map((row: any) => row.exam_data);
+    expect(measured(first['compact-prescription-c1'])).toEqual({ r_sph: '-1.00' });
+    expect(measured(second['compact-prescription-c2'])).toEqual({ r_sph: '-2.00' });
+  });
+
+  it('shows a typed compact prescription in "all data"', async () => {
+    useLayout(layoutOf(['compact-prescription', 'c1']));
+    await open('/clients/2/exams/7'); await edit();
+    await change('compact-prescription-c1', 'r_sph', '-2.00'); await press(/כל הנתונים/);
+    expect(measured(api.props.examFormData['compact-prescription-c1'])).toEqual({ r_sph: '-2.00' });
+  });
+
+  it('saves a prescription pasted into the compact card', async () => {
+    useLayout(layoutOf(['final-prescription', 'f1'], ['compact-prescription', 'c1']));
+    await open('/clients/2/exams/7'); await edit();
+    await change('final-prescription-f1', 'r_sph', '-4.00');
+    await act(async () => { api.props.onCopy({ id: 'f1', type: 'final-prescription' }); });
+    await act(async () => { api.props.onPaste({ id: 'c1', type: 'compact-prescription' }); }); await wait(); await save();
+    expect(serverCard(7, 'compact-prescription-c1')).toMatchObject({ r_sph: '-4.00' });
   });
 });

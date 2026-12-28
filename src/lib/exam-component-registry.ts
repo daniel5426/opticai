@@ -210,6 +210,15 @@ export const examComponentRegistry = new ExamComponentRegistry()
 
 // Register all exam components with UI configuration only
 // Note: Components will be imported dynamically when needed
+// Saving drops cards that are not registered here. To retire a card from the layout editor,
+// set showInLayoutEditor to false: layouts that already contain it still need it saved.
+
+examComponentRegistry.register('old-ref', {
+  name: 'רפרנס ישן',
+  component: () => import('../components/exam/OldRefTab'),
+  order: 1,
+  showInLayoutEditor: false
+})
 
 examComponentRegistry.register('old-refraction', {
   name: 'רפרקציה ישנה',
@@ -251,6 +260,13 @@ examComponentRegistry.register('final-prescription', {
   component: () => import('../components/exam/FinalPrescriptionTab'),
   order: 7,
   showInLayoutEditor: true
+})
+
+examComponentRegistry.register('compact-prescription', {
+  name: 'מרשם קומפקטי',
+  component: () => import('../components/exam/CompactPrescriptionTab'),
+  order: 8,
+  showInLayoutEditor: false
 })
 
 examComponentRegistry.register('retinoscop', {

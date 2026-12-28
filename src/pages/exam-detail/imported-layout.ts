@@ -5,6 +5,10 @@ import { applyOptitechVisionCheckView } from "@/lib/optitech-vision-check";
 import { isDefaultSoftopticSchirmer, softopticGridSlotCardId } from "@/lib/softoptic-exam-tabs";
 import { isNonEmptyComponent, packCardsIntoGridItems, serializeGridLayoutData } from "./utils";
 
+// Stored with an imported exam but not shown in its view: the compact prescription repeats the imported
+// final prescription, and old-ref is a retired card.
+const HIDDEN_IMPORTED_TYPES = new Set(["compact-prescription", "old-ref"]);
+
 /**
  * A layout for exam data that has none of its own (imported SoftOptic/OptiTech exams):
  * a card for every filled component, packed into a grid. The exam page and its quick preview share it.
@@ -70,7 +74,7 @@ export const buildFullDataLayoutDataFromExamData = (
       }
     }
 
-    if (!type || !cardId) return;
+    if (!type || !cardId || HIDDEN_IMPORTED_TYPES.has(type)) return;
     const uniqueKey = `${type}:${cardId}`;
     if (added.has(uniqueKey)) return;
     added.add(uniqueKey);
