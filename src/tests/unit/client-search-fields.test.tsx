@@ -1,5 +1,6 @@
 import React from "react"
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import i18n from "@/localization/i18n"
 import { ClientSearchFields } from "@/components/client-search-fields"
@@ -60,10 +61,11 @@ test("commits the typed fields once after the debounce and follows outside chang
 })
 
 test.each([
-  ["he", "rtl", ["שם משפחה", "שם פרטי", "ת\"ז", "טלפון"]],
-  ["en", "ltr", ["Last name", "First name", "ID number", "Phone"]],
-  ["fr", "ltr", ["Nom", "Prénom", "N° d'identité", "Téléphone"]],
+  ["he", "rtl", ["שם משפחה", "שם פרטי", "טלפון", "ת\"ז"]],
+  ["en", "ltr", ["Last name", "First name", "Phone", "ID number"]],
+  ["fr", "ltr", ["Nom", "Prénom", "Téléphone", "N° d'identité"]],
 ])("shows four labelled fields in the toolbar in %s, each clearable", async (locale, direction, labels) => {
+  vi.useRealTimers()
   await i18n.changeLanguage(locale)
   const onChange = vi.fn()
   const values = { firstName: "", lastName: "לוי", idNumber: "", phone: "" }
@@ -75,6 +77,16 @@ test.each([
   const inputs = within(group).getAllByRole("textbox")
   expect(inputs.map((input) => input.getAttribute("aria-label"))).toEqual(labels)
   expect(inputs[2]).toHaveAttribute("inputmode", "tel")
+  // Tab follows the same order as the screen and the markup, and each field still edits its own key.
+  act(() => inputs[0].focus())
+  for (const next of inputs.slice(1)) {
+    await userEvent.tab()
+    expect(next).toHaveFocus()
+  }
+  fireEvent.change(inputs[2], { target: { value: "050" } })
+  expect(onChange).toHaveBeenLastCalledWith("phone", "050")
+  fireEvent.change(inputs[3], { target: { value: "123" } })
+  expect(onChange).toHaveBeenLastCalledWith("idNumber", "123")
   // The fields come before the free-text search, so they sit at the reading start (right in Hebrew).
   const toolbarInputs = within(container.querySelector("[data-canvas-toolbar]") as HTMLElement).getAllByRole("textbox")
   expect(toolbarInputs).toHaveLength(5)

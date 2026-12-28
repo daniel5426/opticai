@@ -11,8 +11,8 @@ import type { ClientSearchFields as Fields, ClientSearchKey } from "@/lib/client
 const FIELDS: { key: ClientSearchKey; label: string; icon: typeof User; numeric?: boolean; width: string }[] = [
   { key: "lastName", label: "clientSearch.lastName", icon: User, width: "sm:w-[140px]" },
   { key: "firstName", label: "clientSearch.firstName", icon: User, width: "sm:w-[124px]" },
-  { key: "idNumber", label: "clientSearch.nationalId", icon: IdCard, numeric: true, width: "sm:w-[124px]" },
   { key: "phone", label: "clientSearch.phone", icon: Phone, numeric: true, width: "sm:w-[132px]" },
+  { key: "idNumber", label: "clientSearch.nationalId", icon: IdCard, numeric: true, width: "sm:w-[124px]" },
 ]
 
 interface ClientSearchFieldsProps {
@@ -23,7 +23,7 @@ interface ClientSearchFieldsProps {
   layout?: "row" | "grid"
 }
 
-/** Last name, first name, ID number and phone as one compact toolbar group (2×2 on phones). */
+/** Last name, first name, phone and ID number as one compact toolbar group (2×2 on phones). */
 export function ClientSearchFields({ values, onChange, className, layout = "row" }: ClientSearchFieldsProps) {
   const { t } = useTranslation()
   const { direction } = useAppLocale()
