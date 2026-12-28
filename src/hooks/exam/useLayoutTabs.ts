@@ -450,21 +450,19 @@ export function useLayoutTabs({
 
         tempLayoutIdCounterRef.current += 1;
         const tempId = -Date.now() - tempLayoutIdCounterRef.current;
-        setLayoutTabs((prev) => {
-          const base = activate
-            ? prev.map((tab) => ({ ...tab, isActive: false }))
-            : prev;
-          return [
-            ...base,
-            {
-              id: tempId,
-              layout_id: layout.id,
-              name: layout.name || "",
-              layout_data: layout.layout_data || "",
-              isActive: activate,
-            },
-          ];
-        });
+        const added: LayoutTab = {
+          id: tempId,
+          layout_id: layout.id,
+          name: layout.name || "",
+          layout_data: layout.layout_data || "",
+          isActive: activate,
+        };
+        // A second click may come before the next render, and must find this tab.
+        layoutTabsRef.current = [...layoutTabsRef.current, added];
+        setLayoutTabs((prev) => [
+          ...(activate ? prev.map((tab) => ({ ...tab, isActive: false })) : prev),
+          added,
+        ]);
         initializeFormData(tempId, layout.layout_data, activate);
         if (activate) {
           setActiveInstanceId(tempId);

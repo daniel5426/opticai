@@ -189,7 +189,10 @@ export const ExamDetailRoute = createRoute({
   getParentRoute: () => RootRoute,
   path: "/clients/$clientId/exams/$examId",
   component: ExamDetailPage,
-  validateSearch: (search: Record<string, unknown>) => ({ layoutId: typeof search.layoutId === "string" ? search.layoutId : undefined }),
+  // After a refresh the router reads the id from the address as a number.
+  validateSearch: (search: Record<string, unknown>) => ({
+    layoutId: typeof search.layoutId === "string" || typeof search.layoutId === "number" ? String(search.layoutId) : undefined,
+  }),
 });
 
 export const OrderDetailRoute = createRoute({

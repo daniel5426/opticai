@@ -6,7 +6,7 @@ import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } fr
 
 // A server with the real save rules: one token per stored version, a repeated request key returns the first exam.
 const api = vi.hoisted(() => ({ exams: {} as Record<number, any>, keys: {} as Record<string, number>, saves: [] as any[], version: 0,
-  loads: [] as number[], failLoads: false, reply: 'ok' as 'ok' | 'lost' | 'offline' | 'refused', hold: null as null | Promise<void>, holdLoad: null as null | Promise<void>, props: null as any, layoutMenu: null as any, layouts: [] as any[] }));
+  loads: [] as number[], failLoads: false, reply: 'ok' as 'ok' | 'lost' | 'offline' | 'refused', hold: null as null | Promise<void>, holdLoad: null as null | Promise<void>, props: null as any, layoutMenu: null as any, layouts: [] as any[], contactOrders: [] as any[] }));
 
 vi.mock('@/lib/api-client', () => {
   const answer = (exam: any, extra: object) => ({ data: structuredClone({ exam: exam.exam, instances: exam.instances, save_token: exam.save_token, ...extra }) });
@@ -46,10 +46,11 @@ vi.mock('@/lib/api-client', () => {
             layout: { id: item.layout_id, name: 'Layout', layout_data: item.layout_data }, exam_data: item.exam_data });
         }
         stored.save_token = `v${++api.version}`.padEnd(64, '0');
-      } else stored.instances.forEach((row: any) => { keys[payload.instances[0].client_key] = row.instance.id; });
+      } else stored.instances.forEach((row: any, index: number) => { if (payload.instances[index]) keys[payload.instances[index].client_key] = row.instance.id; });
       if (api.reply === 'lost') return { error: 'Failed to fetch', outcomeUnknown: true };
       return answer(stored, { removed_instance_ids: payload.removed_instance_ids, client_keys: keys });
     },
+    getContactLensOrdersByClient: async () => ({ data: api.contactOrders }),
     getExamLayouts: async () => ({ data: api.layouts }),
     getExamLayout: async (id: number) => ({ data: api.layouts.find(layout => layout.id === id) }),
   };
@@ -124,7 +125,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-17T09:00:00'));
   Object.assign(api, { exams: { 7: stored(7, 2, { r_sph: '-1.00', l_sph: '-1.50' }), 8: stored(8, 2, { r_sph: '-8.00' }), 9: stored(9, 4, { r_sph: '-9.00' }) },
-    keys: {}, saves: [], loads: [], version: 0, failLoads: false, reply: 'ok', hold: null, holdLoad: null, props: null, layouts: [{ id: 5, name: 'Layout', layout_data: layoutData, is_group: false, children: [] }] });
+    keys: {}, saves: [], loads: [], version: 0, failLoads: false, reply: 'ok', hold: null, holdLoad: null, contactOrders: [], props: null, layouts: [{ id: 5, name: 'Layout', layout_data: layoutData, is_group: false, children: [] }] });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); kept.clear(); delete (window as any).electronAPI; });
 
@@ -318,6 +319,122 @@ describe('the "all data" view', () => {
     await change('subjective-s1', 'r_sph', '+9.00'); await change('objective-o1', 'l_sph', '-7.00'); await save();
     expect(api.exams[7].instances.map((row: any) => [measured(row.exam_data['objective-o1']).l_sph, measured(row.exam_data['subjective-s1']).r_sph]))
       .toEqual([['-7.00', undefined], [undefined, '+9.00']]);
+  });
+});
+
+describe('adding a layout to an exam that is not saved yet', () => {
+  const card = (type: string, id: string) => JSON.stringify({ version: 2, grid: { columns: 24 }, items: [{ id, type, x: 0, y: 0, w: 12 }] });
+  const add = async (...ids: number[]) => { await act(async () => { await Promise.all(ids.map(id => api.layoutMenu.onSelectLayout(id))); }); await wait(300); };
+  const saved = (id = 100) => api.exams[id].instances.map((row: any) => [row.instance.layout_id, measured(row.exam_data['objective-o1']).r_sph, measured(row.exam_data['subjective-s1']).r_sph]);
+  const tabs = () => screen.getAllByRole('button').filter(item => item.getAttribute('aria-label') === 'מחק לשונית פריסה').length;
+  beforeEach(() => {
+    api.layoutMenu = null;
+    api.layouts.push({ id: 6, name: 'Second', is_group: false, children: [], layout_data: card('subjective', 's1') });
+  });
+
+  it('keeps what was typed before and after it, in one exam, also after a reload', async () => {
+    await open('/clients/2/exams/new?layoutId=5');
+    await change('objective-o1', 'r_sph', '+1.00');
+    await add(6);
+    await change('subjective-s1', 'r_sph', '+2.00');
+    expect(api.saves).toHaveLength(0);
+    await save();
+    expect(api.saves).toHaveLength(1);
+    expect(saved()).toEqual([[5, '+1.00', undefined], [6, undefined, '+2.00']]);
+    expect(api.exams[100].exam.test_name).toBe('Layout');
+    cleanup(); await wait(1_000);
+    await open('/clients/2/exams/100');
+    expect(tabs()).toBe(2);
+    expect(shown()).toContain('+1.00');
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('adds a layout once, however often it is chosen', async () => {
+    await open('/clients/2/exams/new?layoutId=5');
+    await add(6, 6); await add(6); await add(5);
+    expect(tabs()).toBe(2);
+    await save();
+    expect(saved().map(([layout]: any) => layout)).toEqual([5, 6]);
+  });
+
+  it('asks before leaving, and stores nothing when the exam is cancelled', async () => {
+    await open('/clients/2'); await go('/clients/2/exams/new?layoutId=5');
+    await add(6);
+    await go('/clients/2');
+    expect(path()).toBe('/clients/2/exams/new');
+    await press(/עזיבה ללא שמירה/); await wait(300);
+    expect(path()).toBe('/clients/2');
+    expect(api.saves).toHaveLength(0);
+  });
+
+  it('leaves no trace of a layout that was removed again', async () => {
+    await open('/clients/2/exams/new?layoutId=5');
+    await change('objective-o1', 'r_sph', '+1.00');
+    await add(6);
+    await press(/מחק לשונית פריסה/, screen.getAllByRole('button').filter(item => item.getAttribute('aria-label') === 'מחק לשונית פריסה').slice(-1));
+    expect(tabs()).toBe(1);
+    expect(shown()).toContain('+1.00');
+    await save();
+    expect(saved()).toEqual([[5, '+1.00', undefined]]);
+  });
+
+  it.each(['offline', 'refused', 'lost'] as const)('stores one exam with every layout after a failed save (%s), even one added before the retry', async reply => {
+    api.layouts.push({ id: 7, name: 'Third', is_group: false, children: [], layout_data: card('addition', 'a1') });
+    await open('/clients/2/exams/new?layoutId=5');
+    await change('objective-o1', 'r_sph', '+1.00'); await add(6); await change('subjective-s1', 'r_sph', '+2.00');
+    api.reply = reply; await save();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(tabs()).toBe(2);
+    await add(7);
+    api.reply = 'ok'; await save();
+    expect(Object.keys(api.exams)).toHaveLength(4);
+    expect(saved()).toEqual([[5, '+1.00', undefined], [6, undefined, '+2.00'], [7, undefined, undefined]]);
+  });
+
+  it('comes back with its data after a crash', async () => {
+    (window as any).electronAPI = { recovery };
+    await open('/clients/2/exams/new?layoutId=5');
+    await change('objective-o1', 'r_sph', '+1.00'); await add(6); await change('subjective-s1', 'r_sph', '+2.00'); await wait(1_500);
+    await crash();
+    await open('/clients/2/exams/new?layoutId=5');
+    await press(/^\s*שחזור$/); await wait(300);
+    expect(tabs()).toBe(2);
+    await add(6);
+    expect(tabs()).toBe(2);
+    await save();
+    expect(saved()).toEqual([[5, '+1.00', undefined], [6, undefined, '+2.00']]);
+  });
+
+  it('fills the last ordered lenses into an added layout, next to what was typed', async () => {
+    api.contactOrders = [{ id: 1, client_id: 2, order_date: '2026-01-01', order_data: { 'contact-lens-exam': { r_sph: '-3.00', l_sph: '-3.50' } } }];
+    api.layouts.push({ id: 8, name: 'Lenses', is_group: false, children: [], layout_data: card('old-contact-lenses', 'c1') });
+    await open('/clients/2/exams/new?layoutId=5');
+    await change('objective-o1', 'r_sph', '+1.00'); await add(8); await save();
+    expect(measured(api.exams[100].instances[1].exam_data['old-contact-lenses-c1'])).toMatchObject({ r_sph: '-3.00', l_sph: '-3.50' });
+    expect(saved()[0]).toEqual([5, '+1.00', undefined]);
+  });
+
+  it('is unavailable while the exam is being saved', async () => {
+    await open('/clients/2/exams/new?layoutId=5');
+    let finish!: () => void;
+    api.hold = new Promise(resolve => { finish = resolve; });
+    await save();
+    expect(api.layoutMenu.disabled).toBe(true);
+    await add(6);
+    expect(tabs()).toBe(1);
+    api.hold = null; await act(async () => finish()); await wait(300);
+    expect(api.layoutMenu.disabled).toBe(false);
+    await add(6); await save();
+    expect(saved().map(([layout]: any) => layout)).toEqual([5, 6]);
+  });
+
+  it('works from view mode, and is not offered for an OptiTech exam', async () => {
+    await open('/clients/2/exams/7');
+    await add(6); await change('subjective-s1', 'r_sph', '+2.00'); await save();
+    expect(saved(7)).toEqual([[5, '-1.00', undefined], [6, undefined, '+2.00']]);
+    api.layoutMenu = null; api.exams[8].exam.test_name = 'OptiTech Glasses Exam';
+    await go('/clients/2/exams/8');
+    expect(api.layoutMenu).toBeNull();
   });
 });
 
