@@ -10,7 +10,8 @@ logger = logging.getLogger(__name__)
 
 def get_supabase_client():
     supabase_url = getattr(config.settings, 'SUPABASE_URL', None)
-    supabase_key = getattr(config.settings, 'SUPABASE_KEY', None) or getattr(config.settings, 'SUPABASE_ANON_KEY', None)
+    # The bucket is private with no access policies, so the public key is refused where SUPABASE_KEY holds one.
+    supabase_key = getattr(config.settings, 'SUPABASE_SERVICE_ROLE_KEY', None) or getattr(config.settings, 'SUPABASE_KEY', None)
     if not supabase_url or not supabase_key:
         raise Exception("Supabase configuration missing")
     return create_client(supabase_url, supabase_key)
