@@ -1,0 +1,23 @@
+{
+  "en": {
+    "deleteItem": { "title": "Delete item?", "description": "The item will be deleted from the list.", "confirm": "Delete" },
+    "deleteChat": { "title": "Delete conversation?", "description": "The conversation will be deleted.", "confirm": "Delete" },
+    "deleteUser": { "title": "Delete user?", "description": "The user will be deleted.", "confirm": "Delete" },
+    "disableClinic": { "title": "Disable branch?", "description": "The branch will be disabled.", "confirm": "Disable" },
+    "ownRole": { "title": "Change your own role?", "description": "You are about to change your own role. This may limit your access to the system.", "confirm": "Change role" }
+  },
+  "he": {
+    "deleteItem": { "title": "למחוק את הפריט?", "description": "הפריט יימחק מהרשימה.", "confirm": "מחיקה" },
+    "deleteChat": { "title": "למחוק את השיחה?", "description": "השיחה תימחק.", "confirm": "מחיקה" },
+    "deleteUser": { "title": "למחוק את המשתמש?", "description": "המשתמש יימחק.", "confirm": "מחיקה" },
+    "disableClinic": { "title": "להשבית את המרפאה?", "description": "המרפאה תושבת.", "confirm": "השבתה" },
+    "ownRole": { "title": "לשנות את התפקיד שלך?", "description": "אתה עומד לשנות את התפקיד שלך. פעולה זו עלולה להגביל את הגישה שלך למערכת.", "confirm": "שינוי תפקיד" }
+  },
+  "fr": {
+    "deleteItem": { "title": "Supprimer l’élément ?", "description": "L’élément sera supprimé de la liste.", "confirm": "Supprimer" },
+    "deleteChat": { "title": "Supprimer la conversation ?", "description": "La conversation sera supprimée.", "confirm": "Supprimer" },
+    "deleteUser": { "title": "Supprimer l’utilisateur ?", "description": "L’utilisateur sera supprimé.", "confirm": "Supprimer" },
+    "disableClinic": { "title": "Désactiver la succursale ?", "description": "La succursale sera désactivée.", "confirm": "Désactiver" },
+    "ownRole": { "title": "Modifier votre propre rôle ?", "description": "Vous êtes sur le point de modifier votre propre rôle. Votre accès au système pourrait être limité.", "confirm": "Modifier le rôle" }
+  }
+}

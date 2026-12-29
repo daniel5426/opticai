@@ -92,6 +92,12 @@
     "clientAppointmentSaved": "The client and the appointment were created",
     "existingAppointmentSaved": "The appointment was booked for the existing client",
     "clientAppointmentFailed": "Could not create the client and the appointment. Nothing was saved.",
+    "appointmentErrors": {
+      "appointmentTimeRequired": "Choose a date and a time for the appointment.",
+      "signedOut": "Your sign-in has expired, so nothing was saved. Sign in again and save.",
+      "notAllowed": "You do not have permission to save this appointment in this branch. Nothing was saved.",
+      "withCode": "{{message}} (code {{code}})"
+    },
     "clientCreateFailed": "Could not create the client. The details are still in the form.",
     "clientCreated": "Client created",
     "familyLoadFailed": "The family could not be loaded",
@@ -233,6 +239,12 @@
     "clientAppointmentSaved": "הלקוח והתור נוצרו",
     "existingAppointmentSaved": "התור נקבע ללקוח הקיים",
     "clientAppointmentFailed": "לא הצלחנו ליצור את הלקוח ואת התור. לא נשמר דבר.",
+    "appointmentErrors": {
+      "appointmentTimeRequired": "יש לבחור תאריך ושעה לתור.",
+      "signedOut": "פג תוקף ההתחברות, ולכן לא נשמר דבר. התחברו מחדש ושמרו שוב.",
+      "notAllowed": "אין לך הרשאה לשמור את התור בסניף הזה. לא נשמר דבר.",
+      "withCode": "{{message}} (קוד {{code}})"
+    },
     "clientCreateFailed": "לא הצלחנו ליצור את הלקוח. הפרטים עדיין בטופס.",
     "clientCreated": "הלקוח נוצר",
     "familyLoadFailed": "לא הצלחנו לטעון את המשפחה",
@@ -374,6 +386,12 @@
     "clientAppointmentSaved": "Le client et le rendez-vous ont été créés",
     "existingAppointmentSaved": "Le rendez-vous a été pris pour le client existant",
     "clientAppointmentFailed": "Impossible de créer le client et le rendez-vous. Rien n’a été enregistré.",
+    "appointmentErrors": {
+      "appointmentTimeRequired": "Choisissez une date et une heure pour le rendez-vous.",
+      "signedOut": "Votre connexion a expiré, rien n’a été enregistré. Reconnectez-vous puis enregistrez.",
+      "notAllowed": "Vous n’avez pas l’autorisation d’enregistrer ce rendez-vous dans cette succursale. Rien n’a été enregistré.",
+      "withCode": "{{message}} (code {{code}})"
+    },
     "clientCreateFailed": "Impossible de créer le client. Les informations sont toujours dans le formulaire.",
     "clientCreated": "Client créé",
     "familyLoadFailed": "Impossible de charger la famille",

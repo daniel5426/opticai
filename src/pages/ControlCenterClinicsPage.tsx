@@ -1,3 +1,4 @@
+import { askConfirm } from "@/lib/confirm-dialog";
 import React, { useState, useEffect, useRef } from 'react';
 import { SiteHeader } from "@/components/site-header";
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -465,7 +466,7 @@ const ControlCenterClinicsPage: React.FC = () => {
   };
 
   const handleDelete = async (id: number) => {
-    if (confirm("האם אתה בטוח שברצונך להשבית מרפאה זו?")) {
+    if (await askConfirm({ title: t("confirmDialog.disableClinic.title"), description: t("confirmDialog.disableClinic.description"), confirmText: t("confirmDialog.disableClinic.confirm") })) {
       const originalClinics = clinics;
       setClinics(clinics.filter(c => c.id !== id));
       

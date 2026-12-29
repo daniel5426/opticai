@@ -13,6 +13,7 @@ import { authService } from "@/lib/auth/AuthService";
 import { LegacyCopyLocalizer } from "@/localization/legacy-copy-localizer";
 import { PrintPreviewHost } from "@/components/print-preview/PrintPreviewHost";
 import { SaveConflictHost } from "@/components/SaveConflictHost";
+import { ConfirmHost } from "@/components/ConfirmHost";
 import { confirmLeave, hasUnsavedWork } from "@/lib/unsaved-work";
 
 const queryClient = new QueryClient({
@@ -163,6 +164,7 @@ export default function App() {
         <LegacyCopyLocalizer />
         <PrintPreviewHost />
         <SaveConflictHost />
+        <ConfirmHost />
         <Suspense fallback={<Loading label={t("loading")} />}>
           <RouterProvider router={router} />
         </Suspense>

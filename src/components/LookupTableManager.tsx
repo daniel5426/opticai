@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { askConfirm } from "@/lib/confirm-dialog";
 import React, { useState, useEffect } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -47,6 +49,7 @@ export function LookupTableManager({
   onDelete
 }: LookupTableManagerProps) {
   const { direction } = useAppLocale()
+  const { t } = useTranslation()
   const [showModal, setShowModal] = useState(false)
   const [editingItem, setEditingItem] = useState<LookupItem | null>(null)
   const [formData, setFormData] = useState({ name: '' })
@@ -98,7 +101,7 @@ export function LookupTableManager({
   }
 
   const handleDelete = async (id: number) => {
-    if (window.confirm('האם אתה בטוח שברצונך למחוק את הפריט?')) {
+    if (await askConfirm({ title: t('confirmDialog.deleteItem.title'), description: t('confirmDialog.deleteItem.description'), confirmText: t('confirmDialog.deleteItem.confirm') })) {
       try {
         const success = await onDelete(id)
         if (success) {

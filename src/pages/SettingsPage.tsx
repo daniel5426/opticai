@@ -1,3 +1,4 @@
+import { askConfirm } from "@/lib/confirm-dialog";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { START_TOPUP, messagingTopupIdFromSearch } from "@/lib/messaging-topup-return";
 import { TerminalPaymentsTab } from "@/components/settings/TerminalPaymentsTab";
@@ -280,7 +281,7 @@ export default function SettingsPage() {
       return;
     }
 
-    if (window.confirm("האם אתה בטוח שברצונך למחוק את המשתמש?")) {
+    if (await askConfirm({ title: t("confirmDialog.deleteUser.title"), description: t("confirmDialog.deleteUser.description"), confirmText: t("confirmDialog.deleteUser.confirm") })) {
       try {
         const success = await deleteUser(userId);
         if (success) {
