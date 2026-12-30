@@ -1544,6 +1544,9 @@ Index('ix_clinic_data_prune_jobs_clinic_created', ClinicDataPruneJob.clinic_id, 
 Index('ix_exam_layout_instances_exam_id', ExamLayoutInstance.exam_id)
 Index('ix_exam_layout_instances_exam_id_is_active', ExamLayoutInstance.exam_id, ExamLayoutInstance.is_active)
 Index('ix_exam_layout_instances_exam_id_order', ExamLayoutInstance.exam_id, ExamLayoutInstance.order)
+# Deleting a layout looks these up; without them it reads both tables from end to end.
+Index('ix_exam_layout_instances_layout_id', ExamLayoutInstance.layout_id, postgresql_where=ExamLayoutInstance.layout_id.is_not(None))
+Index('ix_appointments_exam_layout_id', Appointment.exam_layout_id, postgresql_where=Appointment.exam_layout_id.is_not(None))
 Index('ix_exam_layouts_clinic_seed_key', ExamLayout.clinic_id, ExamLayout.seed_key, unique=True)
 Index('ix_prescription_search_clinic_id', PrescriptionSearchIndex.clinic_id, PrescriptionSearchIndex.id)
 
