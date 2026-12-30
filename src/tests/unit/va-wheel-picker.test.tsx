@@ -168,10 +168,10 @@ describe("VA wheel on free-text OptiTech cells", () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  test("an empty cell opens on 6/120 and stores nothing on its own", () => {
+  test("an empty cell opens on 6/12 and stores nothing on its own", () => {
     const { onChange, input } = renderField("")
     fireEvent.click(input)
-    expect(screen.getByRole("option", { selected: true }).textContent).toBe("6/120")
+    expect(screen.getByRole("option", { selected: true }).textContent).toBe("6/12")
     fireEvent.keyDown(input, { key: "Tab" })
     expect(onChange).not.toHaveBeenCalled()
   })
@@ -183,10 +183,10 @@ describe("VA wheel on free-text OptiTech cells", () => {
   })
 })
 
-test("an empty VA field opens on 6/120 and stores nothing on its own", () => {
+test("an empty VA field opens on 6/12 and stores nothing on its own", () => {
   const { onChange, trigger } = setup("")
   fireEvent.click(trigger)
-  expect(highlighted()).toBe("6/120")
+  expect(highlighted()).toBe("6/12")
   fireEvent.keyDown(trigger, { key: "Tab" })
   expect(onChange).not.toHaveBeenCalled()
 })
@@ -344,6 +344,37 @@ describe("prism Base wheel", () => {
     expect(field).toHaveTextContent("SIDEWAYS (I)")
     fireEvent.click(field)
     fireEvent.keyDown(field, { key: "Tab" })
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
+describe("clearing a filled field", () => {
+  const fields = [["VA", VASelect, "6/9+2"], ["J", NVJSelect, "J3"]] as const
+
+  test.each(fields)("%s: the X and the Delete key empty it, letters included", (_name, Field, value) => {
+    const onChange = vi.fn()
+    const { rerender } = render(<Field value={value} onChange={onChange} />)
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }))
+    expect(onChange.mock.calls).toEqual([[""]])
+    expect(screen.getByRole("combobox").textContent).toBe("")
+    expect(screen.queryByRole("listbox")).toBeNull()
+
+    rerender(<Field value="" onChange={onChange} />)
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull()
+    rerender(<Field value={value} onChange={onChange} />)
+    fireEvent.click(screen.getByRole("combobox"))
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Delete" })
+    expect(onChange.mock.calls).toEqual([[""], [""]])
+    expect(screen.queryByRole("listbox")).toBeNull()
+  })
+
+  test.each(fields)("%s: Backspace changes nothing and a read-only field has no X", (_name, Field, value) => {
+    const onChange = vi.fn()
+    const { rerender } = render(<Field value={value} onChange={onChange} />)
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Backspace" })
+    rerender(<Field value={value} onChange={onChange} disabled />)
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull()
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Delete" })
     expect(onChange).not.toHaveBeenCalled()
   })
 })

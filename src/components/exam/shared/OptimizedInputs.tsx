@@ -11,6 +11,7 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog";
 import { cn } from "@/utils/tailwind";
+import { ClearValueButton } from "./ClearValueButton";
 import { flushSync } from 'react-dom';
 import { useTranslation } from "react-i18next";
 import { UI_CONFIG } from '@/config/ui-config';
@@ -507,6 +508,8 @@ interface FastSelectProps extends Omit<React.ComponentProps<typeof Select>, 'val
     size?: "default" | "sm" | "xs";
     center?: boolean;
     allowImportedValue?: boolean;
+    /** An X on the filled field, and the Delete key, empty it. */
+    quickClear?: boolean;
     "data-tab-stop"?: string;
 }
 
@@ -523,6 +526,7 @@ export const FastSelect = memo(function FastSelect({
     size = "default",
     center,
     allowImportedValue = false,
+    quickClear = false,
     "data-tab-stop": tabStop,
     ...props
 }: FastSelectProps) {
@@ -540,7 +544,9 @@ export const FastSelect = memo(function FastSelect({
         handleValueChange(next);
     };
 
-    return (
+    const canClear = quickClear && Boolean(localValue) && !props.disabled;
+
+    const select = (
         <Select 
             {...props} 
             clearable={allowImportedValue ? false : props.clearable}
@@ -569,7 +575,13 @@ export const FastSelect = memo(function FastSelect({
                 data-tab-stop={tabStop}
                 data-clinical-nav-item="true"
                 data-clinical-nav-kind="select"
+                hideIcon={canClear}
                 onKeyDown={(event) => {
+                    if (event.key === "Delete" && canClear) {
+                        event.preventDefault();
+                        handleValueChange("");
+                        return;
+                    }
                     if (!isInClinicalNavScope(event.currentTarget)) return;
                     if (event.key === "ArrowRight") {
                         event.preventDefault();
@@ -615,5 +627,12 @@ export const FastSelect = memo(function FastSelect({
                 })}
             </SelectContent>
         </Select>
+    );
+    if (!quickClear) return select;
+    return (
+        <div className="group/clear relative w-full min-w-0">
+            {select}
+            {canClear && <ClearValueButton onClear={() => handleValueChange("")} />}
+        </div>
     );
 });

@@ -284,3 +284,6 @@ export const SECalculationUtils = {
     onChange(`${eyePrefix}_se` as keyof T, se);
   }
 };
+
+/** Where an empty VA field opens. Nothing is stored until a value is chosen. */
+export const VA_START_VALUE = "6/12"
