@@ -401,7 +401,7 @@ export function PersonalProfileTab({
             <div className="flex flex-col items-start gap-2 border-t pt-4">
               <div className="flex items-center justify-start gap-2">
                 <Label htmlFor="sync-subjective" className="cursor-pointer text-start text-sm font-medium">
-                  חבר אוטומטית בין בדיקה סובייקטיבית למרשם סופי
+                  העתק אוטומטית את הבדיקה הסובייקטיבית לכרטיס מרשם סופי משקפיים
                 </Label>
                 <Switch
                   id="sync-subjective"
@@ -410,7 +410,7 @@ export function PersonalProfileTab({
                 />
               </div>
               <p className="w-full text-start text-xs text-muted-foreground">
-                כאשר אפשרות זו פעילה, שינויים בבדיקה הסובייקטיבית יעודכנו אוטומטית במרשם הסופי באותו המפגש.
+                כל שינוי בכרטיס Subjective נרשם גם בכרטיס מרשם סופי משקפיים של אותה בדיקה, ומחליף את מה שכתוב שם באותו שדה. הכרטיס Final Subjective, ה-ADD ופריזמה אנכית לא מתעדכנים.
               </p>
             </div>
 

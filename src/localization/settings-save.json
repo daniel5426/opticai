@@ -70,7 +70,7 @@
         "added_vacation_dates": "Additional days off",
         "va_format": "VA notation",
         "cyl_format": "Cylinder notation",
-        "sync_subjective_to_final_subjective": "Copy subjective to final prescription",
+        "sync_subjective_to_final_subjective": "Copy subjective to the final glasses prescription card",
         "import_order_to_old_refraction_default": "Copy last order to old prescription",
         "clinical_auto_advance_enabled": "Move to the next exam field automatically"
       },
@@ -172,7 +172,7 @@
         "added_vacation_dates": "חופשה נוספת",
         "va_format": "שיטת הצגת חדות ראייה",
         "cyl_format": "שיטת הצגת צילינדר",
-        "sync_subjective_to_final_subjective": "חיבור סובייקטיבית למרשם סופי",
+        "sync_subjective_to_final_subjective": "העתקת סובייקטיבית לכרטיס מרשם סופי משקפיים",
         "import_order_to_old_refraction_default": "ייבוא הזמנה אחרונה למרשם ישן",
         "clinical_auto_advance_enabled": "מעבר אוטומטי בשדות בדיקה"
       },
@@ -274,7 +274,7 @@
         "added_vacation_dates": "Congés supplémentaires",
         "va_format": "Notation de l’acuité",
         "cyl_format": "Notation du cylindre",
-        "sync_subjective_to_final_subjective": "Copie du subjectif vers la prescription finale",
+        "sync_subjective_to_final_subjective": "Copie du subjectif vers la carte Prescription finale de lunettes",
         "import_order_to_old_refraction_default": "Copie de la dernière commande vers l’ancienne prescription",
         "clinical_auto_advance_enabled": "Passage automatique au champ suivant"
       },
