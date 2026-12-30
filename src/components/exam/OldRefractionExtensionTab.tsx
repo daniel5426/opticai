@@ -64,7 +64,7 @@ export function OldRefractionExtensionTab({
     isEditing,
   );
 
-  const { handleManualTranspose, getPowerWarningMessage } = usePrescriptionLogic(
+  const { handleManualTranspose, transposeEye, getPowerWarningMessage } = usePrescriptionLogic(
     oldRefractionExtensionData,
     onOldRefractionExtensionChange,
     isEditing
@@ -168,6 +168,7 @@ export function OldRefractionExtensionTab({
       const warnings = fieldWarnings[eye];
       return (
         <AxisWarningInput
+          onTransposeEye={transposeEye}
           {...finalProps}
           eye={eye}
           field={key}

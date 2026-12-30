@@ -52,7 +52,7 @@ export function CompactPrescriptionTab({
   const dataRef = useRef(data);
   dataRef.current = data;
 
-  const { handleManualTranspose, getPowerWarningMessage } = usePrescriptionLogic(
+  const { handleManualTranspose, transposeEye, getPowerWarningMessage } = usePrescriptionLogic(
     data,
     onChange,
     isEditing
@@ -125,6 +125,7 @@ export function CompactPrescriptionTab({
         if (key === "cyl" || key === "ax") {
           return (
             <AxisWarningInput
+              onTransposeEye={transposeEye}
               {...colProps}
               step={step}
               eye={eye as "R" | "L"}

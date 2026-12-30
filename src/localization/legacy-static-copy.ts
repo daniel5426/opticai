@@ -720,9 +720,9 @@ export const legacyStaticCopy = {
     "en": "Cancelled",
     "fr": "Annulé"
   },
-  "בחירה זו תקבע את פורמט ברירת המחדל של הצילינדר. המערכת תבצע המרה (Transposition) אוטומטית במידת הצורך.": {
-    "en": "This selection will set the default cylinder format. The system will perform a conversion (transposition) automatically if necessary.",
-    "fr": "Cette sélection définira le format de cylindre par défaut. Le système effectuera automatiquement une conversion (transposition) si nécessaire."
+  "החיצים בשדה CYL לא יעברו לסימן השני, והקלדה בסימן השני תציג אזהרה עם אפשרות להמיר את העין. ערך קיים לא משתנה לבד.": {
+    "en": "The arrows in a CYL field stop at 0 instead of crossing to the other sign, and typing the other sign shows a warning with an option to transpose the eye. Existing values never change on their own.",
+    "fr": "Les flèches d'un champ CYL s'arrêtent à 0 sans passer au signe opposé, et la saisie du signe opposé affiche un avertissement avec la possibilité de transposer l'œil. Les valeurs existantes ne changent jamais d'elles-mêmes."
   },
   "בחירה זו תקבע כיצד יוצגו ערכי חדות הראייה בכל טבלאות הבדיקה.": {
     "en": "This selection will determine how the visual acuity values ​​will be displayed in all test tables.",

@@ -36,7 +36,7 @@ export function OldContactLensesTab({ data, onChange, isEditing, hideEyeLabels =
   const dataRef = useRef(data);
   dataRef.current = data;
 
-  const { handleManualTranspose, getPowerWarningMessage } = usePrescriptionLogic(
+  const { handleManualTranspose, transposeEye, getPowerWarningMessage } = usePrescriptionLogic(
     data,
     onChange,
     isEditing
@@ -134,6 +134,8 @@ export function OldContactLensesTab({ data, onChange, isEditing, hideEyeLabels =
                 <div key={`r-${key}`}>
                   {(key === 'cyl' || key === 'ax') ? (
                     <AxisWarningInput
+                      onTransposeEye={transposeEye}
+                      cylSignRule="contact-lens"
                       {...colProps}
                       eye="R"
                       field={key as "cyl" | "ax"}
@@ -245,6 +247,8 @@ export function OldContactLensesTab({ data, onChange, isEditing, hideEyeLabels =
                 <div key={`l-${key}`}>
                   {(key === 'cyl' || key === 'ax') ? (
                     <AxisWarningInput
+                      onTransposeEye={transposeEye}
+                      cylSignRule="contact-lens"
                       {...colProps}
                       eye="L"
                       field={key as "cyl" | "ax"}

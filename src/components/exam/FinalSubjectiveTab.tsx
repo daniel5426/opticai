@@ -49,7 +49,7 @@ export function FinalSubjectiveTab({
   const dataRef = useRef(finalSubjectiveData);
   dataRef.current = finalSubjectiveData;
 
-  const { handleManualTranspose, getPowerWarningMessage } = usePrescriptionLogic(
+  const { handleManualTranspose, transposeEye, getPowerWarningMessage } = usePrescriptionLogic(
     finalSubjectiveData,
     onFinalSubjectiveChange,
     isEditing
@@ -179,6 +179,7 @@ export function FinalSubjectiveTab({
           const eyeWarnings = fieldWarnings[eye as "R" | "L"];
           return (
             <AxisWarningInput
+              onTransposeEye={transposeEye}
               {...pdProps}
               eye={eye as "R" | "L"}
               field={key as "cyl" | "ax"}

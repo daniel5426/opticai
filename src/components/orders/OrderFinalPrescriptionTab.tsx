@@ -98,7 +98,7 @@ export function OrderFinalPrescriptionTab({
   const dataRef = useRef(finalPrescriptionData);
   dataRef.current = finalPrescriptionData;
 
-  const { handleManualTranspose } = usePrescriptionLogic(
+  const { handleManualTranspose, transposeEye } = usePrescriptionLogic(
     finalPrescriptionData,
     onFinalPrescriptionChange,
     isEditing,
@@ -254,6 +254,7 @@ export function OrderFinalPrescriptionTab({
         if (key === "cyl" || key === "ax") {
           return (
             <AxisWarningInput
+              onTransposeEye={transposeEye}
               {...colProps}
               step={step}
               eye={eye}

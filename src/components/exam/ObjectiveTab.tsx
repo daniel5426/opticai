@@ -40,7 +40,7 @@ export function ObjectiveTab({
   const dataRef = useRef(objectiveData);
   dataRef.current = objectiveData;
 
-  const { handleManualTranspose, getPowerWarningMessage } = usePrescriptionLogic(
+  const { handleManualTranspose, transposeEye, getPowerWarningMessage } = usePrescriptionLogic(
     objectiveData,
     onObjectiveChange,
     isEditing
@@ -130,6 +130,7 @@ export function ObjectiveTab({
                 const eyeWarnings = fieldWarnings.R;
                 return (
                   <AxisWarningInput
+                    onTransposeEye={transposeEye}
                     {...inputProps}
                     key={`r-${key}`}
                     data-tab-stop={`r-${key}`}
@@ -212,6 +213,7 @@ export function ObjectiveTab({
                 const eyeWarnings = fieldWarnings.L;
                 return (
                   <AxisWarningInput
+                    onTransposeEye={transposeEye}
                     {...inputProps}
                     key={`l-${key}`}
                     data-tab-stop={`l-${key}`}

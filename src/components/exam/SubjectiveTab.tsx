@@ -55,7 +55,7 @@ export const SubjectiveTab = React.memo(function SubjectiveTab({
   const dataRef = useRef(subjectiveData);
   dataRef.current = subjectiveData;
 
-  const { handleManualTranspose, getPowerWarningMessage } = usePrescriptionLogic(
+  const { handleManualTranspose, transposeEye, getPowerWarningMessage } = usePrescriptionLogic(
     subjectiveData,
     onSubjectiveChange,
     isEditing
@@ -177,6 +177,7 @@ export const SubjectiveTab = React.memo(function SubjectiveTab({
               <div key={`r-${key}`}>
                 {(key === 'cyl' || key === 'ax') ? (
                   <AxisWarningInput
+                    onTransposeEye={transposeEye}
                     {...colProps}
                     eye="R"
                     field={key as "cyl" | "ax"}
@@ -290,6 +291,7 @@ export const SubjectiveTab = React.memo(function SubjectiveTab({
               <div key={`l-${key}`}>
                 {(key === 'cyl' || key === 'ax') ? (
                   <AxisWarningInput
+                    onTransposeEye={transposeEye}
                     {...colProps}
                     eye="L"
                     field={key as "cyl" | "ax"}

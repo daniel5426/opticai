@@ -110,9 +110,9 @@ describe("after the first step", () => {
   }
 
   test.each([
-    ["minus", ["-0.25", "0.00", "+0.25", "+0.50"], "ArrowUp"],
+    ["minus", ["-0.25", "0.00", "0.00", "0.00"], "ArrowUp"],
     ["minus", ["-0.25", "-0.50", "-0.75"], "ArrowDown"],
-    ["plus", ["+0.25", "0.00", "-0.25", "-0.50"], "ArrowDown"],
+    ["plus", ["+0.25", "0.00", "0.00", "0.00"], "ArrowDown"],
     ["plus", ["+0.25", "+0.50", "+0.75"], "ArrowUp"],
   ])("%s: steps on through %j", (notation, values, key) => {
     const { press } = setup(notation)

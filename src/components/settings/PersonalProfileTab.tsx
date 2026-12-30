@@ -394,7 +394,7 @@ export function PersonalProfileTab({
                 </SelectContent>
               </Select>
               <p className="mt-1 text-start text-xs text-muted-foreground">
-                בחירה זו תקבע את פורמט ברירת המחדל של הצילינדר. המערכת תבצע המרה (Transposition) אוטומטית במידת הצורך.
+                החיצים בשדה CYL לא יעברו לסימן השני, והקלדה בסימן השני תציג אזהרה עם אפשרות להמיר את העין. ערך קיים לא משתנה לבד.
               </p>
             </div>
 
