@@ -1,8 +1,9 @@
-import React, { useCallback, useId, useRef, useState } from "react"
+import React, { useCallback, useId, useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/utils/tailwind"
 import { NV_J_VALUES, VA_METER_VALUES, VA_START_VALUE, sortVAOptions } from "../data/exam-constants"
 import { useQuickPick } from "@/lib/quick-pick-preference"
+import { ClearValueButton } from "./ClearValueButton"
 import { VAWheelPicker } from "./VAWheelPicker"
 
 const MODIFIER_REGEX = /([+-]\d*)$/
@@ -75,6 +76,10 @@ export function VAWheelField({ kind = "va", disabled = false, className, childre
   const movedRef = useRef(false)
 
   const input = () => anchorRef.current?.querySelector("input") ?? null
+  // The text lives in the wrapped input, which may be ahead of the saved value.
+  const [filled, setFilled] = useState(false)
+  const readFilled = () => setFilled(Boolean(input()?.value))
+  useLayoutEffect(readFilled)
 
   const moveHighlight = useCallback((next: number) => {
     const clamped = Math.max(0, Math.min(wheel.options.length - 1, next))
@@ -141,11 +146,21 @@ export function VAWheelField({ kind = "va", disabled = false, className, childre
       ref={anchorRef}
       data-slot="va-wheel-field"
       data-open={open ? "" : undefined}
-      className={cn("relative w-full min-w-0", className)}
+      className={cn("group/clear relative w-full min-w-0", className)}
+      onInput={readFilled}
       onClick={openWheel}
       onKeyDownCapture={handleKeyDownCapture}
     >
       {children}
+      {filled && !disabled && (
+        <ClearValueButton
+          onClear={() => {
+            setOpen(false)
+            const field = input()
+            if (field) setInputValue(field, "")
+          }}
+        />
+      )}
       {open && anchorRef.current && (
         <VAWheelPicker
           anchor={anchorRef.current}

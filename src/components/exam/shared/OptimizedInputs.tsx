@@ -11,9 +11,10 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog";
 import { cn } from "@/utils/tailwind";
-import { ClearValueButton } from "./ClearValueButton";
+import { ClearableField, arrowSide } from "./ClearValueButton";
 import { flushSync } from 'react-dom';
 import { useTranslation } from "react-i18next";
+import { useAppLocale } from "@/localization/use-app-locale";
 import { UI_CONFIG } from '@/config/ui-config';
 import { useUser } from "@/contexts/UserContext";
 import { inputSyncManager } from "@/lib/input-sync-manager";
@@ -508,8 +509,6 @@ interface FastSelectProps extends Omit<React.ComponentProps<typeof Select>, 'val
     size?: "default" | "sm" | "xs";
     center?: boolean;
     allowImportedValue?: boolean;
-    /** An X on the filled field, and the Delete key, empty it. */
-    quickClear?: boolean;
     "data-tab-stop"?: string;
 }
 
@@ -526,11 +525,11 @@ export const FastSelect = memo(function FastSelect({
     size = "default",
     center,
     allowImportedValue = false,
-    quickClear = false,
     "data-tab-stop": tabStop,
     ...props
 }: FastSelectProps) {
     const { t } = useTranslation();
+    const { direction } = useAppLocale();
     const { localValue, handleValueChange } = useOptimizedSelect(value, onChange, debounceMs);
     const [open, setOpen] = useState(false);
     const knownValues = options.map((opt) => typeof opt === "string" ? opt : opt.value);
@@ -544,6 +543,8 @@ export const FastSelect = memo(function FastSelect({
         handleValueChange(next);
     };
 
+    // An X on the filled field, and the Delete key, empty it.
+    const quickClear = props.clearable !== false;
     const canClear = quickClear && Boolean(localValue) && !props.disabled;
 
     const select = (
@@ -577,11 +578,6 @@ export const FastSelect = memo(function FastSelect({
                 data-clinical-nav-kind="select"
                 hideIcon={canClear}
                 onKeyDown={(event) => {
-                    if (event.key === "Delete" && canClear) {
-                        event.preventDefault();
-                        handleValueChange("");
-                        return;
-                    }
                     if (!isInClinicalNavScope(event.currentTarget)) return;
                     if (event.key === "ArrowRight") {
                         event.preventDefault();
@@ -630,9 +626,15 @@ export const FastSelect = memo(function FastSelect({
     );
     if (!quickClear) return select;
     return (
-        <div className="group/clear relative w-full min-w-0">
+        <ClearableField
+            filled={canClear}
+            onClear={() => {
+                setOpen(false);
+                handleValueChange("");
+            }}
+            buttonClassName={center ? undefined : arrowSide(direction)}
+        >
             {select}
-            {canClear && <ClearValueButton onClear={() => handleValueChange("")} />}
-        </div>
+        </ClearableField>
     );
 });

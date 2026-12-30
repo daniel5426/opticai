@@ -35,7 +35,6 @@ export const NVJSelect = memo(function NVJSelect({
         disabled={disabled}
         options={NV_J_VALUES}
         allowImportedValue
-        quickClear
         size="xs"
         triggerClassName={`h-8 text-xs w-full ${className}`}
         center={EXAM_FIELDS.J.center}

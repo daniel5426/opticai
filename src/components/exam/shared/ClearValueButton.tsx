@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next"
 import { cn } from "@/utils/tailwind"
 
 /**
- * A small X over the start of a filled VA or J field, shown while the field is
+ * A small X over the edge of a filled choose-from-a-list field, shown while the field is
  * hovered or focused. Its parent needs `group/clear relative`.
  */
 export function ClearValueButton({ onClear, className }: { onClear: () => void; className?: string }) {
@@ -31,4 +31,41 @@ export function ClearValueButton({ onClear, className }: { onClear: () => void; 
       <XIcon aria-hidden className="size-3" />
     </button>
   )
+}
+
+/** Gives a list field the X, and empties it with the Delete key. */
+export function ClearableField({
+  filled,
+  disabled = false,
+  onClear,
+  className,
+  buttonClassName,
+  children,
+}: {
+  filled: boolean
+  disabled?: boolean
+  onClear: () => void
+  className?: string
+  buttonClassName?: string
+  children: React.ReactNode
+}) {
+  const canClear = filled && !disabled
+  return (
+    <div
+      className={cn("group/clear relative w-full min-w-0", className)}
+      onKeyDown={(event) => {
+        if (event.key !== "Delete" || event.defaultPrevented || !canClear) return
+        event.preventDefault()
+        onClear()
+      }}
+    >
+      {children}
+      {canClear && <ClearValueButton onClear={onClear} className={buttonClassName} />}
+    </div>
+  )
+}
+
+/** Where the X stands in a field whose text starts at the edge: in the arrow's place, on the other side. */
+export function arrowSide(direction: string) {
+  return direction === "rtl" ? "w-6" : "left-auto right-0 w-6 rounded-l-none rounded-r-md"
 }

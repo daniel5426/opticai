@@ -4,6 +4,7 @@ import { cn } from "@/utils/tailwind"
 import { BASE_VALUES } from "../data/exam-constants"
 import { EXAM_FIELDS } from "../data/exam-field-definitions"
 import { useQuickPick } from "@/lib/quick-pick-preference"
+import { ClearableField } from "./ClearValueButton"
 import { FastSelect } from "./OptimizedInputs"
 import { WheelSelect } from "./WheelSelect"
 
@@ -48,25 +49,29 @@ export const BaseSelect = memo(function BaseSelect({
     )
   }
 
+  const change = (next: string) => {
+    setLocalValue(next)
+    onChange?.(next)
+  }
+
   return (
-    <WheelSelect
-      value={localValue}
-      options={BASE_VALUES}
-      startValue="IN"
-      label={label ?? t("vaPicker.baseLabel")}
-      clearLabel={t("vaPicker.clear")}
-      placeholder={placeholder}
-      disabled={disabled}
-      compact
-      onSelect={(next) => {
-        setLocalValue(next)
-        onChange?.(next)
-      }}
-      className={cn(
-        "h-8 border border-transparent text-xs focus-visible:border-ring data-[state=open]:border-ring",
-        disabled ? "!bg-accent/50 dark:!bg-accent/50" : "bg-field dark:bg-field",
-        className,
-      )}
-    />
+    <ClearableField filled={Boolean(localValue)} disabled={disabled} onClear={() => change("")}>
+      <WheelSelect
+        value={localValue}
+        options={BASE_VALUES}
+        startValue="IN"
+        label={label ?? t("vaPicker.baseLabel")}
+        clearLabel={t("vaPicker.clear")}
+        placeholder={placeholder}
+        disabled={disabled}
+        compact
+        onSelect={change}
+        className={cn(
+          "h-8 border border-transparent text-xs focus-visible:border-ring data-[state=open]:border-ring",
+          disabled ? "!bg-accent/50 dark:!bg-accent/50" : "bg-field dark:bg-field",
+          className,
+        )}
+      />
+    </ClearableField>
   )
 })
