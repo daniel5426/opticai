@@ -220,6 +220,12 @@ export const PDCalculationUtils = {
     const lField = `l_${field}` as keyof T;
 
     if (eye === "C") {
+      // Leaving the field sends its number as displayed ("60.0" for 60). That is not a change, and must not split
+      // two different eyes evenly.
+      const sum = parseFloat(finalValue);
+      const same = (other: number) => Math.abs(sum - other) < 0.001;
+      if (same(parseFloat(data[combField])) && same(getRValue(data, field) + getLValue(data, field))) return;
+
       // Update combined field first
       onChange(combField, finalValue);
 

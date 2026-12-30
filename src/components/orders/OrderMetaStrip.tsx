@@ -9,6 +9,7 @@ import { OrderField, OrderSegmented } from "./layout/OrderSheet";
 import { clientFullName } from "@/lib/client-name";
 import { importedOrderName } from "@/lib/opticplus-cards";
 import { isProductsOrder } from "@/lib/products-order";
+import { OrderTabStopsContext } from "@/lib/order-tab-stops";
 
 export interface OrderMetaValues {
   type?: string;
@@ -86,6 +87,7 @@ export function OrderMetaFields({ values, editing, onChange, className }: OrderM
   const products = isProductsOrder(values);
 
   return (
+    <OrderTabStopsContext.Provider value>
     <div className={cn("grid gap-3", className)} dir={direction}>
         {!products && <OrderField label={t("orderWorkspace.orderType")}>
           <LookupSelect
@@ -134,5 +136,6 @@ export function OrderMetaFields({ values, editing, onChange, className }: OrderM
           />
         </OrderField></>}
     </div>
+    </OrderTabStopsContext.Provider>
   );
 }

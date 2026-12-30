@@ -51,6 +51,23 @@ function getOrderedItems(scope: Element) {
     });
 }
 
+/** In an order, going on after a field is completed follows Tab. Exams go on to the next field on screen. */
+const TAB_ORDER_SCOPE = '[data-clinical-nav-order="tab"]';
+const TAB_FIELD_SELECTOR = `input, textarea, [role="combobox"], ${ITEM_SELECTOR}`;
+
+function focusNextTabField(current: Element, scope: Element) {
+  const next = Array.from(scope.querySelectorAll(TAB_FIELD_SELECTOR)).find(
+    (element) =>
+      isEnabledNavItem(element) &&
+      element.tabIndex >= 0 &&
+      Boolean(current.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING),
+  ) as HTMLElement | undefined;
+  if (!next) return false;
+  next.focus();
+  if (next instanceof HTMLInputElement && next.value) next.select();
+  return true;
+}
+
 export function isInClinicalNavScope(element: Element | null) {
   return Boolean(getScope(element));
 }
@@ -110,6 +127,8 @@ export function focusTabPathNeighbor(current: Element, direction: NavigationDire
 
 /** Goes on after a field is completed: along the card's Tab path when it has one, else to the next field on screen. */
 export function advanceClinicalNav(current: Element) {
+  const tabScope = current.closest(TAB_ORDER_SCOPE);
+  if (tabScope) return focusNextTabField(current, tabScope);
   if (focusTabPathNeighbor(current, "next")) return true;
   return focusClinicalNavSibling(getTabPath(current) ? (document.activeElement ?? current) : current, "next");
 }
@@ -138,6 +157,11 @@ export function normalizeClinicalNumberInput(input: HTMLInputElement) {
     return { value: input.value, shouldAdvance: false };
   }
   if (input.dataset.clinicalNavKind !== "number") {
+    return { value: input.value, shouldAdvance: false };
+  }
+
+  // An order field without a maximum (frame size, quantity) can take any number of digits, so it is never full.
+  if (!input.max && input.closest(TAB_ORDER_SCOPE)) {
     return { value: input.value, shouldAdvance: false };
   }
 

@@ -228,6 +228,8 @@ export function InventoryCatalogCombobox({
             size="icon"
             className={cn("absolute end-0 top-0 h-full w-7 hover:bg-transparent", showClear && clearableField.arrow)}
             onClick={toggleDropdown}
+            // The list opens as soon as the field is reached, so Tab goes on to the next field.
+            tabIndex={-1}
             disabled={disabled}
             aria-label={t("orderWorkspace.openOptions", {label: lookupLabel})}
           >

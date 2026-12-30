@@ -13,6 +13,8 @@ import { useAxisWarning } from "./shared/useAxisWarning";
 import { AxisWarningInput } from "./shared/AxisWarningInput";
 import { ToggleTextNumberInput } from "./shared/ToggleTextNumberInput";
 import { VASelect } from "./shared/VASelect";
+import { cn } from "@/utils/tailwind";
+import { useInOrderTabStops } from "@/lib/order-tab-stops";
 import { NVJSelect } from "./shared/NVJSelect";
 import { LookupSelect } from "@/components/ui/lookup-select";
 import { useAppLocale } from "@/localization/use-app-locale";
@@ -119,6 +121,32 @@ export function ContactLensExamTab({
       );
     });
   };
+
+  // Drawn between the eyes. In an order, Tab reaches it after both of them.
+  const eyesFirst = useInOrderTabStops();
+  const combinedRowClass = eyesFirst ? "row-start-3" : undefined;
+  const combinedRow = (
+    <>
+      {!hideEyeLabels && <div className={cn("h-8", combinedRowClass)} />}
+      {columns.map(({ key }) => (
+        <div key={`combined-${key}`} className={cn("grid h-8 items-center", combinedRowClass)}>
+          {key === "va" ? (
+            <VASelect
+              value={getFieldValue("C", key)}
+              onChange={(val) => handleChange("C", key, val)}
+              disabled={!isEditing}
+            />
+          ) : key === "j" ? (
+            <NVJSelect
+              value={getFieldValue("C", key)}
+              onChange={(val) => handleChange("C", key, val)}
+              disabled={!isEditing}
+            />
+          ) : null}
+        </div>
+      ))}
+    </>
+  );
 
   return (
     <Card className="examcard w-full pt-3 pb-4" dir="ltr">
@@ -281,24 +309,7 @@ export function ContactLensExamTab({
               </div>
             ))}
 
-            {!hideEyeLabels && <div className="h-8" />}
-            {columns.map(({ key }) => (
-              <div key={`combined-${key}`} className="grid h-8 items-center">
-                {key === "va" ? (
-                  <VASelect
-                    value={getFieldValue("C", key)}
-                    onChange={(val) => handleChange("C", key, val)}
-                    disabled={!isEditing}
-                  />
-                ) : key === "j" ? (
-                  <NVJSelect
-                    value={getFieldValue("C", key)}
-                    onChange={(val) => handleChange("C", key, val)}
-                    disabled={!isEditing}
-                  />
-                ) : null}
-              </div>
-            ))}
+            {!eyesFirst && combinedRow}
 
             {!hideEyeLabels && (
               <div className="flex items-center justify-center">
@@ -425,6 +436,7 @@ export function ContactLensExamTab({
                 )}
               </div>
             ))}
+            {eyesFirst && combinedRow}
           </div>
         </div>
       </CardContent>

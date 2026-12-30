@@ -2,19 +2,22 @@ import React from "react";
 import * as ToggleGroupPrimitive from "@radix-ui/react-toggle-group";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/utils/tailwind";
+import { OrderTabStopsContext } from "@/lib/order-tab-stops";
 
 export const OrderSheet = ({
   className,
   children,
   ...props
 }: React.ComponentProps<"div">) => (
-  <div
-    data-order-sheet
-    className={cn("bg-card flex flex-col [&>*+*]:border-t [&>*+*]:border-border", className)}
-    {...props}
-  >
-    {children}
-  </div>
+  <OrderTabStopsContext.Provider value>
+    <div
+      data-order-sheet
+      className={cn("bg-card flex flex-col [&>*+*]:border-t [&>*+*]:border-border", className)}
+      {...props}
+    >
+      {children}
+    </div>
+  </OrderTabStopsContext.Provider>
 );
 
 export const OrderSheetRow = ({
