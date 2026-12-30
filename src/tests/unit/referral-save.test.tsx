@@ -9,13 +9,13 @@ import { latestOldPrescription } from '@/lib/old-refraction-source';
 import { ApiError } from '@/lib/api-error';
 import { registerConflictDialog } from '@/lib/save-conflicts';
 
-const route = vi.hoisted(() => ({ clientId: '1', referralId: '10', navigate: vi.fn() }));
+const route = vi.hoisted(() => ({ clientId: '1', referralId: '10', pathname: '', navigate: vi.fn() }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
 const sidebar = vi.hoisted(() => ({ currentClient: null as any }));
 vi.mock('sonner', () => ({ toast }));
 vi.mock('@tanstack/react-router', () => ({
   useParams: () => ({ clientId: route.clientId, referralId: route.referralId }),
-  useLocation: () => ({ pathname: `/clients/${route.clientId}/referrals/${route.referralId}` }),
+  useLocation: () => ({ pathname: route.pathname || `/clients/${route.clientId}/referrals/${route.referralId}` }),
   useNavigate: () => route.navigate,
   useBlocker: () => ({ status: 'idle' }),
 }));
@@ -54,7 +54,7 @@ const edit = async () => {
 
 beforeEach(async () => {
   await i18n.changeLanguage('he');
-  Object.assign(route, { clientId: '1', referralId: '10' });
+  Object.assign(route, { clientId: '1', referralId: '10', pathname: '' });
   sidebar.currentClient = null;
   api.getReferralById.mockResolvedValue(referral);
   vi.mocked(latestOldPrescription).mockResolvedValue(null);
@@ -178,4 +178,24 @@ it('a referral that finishes saving after its page was left does not pull the us
   await act(async () => answer({ ...referral, id: 20 }));
   expect(route.navigate).not.toHaveBeenCalled();
   expect(recipient()).toHaveValue('Other client');
+});
+
+it('keeps the saved referral on screen when the address changes before the route parameters', async () => {
+  route.referralId = 'new';
+  api.createReferral.mockResolvedValue({ ...referral, id: 20 });
+  api.getReferralById.mockRejectedValue(new ApiError({ error: 'invalid id', status: 422 }));
+  open();
+  await waitFor(() => expect(recipient()).toBeInTheDocument());
+  await wait(120);
+  await act(async () => { fireEvent.change(document.querySelector('[name="date"]')!, { target: { value: '01/12/2026' } }); fireEvent.blur(document.querySelector('[name="date"]')!); });
+  await click('save');
+  route.pathname = '/clients/1/referrals/20';
+  view.rerender(tree());
+  await act(async () => {
+    route.referralId = '20';
+    view.rerender(tree());
+  });
+  expect(api.getReferralById).not.toHaveBeenCalled();
+  expect(recipient()).toHaveValue('Dr. Levi');
+  expect(recipient()).toBeEnabled();
 });
