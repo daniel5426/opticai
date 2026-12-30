@@ -583,6 +583,49 @@ def test_history_column_filters_cover_groups_and_unlinked_orders(context):
     assert group['id'] in [row['id'] for row in list_history(db, user, clinic, filters=json.dumps({'payer': 'one'}))['items']]
 
 
+def test_history_filters_by_order_number_and_payment_status(context):
+    import json
+    from models import ContactLensOrder
+    from sqlalchemy import insert
+    db, user, clinic, clients = context
+    group = save_group(db, user, payload(clinic, clients), creation_key='number-and-balance')
+    base = dict(company_id=clinic.company_id, client_id=clients[1].id, clinic_id=clinic.id, order_date=date(2024, 3, 1))
+    for order_id, data in ((90, {'legacy_source': {'legacy_order_id': 45752}}), (91, {'details': {'order_number': '45753'}}), (92, {}), (93, {})):
+        db.execute(insert(Order).values(id=order_id, type='Reading', order_data=data, **base))
+    db.execute(insert(ContactLensOrder).values(id=95, type='Contact', order_data={'details': {'order_number': '45754'}}, **base))
+    bills = [dict(id=901, order_id=90, total_after_discount=100, prepayment_amount=100), dict(id=902, order_id=91, total_after_discount=100, prepayment_amount=30),
+             dict(id=903, order_id=92, total_after_discount=0, prepayment_amount=0), dict(id=904, contact_lens_id=95, total_after_discount=50, prepayment_amount=None),
+             dict(id=905, order_id=91, total_after_discount=10, prepayment_amount=10)]  # a second bill is not the one shown
+    for bill in bills:
+        db.execute(insert(Billing).values(currency='ILS', **bill))
+    db.commit()
+    def found(filters):
+        result = list_history(db, user, clinic, filters=json.dumps(filters))
+        assert result['total'] == len(result['items'])
+        return {(row['legacy_order']['kind'], row['id']) if row.get('legacy_order') else ('group', row['id']) for row in result['items']}
+
+    assert found({'number': '45752'}) == {('regular', 90)}
+    assert found({'number': ' 45753 '}) == {('regular', 91)}
+    assert found({'number': '45754'}) == {('contact', 95)}
+    assert found({'number': '4575'}) == set()   # the whole number only
+    assert found({'number': '90'}) == set()     # 90 goes by its old number, not by its id
+    assert found({'number': '92'}) == {('regular', 92)}
+    assert found({'number': 'abc'}) == set()
+    glasses = next(entry['order'] for entry in group['entries'] if entry['kind'] == 'regular')
+    assert ('group', group['id']) in found({'number': str(glasses['id'])})
+
+    group_row = ('group', group['id'])
+    assert found({'balance': ['unpaid']}) == {group_row, ('contact', 95)}
+    assert found({'balance': ['partial']}) == {('regular', 91)}
+    assert found({'balance': ['paid']}) == {('regular', 90)}
+    assert found({'balance': ['paid', 'partial', 'unpaid']}) == {group_row, ('regular', 90), ('regular', 91), ('contact', 95)}
+    assert found({'balance': ['paid'], 'number': '45753'}) == set()
+    db.query(Billing).filter(Billing.order_group_id == group['id']).update({'prepayment_amount': 90}); db.commit()
+    assert group_row in found({'balance': ['paid']})
+    with pytest.raises(HTTPException):
+        found({'number': [1]})
+
+
 def test_billing_patch_is_small_and_skips_clinical_and_line_queries(context):
     from services.order_group_service import patch_group_billing
     db, user, clinic, clients = context
