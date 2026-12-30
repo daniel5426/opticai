@@ -213,6 +213,14 @@ class ApiClient {
     return await this.refreshSession() === 'refreshed';
   }
 
+  /**
+   * For a request the server refused. If the session was renewed after that request left, the refusal is old news:
+   * renewing again would end the session the other requests are using now.
+   */
+  private async renewAfterRefusal(usedToken: string | null): Promise<RefreshResult> {
+    return this.token && this.token !== usedToken ? 'refreshed' : this.refreshSession();
+  }
+
   private async refreshSession(): Promise<RefreshResult> {
     if (this.refreshTokenPromise) {
       return this.refreshTokenPromise;
@@ -274,13 +282,15 @@ class ApiClient {
   public async scannerFetch(path: string, options: RequestInit = {}) {
     const sessionVersion = this.sessionVersion;
     const headers = new Headers(options.headers);
+    let usedToken: string | null = null;
     const perform = () => {
+      usedToken = this.token;
       if (this.token) headers.set('Authorization', `Bearer ${this.token}`);
       return fetch(`${this.baseUrl}/scanner${path}`, { ...options, headers, cache: 'no-store' });
     };
     let response = await perform();
     if (response.status === 401 && sessionVersion === this.sessionVersion &&
-        !options.signal?.aborted && await this.refreshTokenIfPossible() &&
+        !options.signal?.aborted && await this.renewAfterRefusal(usedToken) === 'refreshed' &&
         sessionVersion === this.sessionVersion && !options.signal?.aborted) response = await perform();
     return response;
   }
@@ -304,12 +314,14 @@ class ApiClient {
   public async clinicReportFetch(path: string, options: RequestInit = {}): Promise<Response> {
     const headers = new Headers(options.headers);
     if (options.body) headers.set('Content-Type', 'application/json');
+    let usedToken: string | null = null;
     const perform = () => {
+      usedToken = this.token;
       if (this.token) headers.set('Authorization', `Bearer ${this.token}`);
       return fetch(`${this.baseUrl}/clinic-reports${path}`, { ...options, headers, cache: 'no-store' });
     };
     let response = await perform();
-    if (response.status === 401 && await this.refreshTokenIfPossible()) response = await perform();
+    if (response.status === 401 && await this.renewAfterRefusal(usedToken) === 'refreshed') response = await perform();
     return response;
   }
 
@@ -321,12 +333,14 @@ class ApiClient {
     if (path && !/^\/(?:count|[a-zA-Z0-9-]+(?:\/(?:cancel|download))?)$/.test(path)) throw new Error('tableExport.invalidRequest');
     const headers = new Headers(options.headers);
     if (options.body) headers.set('Content-Type', 'application/json');
+    let usedToken: string | null = null;
     const perform = () => {
+      usedToken = this.token;
       if (this.token) headers.set('Authorization', `Bearer ${this.token}`);
       return fetch(`${this.baseUrl}/table-exports${path}`, { ...options, headers, cache: 'no-store' });
     };
     let response = await perform();
-    if (response.status === 401 && await this.refreshTokenIfPossible()) response = await perform();
+    if (response.status === 401 && await this.renewAfterRefusal(usedToken) === 'refreshed') response = await perform();
     return response;
   }
 
@@ -334,14 +348,16 @@ class ApiClient {
     if (!/^\/api\/(agents24(?:\/|$)|v1\/agent(?:\/|$))/.test(path)) throw new Error('Invalid agent request');
     const sessionVersion = this.sessionVersion;
     const headers = new Headers(options.headers);
+    let usedToken: string | null = null;
     const perform = () => {
+      usedToken = this.token;
       if (this.token) headers.set('Authorization', `Bearer ${this.token}`);
       const url = nativeFetch ? new URL(path, new URL(this.baseUrl).origin).toString() : path;
       return (nativeFetch || fetch)(url, { ...options, headers, redirect: 'error' });
     };
     let response = await perform();
     if (response.status === 401 && sessionVersion === this.sessionVersion &&
-        !options.signal?.aborted && await this.refreshTokenIfPossible() &&
+        !options.signal?.aborted && await this.renewAfterRefusal(usedToken) === 'refreshed' &&
         sessionVersion === this.sessionVersion && !options.signal?.aborted) response = await perform();
     return response;
   }
@@ -405,12 +421,16 @@ class ApiClient {
           const hadAuthHeader = Boolean(headers['Authorization']);
           if (hadAuthHeader && !isPublicEndpoint && !suppressUnauthorized) {
             if (sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
-            const tokenChangedDuringRequest = Boolean(this.token && this.token !== effectiveToken);
-            const renewal = tokenChangedDuringRequest ? 'refreshed' : await this.refreshSession();
-            const hasUsableToken = renewal === 'refreshed';
-            if (sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
-            if (hasUsableToken && this.token) {
-              headers['Authorization'] = `Bearer ${this.token}`;
+            // A second round covers a session that was renewed again while the first repeat was on its way.
+            let usedToken = effectiveToken;
+            let renewal: RefreshResult = 'rejected';
+            for (let round = 0; round < 2; round += 1) {
+              if (round > 0 && (!this.token || this.token === usedToken)) break;
+              renewal = await this.renewAfterRefusal(usedToken);
+              if (sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true };
+              if (renewal !== 'refreshed' || !this.token) break;
+              usedToken = this.token;
+              headers['Authorization'] = `Bearer ${usedToken}`;
               response = await fetch(url, fetchOptions);
               if (sessionVersion !== this.sessionVersion) return { error: 'aborted', aborted: true, outcomeUnknown: isWrite };
               if (response.ok) {
