@@ -353,7 +353,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
     ) => {
       if (!isNumericInput || !isInClinicalNavScope(input)) return false;
       if (input.dataset.clinicalNavKind !== "number") return false;
-      if (key !== "Backspace" && key !== "Delete") return false;
+      if (key !== "Backspace") return false;
       if (input.selectionStart !== input.selectionEnd) return false;
 
       const value = input.value;
@@ -361,10 +361,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
       if (dotIndex < 0) return false;
 
       const caret = input.selectionStart ?? 0;
-      const wouldDeleteDot =
-        (key === "Backspace" && caret === dotIndex + 1) ||
-        (key === "Delete" && caret === dotIndex);
-      if (!wouldDeleteDot) return false;
+      if (caret !== dotIndex + 1) return false;
 
       const digitBeforeDotIndex = dotIndex - 1;
       if (digitBeforeDotIndex < 0 || !/\d/.test(value[digitBeforeDotIndex])) {

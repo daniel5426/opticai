@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react'
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Input } from './input'
 import { Button } from './button'
 import { Card } from './card'
@@ -8,6 +8,7 @@ import { cn } from '@/utils/tailwind'
 import { IconChevronDown, IconPlus, IconCheck } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { useLookupData } from '@/hooks/useLookupData'
+import { useListPlacement } from '@/hooks/useListPlacement'
 import { LoadError } from '@/components/LoadError'
 import { inputSyncManager } from '@/components/exam/shared/OptimizedInputs'
 import { createPortal, flushSync } from 'react-dom'
@@ -48,7 +49,6 @@ export const LookupSelect = React.memo(function LookupSelect({
   const resolvedPlaceholder = placeholder ?? t('lookupSelectPlaceholder')
   const [isOpen, setIsOpen] = useState(false)
   const [inputValue, setInputValue] = useState(value)
-  const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0, width: 0 })
   const lastPropValueRef = useRef(value)
   const lastSentValueRef = useRef(value)
   const inputValueRef = useRef(value)
@@ -56,6 +56,7 @@ export const LookupSelect = React.memo(function LookupSelect({
   const dropdownRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null)
+  const placement = useListPlacement(isOpen, containerRef, dropdownRef, { dir, minWidth: variant === 'text' ? 160 : 0 })
 
   const updateValueInternal = useCallback((val: string) => {
     setInputValue(val)
@@ -138,31 +139,6 @@ export const LookupSelect = React.memo(function LookupSelect({
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
-
-  useLayoutEffect(() => {
-    if (!isOpen) return
-
-    const updateDropdownPosition = () => {
-      const rect = containerRef.current?.getBoundingClientRect()
-      if (!rect) return
-
-      const width = variant === 'text' ? Math.max(160, rect.width) : rect.width
-      setDropdownPosition({
-        top: rect.bottom + 4,
-        left: dir === 'rtl' ? rect.right - width : rect.left,
-        width,
-      })
-    }
-
-    updateDropdownPosition()
-    window.addEventListener('resize', updateDropdownPosition)
-    window.addEventListener('scroll', updateDropdownPosition, true)
-
-    return () => {
-      window.removeEventListener('resize', updateDropdownPosition)
-      window.removeEventListener('scroll', updateDropdownPosition, true)
-    }
-  }, [isOpen, dir, variant])
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newValue = e.target.value
@@ -276,13 +252,8 @@ export const LookupSelect = React.memo(function LookupSelect({
         <Card
           ref={dropdownRef}
           dir={dir}
-          className="fixed gap-1 z-[9999] p-1 shadow-lg border max-h-60 overflow-auto"
-          style={{
-            scrollbarWidth: 'none',
-            top: dropdownPosition.top,
-            left: dropdownPosition.left,
-            width: dropdownPosition.width,
-          }}
+          className="gap-1 z-[9999] p-1 shadow-lg border overflow-auto"
+          style={{ ...placement, scrollbarWidth: 'none' }}
         >
           {loading ? (
             <div className="px-2 py-1 text-center text-muted-foreground">{t('loading')}</div>

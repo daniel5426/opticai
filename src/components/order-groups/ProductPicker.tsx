@@ -130,7 +130,7 @@ export function ProductPicker({ clinicId, autoFocus, onPick, onAddFree }: Produc
             className="bg-popover text-popover-foreground z-50 w-[var(--radix-popover-trigger-width)] overflow-hidden rounded-lg border shadow-lg outline-none"
           >
             <div id={listId} role="listbox" aria-label={t("productsOrder.add")}
-              className="catalog-dropdown-scroll max-h-72 touch-pan-y overflow-y-auto overscroll-contain p-1.5">
+              className="catalog-dropdown-scroll max-h-[min(18rem,var(--radix-popover-content-available-height,100vh))] touch-pan-y overflow-y-auto overscroll-contain p-1.5">
               {loading && !items.length ? (
                 <div className="flex h-12 items-center justify-center" role="status" aria-label={t("productsOrder.loading")}>
                   <Loader2 aria-hidden="true" className="size-4 animate-spin" />

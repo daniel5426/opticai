@@ -9,6 +9,7 @@ import { createPortal, flushSync } from "react-dom";
 import { cn } from "@/utils/tailwind";
 import { FastInput, inputSyncManager } from "./OptimizedInputs";
 import { useTranslation } from "react-i18next";
+import { useListPlacement } from "@/hooks/useListPlacement";
 import { ChevronDown } from "lucide-react";
 
 const NUMBER_INPUT_PATTERN = /^[+-]?(?:\d*\.?\d*)$/;
@@ -44,10 +45,7 @@ export function ToggleTextNumberInput({
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLSpanElement>(null);
-  const [menuPosition, setMenuPosition] = useState<{
-    left: number;
-    top: number;
-  } | null>(null);
+  const placement = useListPlacement(open, rootRef, menuRef);
   const [textWidthPx, setTextWidthPx] = useState<number | null>(null);
   const [optimisticText, setOptimisticText] = useState<string | null>(null);
   const lastSelectionRef = useRef<{ label: string; ts: number } | null>(null);
@@ -141,31 +139,6 @@ export function ToggleTextNumberInput({
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown, true);
       document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setMenuPosition(null);
-      return;
-    }
-
-    const updateMenuPosition = () => {
-      const rect = rootRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      setMenuPosition({
-        left: rect.left,
-        top: rect.bottom + 4,
-      });
-    };
-
-    updateMenuPosition();
-    window.addEventListener("resize", updateMenuPosition);
-    window.addEventListener("scroll", updateMenuPosition, true);
-
-    return () => {
-      window.removeEventListener("resize", updateMenuPosition);
-      window.removeEventListener("scroll", updateMenuPosition, true);
     };
   }, [open]);
 
@@ -313,16 +286,12 @@ export function ToggleTextNumberInput({
       />
       {open &&
         textOptions.length > 0 &&
-        menuPosition &&
         createPortal(
           <div
             ref={menuRef}
             role="listbox"
-            className="border-border bg-popover text-popover-foreground fixed z-[9999] w-fit min-w-16 overflow-hidden rounded-md border p-1 shadow-floating"
-            style={{
-              left: menuPosition.left,
-              top: menuPosition.top,
-            }}
+            className="border-border bg-popover text-popover-foreground fixed z-[9999] w-fit min-w-16 overflow-x-hidden overflow-y-auto rounded-md border p-1 shadow-floating"
+            style={{ ...placement, width: undefined }}
           >
             {textOptions.map((opt) => (
               <button

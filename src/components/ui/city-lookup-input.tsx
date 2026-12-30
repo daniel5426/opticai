@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useListPlacement } from '@/hooks/useListPlacement'
 import { Input } from './input'
 import { Button } from './button'
 import { Card } from './card'
@@ -32,6 +34,7 @@ export function CityLookupInput({
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const placement = useListPlacement(isOpen, containerRef, listRef, { dir })
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1)
 
   const options = useMemo(() => {
@@ -53,7 +56,8 @@ export function CityLookupInput({
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node
+      if (containerRef.current && !containerRef.current.contains(target) && !listRef.current?.contains(target)) {
         setIsOpen(false)
       }
     }
@@ -171,8 +175,8 @@ export function CityLookupInput({
         </Button>
       </div>
 
-      {isOpen && (
-        <Card ref={listRef} className="absolute gap-1 z-50 w-full mt-1 p-1 shadow-lg border max-h-60 overflow-auto" style={{ scrollbarWidth: 'none' }}>
+      {isOpen && createPortal(
+        <Card ref={listRef} dir={dir} className="gap-1 z-[9999] p-1 shadow-lg border overflow-auto" style={{ ...placement, scrollbarWidth: 'none' }}>
           {filteredOptions.length === 0 ? (
             <div className="px-2 py-0.5 text-center text-muted-foreground">אין תוצאות</div>
           ) : (
@@ -195,7 +199,8 @@ export function CityLookupInput({
               ))}
             </>
           )}
-        </Card>
+        </Card>,
+        document.body
       )}
     </div>
   )
