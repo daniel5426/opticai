@@ -1,7 +1,7 @@
 import React, { useRef, useEffect, useState, memo, useCallback, useContext } from "react"
 import { UI_CONFIG } from "@/config/ui-config"
 import { cn } from "@/utils/tailwind"
-import { VA_METER_VALUES, VA_DECIMAL_VALUES, sortVAOptions } from "../data/exam-constants"
+import { VA_METER_VALUES, VA_DECIMAL_VALUES, VA_START_VALUE, sortVAOptions } from "../data/exam-constants"
 import { useUser } from "@/contexts/UserContext"
 import { SettingsContext } from "@/contexts/SettingsContext"
 import { ImportedClinicalContext } from '@/lib/imported-clinical-context'
@@ -10,6 +10,7 @@ import { inputSyncManager } from "./OptimizedInputs"
 import { flushSync } from 'react-dom'
 import { useTranslation } from "react-i18next"
 import { useQuickPick } from "@/lib/quick-pick-preference"
+import { ClearValueButton } from "./ClearValueButton"
 import { VAListField } from "./VAListField"
 import { WheelSelect } from "./WheelSelect"
 
@@ -250,6 +251,13 @@ export const VASelect = memo(function VASelect({
   const handleValueChange = (newBase: string) => {
     if (disabled) return
     setLocalBase(newBase) // Update UI immediately
+    if (!newBase) {
+      // The letters mean nothing without a line.
+      setModifier("")
+      modifierRef.current = ""
+      onChange?.("")
+      return
+    }
     const storedBase = !literalVA && mode === "meter"
       ? displayToCanonicalOption?.get(newBase) || canonicalizeMeterVAForDistance(newBase)
       : newBase
@@ -285,8 +293,7 @@ export const VASelect = memo(function VASelect({
   const quickPick = useQuickPick()
   const { t } = useTranslation()
   const containerRef = useRef<HTMLDivElement>(null)
-  // An empty field opens near the top of the chart, where the examiner starts reading.
-  const startValue = convertVA("6/120", mode, vaTestDistance)
+  const startValue = convertVA(VA_START_VALUE, mode, vaTestDistance)
 
   const modifierButtons = (
     <div
@@ -331,6 +338,7 @@ export const VASelect = memo(function VASelect({
         onValueChange={handleValueChange}
         disabled={disabled}
         loading={isLoadingLookup}
+        startValue={startValue}
         listKey={`${mode}-${vaTestDistance}`}
         className={className}
       >
@@ -346,7 +354,7 @@ export const VASelect = memo(function VASelect({
       data-disabled={disabled ? "" : undefined}
       data-open={open ? "" : undefined}
       className={cn(
-        "flex items-center w-full group h-8 border border-input rounded-md transition-shadow relative min-w-0",
+        "flex items-center w-full group group/clear h-8 border border-input rounded-md transition-shadow relative min-w-0",
         !disabled ? "!bg-card dark:!bg-card" : "!bg-accent/50 dark:!bg-accent/50",
         disabled && UI_CONFIG.noBorderOnDisabled ? "border-none" : "",
         "focus-within:border-ring focus-within:ring-ring/30 focus-within:ring-[1px] outline-none",
@@ -376,6 +384,7 @@ export const VASelect = memo(function VASelect({
         </WheelSelect>
       </div>
 
+      {localBase && !disabled && <ClearValueButton onClear={() => handleValueChange("")} />}
       {modifierButtons}
     </div>
   )

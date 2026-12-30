@@ -1,7 +1,7 @@
 import React, { useCallback, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/utils/tailwind"
-import { NV_J_VALUES, VA_METER_VALUES, sortVAOptions } from "../data/exam-constants"
+import { NV_J_VALUES, VA_METER_VALUES, VA_START_VALUE, sortVAOptions } from "../data/exam-constants"
 import { useQuickPick } from "@/lib/quick-pick-preference"
 import { VAWheelPicker } from "./VAWheelPicker"
 
@@ -21,7 +21,7 @@ const WHEELS = {
   va: {
     label: "vaPicker.label",
     options: toOptions(sortVAOptions(VA_METER_VALUES)),
-    start: "6/120",
+    start: VA_START_VALUE,
     find: (text: string) => {
       const { base } = splitModifier(text)
       return [base, `6/${base}`]

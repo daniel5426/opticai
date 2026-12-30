@@ -4,6 +4,7 @@ import { cn } from "@/utils/tailwind"
 import { NV_J_VALUES } from "../data/exam-constants"
 import { EXAM_FIELDS } from "../data/exam-field-definitions"
 import { useQuickPick } from "@/lib/quick-pick-preference"
+import { ClearValueButton } from "./ClearValueButton"
 import { FastSelect } from "./OptimizedInputs"
 import { WheelSelect } from "./WheelSelect"
 
@@ -34,6 +35,7 @@ export const NVJSelect = memo(function NVJSelect({
         disabled={disabled}
         options={NV_J_VALUES}
         allowImportedValue
+        quickClear
         size="xs"
         triggerClassName={`h-8 text-xs w-full ${className}`}
         center={EXAM_FIELDS.J.center}
@@ -42,22 +44,33 @@ export const NVJSelect = memo(function NVJSelect({
   }
 
   return (
-    <WheelSelect
-      value={localValue}
-      options={NV_J_VALUES}
-      startValue="J1"
-      typingPrefix="J"
-      label={t("vaPicker.nearLabel")}
-      disabled={disabled}
-      onSelect={(next) => {
-        setLocalValue(next)
-        onChange?.(next)
-      }}
-      className={cn(
-        "h-8 border border-transparent text-xs focus-visible:border-ring data-[state=open]:border-ring",
-        disabled ? "!bg-accent/50 dark:!bg-accent/50" : "bg-field dark:bg-field",
-        className,
+    <div className="group/clear relative w-full min-w-0">
+      <WheelSelect
+        value={localValue}
+        options={NV_J_VALUES}
+        startValue="J1"
+        typingPrefix="J"
+        label={t("vaPicker.nearLabel")}
+        disabled={disabled}
+        compact
+        onSelect={(next) => {
+          setLocalValue(next)
+          onChange?.(next)
+        }}
+        className={cn(
+          "h-8 border border-transparent text-xs focus-visible:border-ring data-[state=open]:border-ring",
+          disabled ? "!bg-accent/50 dark:!bg-accent/50" : "bg-field dark:bg-field",
+          className,
+        )}
+      />
+      {localValue && !disabled && (
+        <ClearValueButton
+          onClear={() => {
+            setLocalValue("")
+            onChange?.("")
+          }}
+        />
       )}
-    />
+    </div>
   )
 })

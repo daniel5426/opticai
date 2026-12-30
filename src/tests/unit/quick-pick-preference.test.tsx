@@ -1,6 +1,6 @@
 import React from "react"
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { BaseSelect } from "@/components/exam/shared/BaseSelect"
 import { NVJSelect } from "@/components/exam/shared/NVJSelect"
 import { VASelect } from "@/components/exam/shared/VASelect"
@@ -47,6 +47,28 @@ describe("quick pick off (the default)", () => {
     expect(screen.getByRole("combobox")).toHaveTextContent("6/9+2")
     fireEvent.click(plus)
     expect(onChange).toHaveBeenLastCalledWith("6/9+3")
+  })
+
+  test("an empty VA list opens on 6/12 and stores nothing on its own", async () => {
+    const onChange = vi.fn()
+    render(<VASelect value="" onChange={onChange} />)
+    open()
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^6\/12$/))
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" })
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  test.each([["VA", VASelect, "6/9+2"], ["J", NVJSelect, "J3"]])("%s: the X and the Delete key empty the list field", async (_name, Field, value) => {
+    const clearWith = async (act: () => void) => {
+      const onChange = vi.fn()
+      const { unmount } = render(<Field value={value} onChange={onChange} />)
+      act()
+      expect(screen.getByRole("combobox").textContent).toBe("")
+      await waitFor(() => expect(onChange.mock.calls).toEqual([[""]]), { timeout: 2000 })
+      unmount()
+    }
+    await clearWith(() => fireEvent.click(document.querySelector("[data-slot=clear-value]")!))
+    await clearWith(() => fireEvent.keyDown(screen.getByRole("combobox"), { key: "Delete" }))
   })
 
   test("a free-text cell opens nothing", () => {
