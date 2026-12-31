@@ -1,6 +1,12 @@
 # Operations And Integrations Current
 
-Last Updated: 2026-12-29
+Last Updated: 2026-12-31
+
+## Clinic workflows in v1.0.122
+
+The orders list, client orders tab and exports accept the full order number and any combination of paid, partially paid and unpaid. Orders without a positive bill have no payment state. Tab follows the right eye, left eye and combined measurements in orders. Passing through combined PD preserves unequal eye values.
+
+The app uses in-app confirmations to keep typing available in Windows. New appointments require a date and time. A new referral follows its saved ID during navigation. Long lookup lists can open above the field. Delete clears an editable single-line text field, while Backspace still removes one character.
 
 ## v1.0.121 (2026-12-29)
 

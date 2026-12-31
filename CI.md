@@ -1,6 +1,16 @@
 # OpticAI CI and delivery
 
-Last Updated: 2026-12-29
+Last Updated: 2026-12-31
+
+## Release v1.0.122
+
+PRs #190–196 and #198 cover [session renewal](docs/design-docs/auth_and_session_current.md), [exam controls and prescription sync](docs/design-docs/exam_layout_engine_current.md), [order filters, scheduling and referrals](docs/design-docs/operations_integrations_current.md). The integrated client also prevents a delayed report or export request from retrying under a replacement login.
+
+Local qualification on 2026-12-31 passed 2,326 UI tests and 202 backend cases including the separate PostgreSQL order concurrency check. The migration rehearsal removes the model-created indexes first and verifies that Alembic builds valid partial indexes. Headless Chromium checked the confirmation dialog, typing, Delete, undo and the VA list in Hebrew, English and French. The existing standalone TypeScript errors did not increase in application files by file and error code against v1.0.121.
+
+Web CI uses Vitest's dot reporter on both shards to reduce per-test output while retaining failure details and the same test selection. Require staging and production verification for the release commit before publishing the matching Windows x64 and macOS arm64 packages.
+
+Migration note: Apply `0089_exam_layout_usage_indexes` after `0088_exam_names` through the API pre-deploy gate. It builds two partial indexes concurrently and leaves records intact. Both indexes were verified on staging on 2026-12-31. Deploy the API first because older APIs ignore the new order filters.
 
 ## Release v1.0.121
 

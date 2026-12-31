@@ -312,6 +312,7 @@ class ApiClient {
   }
 
   public async clinicReportFetch(path: string, options: RequestInit = {}): Promise<Response> {
+    const sessionVersion = this.sessionVersion;
     const headers = new Headers(options.headers);
     if (options.body) headers.set('Content-Type', 'application/json');
     let usedToken: string | null = null;
@@ -321,7 +322,9 @@ class ApiClient {
       return fetch(`${this.baseUrl}/clinic-reports${path}`, { ...options, headers, cache: 'no-store' });
     };
     let response = await perform();
-    if (response.status === 401 && await this.renewAfterRefusal(usedToken) === 'refreshed') response = await perform();
+    if (response.status === 401 && sessionVersion === this.sessionVersion &&
+        !options.signal?.aborted && await this.renewAfterRefusal(usedToken) === 'refreshed' &&
+        sessionVersion === this.sessionVersion && !options.signal?.aborted) response = await perform();
     return response;
   }
 
@@ -331,6 +334,7 @@ class ApiClient {
 
   public async tableExportFetch(path: string, options: RequestInit = {}): Promise<Response> {
     if (path && !/^\/(?:count|[a-zA-Z0-9-]+(?:\/(?:cancel|download))?)$/.test(path)) throw new Error('tableExport.invalidRequest');
+    const sessionVersion = this.sessionVersion;
     const headers = new Headers(options.headers);
     if (options.body) headers.set('Content-Type', 'application/json');
     let usedToken: string | null = null;
@@ -340,7 +344,9 @@ class ApiClient {
       return fetch(`${this.baseUrl}/table-exports${path}`, { ...options, headers, cache: 'no-store' });
     };
     let response = await perform();
-    if (response.status === 401 && await this.renewAfterRefusal(usedToken) === 'refreshed') response = await perform();
+    if (response.status === 401 && sessionVersion === this.sessionVersion &&
+        !options.signal?.aborted && await this.renewAfterRefusal(usedToken) === 'refreshed' &&
+        sessionVersion === this.sessionVersion && !options.signal?.aborted) response = await perform();
     return response;
   }
 

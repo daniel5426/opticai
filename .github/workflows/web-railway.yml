@@ -77,7 +77,8 @@ jobs:
         if: steps.changes.outputs.run == 'true' && matrix.shard == 1
 
       - name: Test web
-        run: npm test -- --run --shard=${{ matrix.shard }}/2
+        # Keep failures and summaries without streaming thousands of per-test updates.
+        run: npm test -- --run --reporter=dot --shard=${{ matrix.shard }}/2
         if: steps.changes.outputs.run == 'true'
 
       - name: Test hosted agent streaming proxy

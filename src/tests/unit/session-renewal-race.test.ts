@@ -108,3 +108,21 @@ it("signs out when renewed tokens keep being refused, without renewing forever",
   expect(unauthorized).toHaveBeenCalledTimes(1)
   expect(fetcher.mock.calls.length).toBeLessThanOrEqual(4)
 })
+
+it.each(["clinicReportFetch", "tableExportFetch"] as const)(
+  "never replays a refused %s request under a replacement login",
+  async method => {
+    const refusal = deferred()
+    const fetcher = vi.fn(async () => {
+      await refusal.wait
+      return json(401)
+    })
+    vi.stubGlobal("fetch", fetcher)
+    const apiClient = await load()
+    const pending = apiClient[method]("/42/download")
+    apiClient.setSessionTokens(access(2), "r2")
+    refusal.release()
+    expect((await pending).status).toBe(401)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  }
+)

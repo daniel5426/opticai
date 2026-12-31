@@ -1,6 +1,12 @@
 # Exam Layout Engine Current
 
-Last Updated: 2026-12-29
+Last Updated: 2026-12-31
+
+## Exam controls in v1.0.122
+
+With `sync_subjective_to_final_subjective` enabled, changing a subjective measurement copies the corresponding sphere, cylinder, axis, horizontal prism and base, VA or J to the exam’s final prescription cards. A later change to the same field replaces a manual final value. Leaving an unchanged field preserves the manual edit. Imported copies are excluded.
+
+Cylinder steppers stop at zero in the preferred notation. An opposite sign entered manually stays visible with a warning and a single-eye transpose action on supported cards. Contact lens cards also accept minus cylinder under the plus preference, and keratometer measurements accept either sign. Optional list fields have a clear button. Clearing VA removes its letter modifier too. Deleting a layout clears its references using the indexes introduced in revision 0089.
 
 ## Local exam changes (2026-12-29)
 
@@ -34,7 +40,7 @@ The exam system is the heaviest and most custom part of the renderer. It is layo
 
 ## Local exam controls (2026-12-20)
 
-Quick Pick is a clinic preference under optometry exam settings. It defaults to off. Enabling it gives staff a wheel for VA, J and prism base, and search in supported long lists. Opening an empty VA wheel highlights 6/120 at the standard six-metre distance without recording a measurement. OptiTech free-text cells still accept typing. The separate + and − letter controls work in either mode.
+Quick Pick is a clinic preference under optometry exam settings. It defaults to off. Enabling it gives staff a wheel for VA, J and prism base, and search in supported long lists. Opening an empty VA list or wheel highlights 6/12 at the standard six-metre distance without recording a measurement. OptiTech free-text cells still accept typing. The separate + and − letter controls work in either mode.
 
 Contact lens base curves use two decimals in exams and inventory. In the old contact lens card, stepping up from empty starts BC at 7.50 and DIAM at 5.0. Stored measurements are unchanged.
 

@@ -70,7 +70,7 @@ def test_release_migrations_preserve_existing_clients_and_fit_version_table(pg_e
         connection.execute(text("INSERT INTO appointments(id,company_id,clinic_id,client_id,exam_layout_id) VALUES (1,1,2,1,2)"))
         connection.execute(text("INSERT INTO lookup_supplier(clinic_id,name) VALUES (1,'Fixture supplier')"))
         connection.execute(text("INSERT INTO lookup_color(clinic_id,name) VALUES (1,'Fixture color')"))
-        for index in ('ix_optical_exams_client_id', 'ix_medical_logs_client_id', 'ix_medical_logs_clinic_id', 'ix_campaigns_clinic_id', 'ix_order_groups_clinic_opened'):
+        for index in ('ix_exam_layout_instances_layout_id', 'ix_appointments_exam_layout_id', 'ix_optical_exams_client_id', 'ix_medical_logs_client_id', 'ix_medical_logs_clinic_id', 'ix_campaigns_clinic_id', 'ix_order_groups_clinic_opened'):
             connection.execute(text(f'DROP INDEX IF EXISTS {index}'))
     monkeypatch.setattr(settings, 'DATABASE_URL', f'postgresql+psycopg2://company_test@/postgres?host={pg_engine.url.host}&port={pg_engine.url.port}')
     config = Config(str(Path(__file__).parents[1] / 'alembic.ini'))
@@ -93,6 +93,10 @@ def test_release_migrations_preserve_existing_clients_and_fit_version_table(pg_e
         assert connection.execute(text(
             'SELECT layout_id, clinic_id, is_active FROM exam_layout_clinic_activation'
         )).one() == (1, 2, False)
+        for index in ('ix_exam_layout_instances_layout_id', 'ix_appointments_exam_layout_id'):
+            assert connection.execute(text(
+                'SELECT indisvalid AND indpred IS NOT NULL FROM pg_index WHERE indexrelid = CAST(:name AS regclass)'
+            ), {'name': index}).scalar_one() is True
         assert connection.execute(text('SELECT layout_id FROM exam_layout_instances')).scalar_one() == 1
         assert connection.execute(text('SELECT exam_layout_id FROM appointments')).scalar_one() == 1
         assert connection.execute(text('SELECT confirmed, arrived FROM appointments')).one() == (None, None)

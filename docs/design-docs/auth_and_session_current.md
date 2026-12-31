@@ -1,6 +1,10 @@
 # Auth And Session Current
 
-Last Updated: 2026-04-30
+Last Updated: 2026-12-31
+
+## Session renewal in v1.0.122
+
+After a 401, a request can reuse a token renewed while it was in flight. The API client allows one further retry of an ordinary request if its first retry also used a superseded token. Scanner, agent, report and export requests check for a cancelled request or a changed login before and after renewal. A new login cannot inherit a pending retry. A rejected current session still requires sign-in.
 
 ## Summary
 Auth is backend-owned. The OpticAI API issues access/refresh sessions and clinic trust tokens. Supabase is used for Postgres and Storage only.
