@@ -1,4 +1,5 @@
 import { dispatchBarcode } from "@/lib/scanner";
+import { useHelperTabIndex } from "@/lib/order-tab-stops";
 import { useEffect, useRef, useState } from "react";
 import { ScanBarcode } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -22,6 +23,7 @@ type ScanProps = {
 /** Keyboard-wedge USB/Bluetooth scanners: capture only inside an explicit scan dialog. */
 export function BarcodeScanButton({ onScan, disabled, label, description, keepOpen = false }: ScanProps) {
   const { enabled } = useBarcodeScanner();
+  const tabIndex = useHelperTabIndex();
   const { t } = useTranslation();
   const { direction } = useAppLocale();
   const [open, setOpen] = useState(false);
@@ -80,7 +82,7 @@ export function BarcodeScanButton({ onScan, disabled, label, description, keepOp
   if (!enabled) return null;
   const title = label || t("barcode.scan");
   return <>
-    <Button type="button" size={label ? "sm" : "icon"} variant="outline" disabled={disabled} onClick={() => changeOpen(true)} aria-label={title} title={title}>
+    <Button type="button" tabIndex={tabIndex} size={label ? "sm" : "icon"} variant="outline" disabled={disabled} onClick={() => changeOpen(true)} aria-label={title} title={title}>
       <ScanBarcode aria-hidden="true" className="size-4" />{label && <span>{title}</span>}
     </Button>
     <Dialog open={open} onOpenChange={changeOpen}>

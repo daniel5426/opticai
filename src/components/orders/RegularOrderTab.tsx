@@ -101,6 +101,7 @@ export default function RegularOrderTab({
     <form
       ref={formRef}
       data-clinical-nav-scope="true"
+      data-clinical-nav-order="tab"
       className={cn("no-scrollbar", hideMetadata ? "order-group-content" : "pt-4 pb-10")}
       style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
     >

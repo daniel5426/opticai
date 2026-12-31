@@ -13,6 +13,7 @@ import { getDateLocale } from "@/localization/date-locale";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { inputSyncManager } from "@/lib/input-sync-manager";
+import { useHelperTabIndex } from "@/lib/order-tab-stops";
 
 /**
  * Puts in the slashes of DD/MM/YYYY as the user types digits ("230226" shows "23/02/26").
@@ -65,6 +66,7 @@ export function DateInput({
 }: DateInputProps) {
   const { locale, direction } = useAppLocale();
   const { t } = useTranslation();
+  const helperTabIndex = useHelperTabIndex();
   const [isOpen, setIsOpen] = React.useState(false);
   const [textValue, setTextValue] = React.useState<string>("");
   const [isInvalid, setIsInvalid] = React.useState(false);
@@ -273,6 +275,7 @@ export function DateInput({
         <PopoverTrigger asChild>
           <button
             type="button"
+            tabIndex={helperTabIndex}
             disabled={disabled}
             aria-label={t("chooseDate")}
             className="pointer-events-auto absolute top-1/2 right-3 -translate-y-1/2 transform disabled:pointer-events-none disabled:opacity-50"

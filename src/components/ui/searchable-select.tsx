@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useQuickPick } from "@/lib/quick-pick-preference"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
+  advanceClinicalNav,
   focusClinicalNavSibling,
   isClinicalPrintableKey,
   isInClinicalNavScope,
@@ -115,6 +116,7 @@ export function SearchableSelect({
     }
     if (isInClinicalNavScope(event.currentTarget) && ["ArrowRight", "ArrowLeft", " "].includes(event.key)) {
       event.preventDefault()
+      if (event.key === " ") return void advanceClinicalNav(event.currentTarget)
       focusClinicalNavSibling(event.currentTarget, event.key === "ArrowLeft" ? "previous" : "next")
     } else if (["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) {
       event.preventDefault()

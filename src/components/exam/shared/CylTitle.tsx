@@ -1,6 +1,7 @@
 import React from "react";
 import { IconArrowsExchange, IconRefresh } from "@tabler/icons-react";
 import { cn } from "@/utils/tailwind";
+import { useHelperTabIndex } from "@/lib/order-tab-stops";
 
 interface CylTitleProps {
     onTranspose?: () => void;
@@ -9,6 +10,7 @@ interface CylTitleProps {
 }
 
 export function CylTitle({ onTranspose, className, disabled }: CylTitleProps) {
+    const tabIndex = useHelperTabIndex();
     return (
         <div className={cn("flex items-center justify-center gap-1 group/cyl h-4", className)}>
             <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
@@ -17,6 +19,7 @@ export function CylTitle({ onTranspose, className, disabled }: CylTitleProps) {
             {onTranspose && (
                 <button
                     type="button"
+                    tabIndex={tabIndex}
                     onClick={(e) => {
                         e.preventDefault();
                         e.stopPropagation();

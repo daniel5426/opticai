@@ -19,6 +19,7 @@ import { UI_CONFIG } from '@/config/ui-config';
 import { useUser } from "@/contexts/UserContext";
 import { inputSyncManager } from "@/lib/input-sync-manager";
 export { inputSyncManager } from "@/lib/input-sync-manager";
+import { useHelperTabIndex } from "@/lib/order-tab-stops";
 import {
     advanceClinicalNav,
     focusClinicalNavSibling,
@@ -405,6 +406,7 @@ export const FastTextarea = memo(function FastTextarea({
     className,
     ...props
 }: FastTextareaProps) {
+    const helperTabIndex = useHelperTabIndex();
     const mirrorRef = useRef<HTMLDivElement>(null);
     const { inputRef: textareaRef } = useOptimizedInput<HTMLTextAreaElement>(value, onChange, debounceMs, undefined, onInput);
     const [initialValue] = useState(value); // Capture initial value once to stabilize mirror
@@ -470,6 +472,7 @@ export const FastTextarea = memo(function FastTextarea({
                     <Dialog>
                         <DialogTrigger asChild>
                             <button
+                                tabIndex={helperTabIndex}
                                 className="p-2 hover:bg-accent rounded-md transition-colors text-muted-foreground hover:text-foreground"
                                 title="מסך מלא"
                             >

@@ -5,6 +5,7 @@ import { ExamFieldMapper, ExamComponentType, ExamDataType } from "@/lib/exam-fie
 import { CardItem } from "./ExamCardRenderer"
 import { inputSyncManager } from "./shared/OptimizedInputs"
 import { PDCalculationUtils } from "./data/exam-constants"
+import { useHelperTabIndex } from "@/lib/order-tab-stops"
 
 interface ExamToolboxProps {
   isEditing: boolean
@@ -45,6 +46,7 @@ export function ExamToolbox({
   showClear,
   onShowOrdersHistory
 }: ExamToolboxProps) {
+  const helperTabIndex = useHelperTabIndex()
   const [isExpanded, setIsExpanded] = useState(false)
 
   if (!isEditing || mode === 'editor') {
@@ -130,6 +132,7 @@ export function ExamToolbox({
             {onShowOrdersHistory && (
               <Button
                 type="button"
+                tabIndex={helperTabIndex}
                 variant="ghost"
                 size="sm"
                 onClick={onShowOrdersHistory}
@@ -143,6 +146,7 @@ export function ExamToolbox({
             {canCopyLeft() && (
               <Button
                 type="button"
+                tabIndex={helperTabIndex}
                 variant="ghost"
                 size="sm"
                 onClick={onCopyLeft}
@@ -156,6 +160,7 @@ export function ExamToolbox({
             {canCopyBelow() && (
               <Button
                 type="button"
+                tabIndex={helperTabIndex}
                 variant="ghost"
                 size="sm"
                 onClick={onCopyBelow}
@@ -169,6 +174,7 @@ export function ExamToolbox({
             {canCopyRight() && (
               <Button
                 type="button"
+                tabIndex={helperTabIndex}
                 variant="ghost"
                 size="sm"
                 onClick={onCopyRight}
@@ -182,6 +188,7 @@ export function ExamToolbox({
             {onCopyToRightEye && (
               <Button
                 type="button"
+                tabIndex={helperTabIndex}
                 variant="ghost"
                 size="sm"
                 onClick={onCopyToRightEye}
@@ -195,6 +202,7 @@ export function ExamToolbox({
             {onCopyToLeftEye && (
               <Button
                 type="button"
+                tabIndex={helperTabIndex}
                 variant="ghost"
                 size="sm"
                 onClick={onCopyToLeftEye}
@@ -208,6 +216,7 @@ export function ExamToolbox({
             {canPaste() && (
               <Button
                 type="button"
+                tabIndex={helperTabIndex}
                 variant="ghost"
                 size="sm"
                 onClick={onPaste}
@@ -220,6 +229,7 @@ export function ExamToolbox({
 
             <Button
               type="button"
+              tabIndex={helperTabIndex}
               variant="ghost"
               size="sm"
               onClick={onCopy}
@@ -232,6 +242,7 @@ export function ExamToolbox({
             {showClear !== false && (
               <Button
                 type="button"
+                tabIndex={helperTabIndex}
                 variant="ghost"
                 size="sm"
                 onClick={onClearData}
@@ -246,6 +257,7 @@ export function ExamToolbox({
 
         <Button
           type="button"
+          tabIndex={helperTabIndex}
           variant="ghost"
           size="sm"
           onMouseEnter={() => setIsExpanded(true)}

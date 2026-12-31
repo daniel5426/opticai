@@ -389,7 +389,7 @@ export function OrderFinalPrescriptionTab({
                 ) : key === "sph" && sphAdditions.length ? (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <span tabIndex={0} className="inline-flex cursor-help items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                      <span tabIndex={-1} className="inline-flex cursor-help items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
                         {label}
                         {/* Two segments, so "+ADD" and the Hebrew type never swap places. */}
                         <span className="bg-primary text-primary-foreground inline-flex overflow-hidden rounded-full text-[9px] leading-[14px] font-semibold whitespace-nowrap shadow-xs">
@@ -448,33 +448,6 @@ export function OrderFinalPrescriptionTab({
               <div key={`r-${col.key}`} {...powerFocus(col.key)}>{renderInput("R", col)}</div>
             ))}
 
-            {!hideEyeLabels && <div className="flex h-8 items-center justify-center"></div>}
-            {columns.map(({ key, step }) => {
-              if (key === "pd_far" || key === "pd_close") {
-                const pdCombProps = EXAM_FIELDS.PD_COMB;
-                return (
-                  <FastInput
-                    {...pdCombProps}
-                    key={`c-${key}`}
-                    type="number"
-                    step={step}
-                    value={getFieldValue("C", key)}
-                    onChange={(val) => handleChange("C", key, val)}
-                    disabled={!isEditing}
-                    max={
-                      key === "pd_close"
-                        ? PDFieldConfigProvider.getNearConfig(getFieldValue("C", "pd_far"))
-                            .max
-                        : pdCombProps.max
-                    }
-                    debounceMs={0}
-                    className={`h-8 text-xs ${isEditing ? "bg-white" : "bg-accent/50"} disabled:opacity-100 disabled:cursor-default`}
-                  />
-                );
-              }
-              return <div key={`c-spacer-${key}`} />;
-            })}
-
             {!hideEyeLabels && (
               <div className="flex items-center justify-center">
                 <span
@@ -491,6 +464,35 @@ export function OrderFinalPrescriptionTab({
             {columns.map((col) => (
               <div key={`l-${col.key}`} {...powerFocus(col.key)}>{renderInput("L", col)}</div>
             ))}
+
+            {/* The combined PD is drawn between the eyes, and Tab reaches it after both. */}
+            {!hideEyeLabels && <div className="row-start-3 h-8" />}
+            {columns.map(({ key, step }) => {
+              if (key === "pd_far" || key === "pd_close") {
+                const pdCombProps = EXAM_FIELDS.PD_COMB;
+                return (
+                  <div key={`c-${key}`} className="row-start-3">
+                    <FastInput
+                      {...pdCombProps}
+                      type="number"
+                      step={step}
+                      value={getFieldValue("C", key)}
+                      onChange={(val) => handleChange("C", key, val)}
+                      disabled={!isEditing}
+                      max={
+                        key === "pd_close"
+                          ? PDFieldConfigProvider.getNearConfig(getFieldValue("C", "pd_far"))
+                              .max
+                          : pdCombProps.max
+                      }
+                      debounceMs={0}
+                      className={`h-8 text-xs ${isEditing ? "bg-white" : "bg-accent/50"} disabled:opacity-100 disabled:cursor-default`}
+                    />
+                  </div>
+                );
+              }
+              return <div key={`c-spacer-${key}`} className="row-start-3" />;
+            })}
           </div>
         </div>
       </CardContent>

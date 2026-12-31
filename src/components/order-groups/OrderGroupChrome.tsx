@@ -151,14 +151,23 @@ export function OrderGroupTabs({
                   align="start"
                   className="w-72 p-3"
                   onClick={(event) => event.stopPropagation()}
-                  onKeyDown={(event) => event.stopPropagation()}
+                  onKeyDown={(event) => {
+                    event.stopPropagation();
+                    // A menu blocks Tab, and opens with the focus on itself.
+                    if (event.key !== "Tab" || event.target !== event.currentTarget) return;
+                    event.preventDefault();
+                    event.currentTarget.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled)")?.focus();
+                  }}
                 >
                   <div className="mb-3 truncate text-sm font-medium">{fullName}</div>
-                  <OrderMetaFields
-                    values={entry.values}
-                    editing={editing}
-                    onChange={(patch) => onMetadataChange(entry.key, patch)}
-                  />
+                  {/* A typed letter jumps to a menu's rows; these are fields, so their keys stay here. */}
+                  <div onKeyDown={(event) => event.stopPropagation()}>
+                    <OrderMetaFields
+                      values={entry.values}
+                      editing={editing}
+                      onChange={(patch) => onMetadataChange(entry.key, patch)}
+                    />
+                  </div>
                   {editing && (
                     <DropdownMenuItem
                       className="text-destructive focus:text-destructive mt-3 h-9 justify-center border-t pt-2"
