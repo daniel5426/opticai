@@ -30,10 +30,10 @@ describe("appointment overlap message", () => {
     );
   });
 
-  test("keeps the caller's message for other failures", async () => {
+  test("adds the code to the caller's message for other failures", async () => {
     createAppointmentApi.mockResolvedValue({ error: "HTTP 500", status: 500 });
     await book();
-    expect(appointmentSaveErrorMessage("שגיאה ביצירת התור")).toBe("שגיאה ביצירת התור");
+    expect(appointmentSaveErrorMessage("שגיאה ביצירת התור")).toBe("שגיאה ביצירת התור (קוד 500)");
   });
 
   test("does not reuse a previous overlap after a network failure", async () => {
@@ -42,5 +42,18 @@ describe("appointment overlap message", () => {
     createAppointmentApi.mockRejectedValueOnce(new Error("Network unavailable"));
     await book();
     expect(appointmentSaveErrorMessage("Save failed")).toBe("Save failed");
+  });
+
+  test.each([[401, "פג תוקף ההתחברות"], [403, "אין לך הרשאה"]])("explains a %i refusal", async (status, text) => {
+    createAppointmentApi.mockResolvedValue({ error: `HTTP ${status}`, status });
+    await book();
+    expect(appointmentSaveErrorMessage("Save failed")).toContain(text);
+  });
+
+  test.each([{ time: "" }, { date: "" }, { date: "31/31/2026" }])("sends nothing without a usable date and time: %o", async (missing) => {
+    createAppointmentApi.mockClear();
+    expect(await createAppointment({ client_id: 1, date: "2026-11-09", time: "09:45", ...missing })).toBeNull();
+    expect(createAppointmentApi).not.toHaveBeenCalled();
+    expect(appointmentSaveErrorMessage("Save failed")).toBe("יש לבחור תאריך ושעה לתור.");
   });
 });

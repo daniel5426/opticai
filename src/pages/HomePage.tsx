@@ -1,3 +1,4 @@
+import { askConfirm } from "@/lib/confirm-dialog";
 import React, {
   useState,
   useEffect,
@@ -1008,7 +1009,11 @@ export default function HomePage() {
   ]);
 
   const handleDeleteAppointment = useCallback(async (appointmentId: number) => {
-    if (!confirm(t("trashMoveDescription", { item: t("trashTypeAppointment") }))) return;
+    if (!await askConfirm({
+      title: t("trashMoveTitle"),
+      description: t("trashMoveDescription", { item: t("trashTypeAppointment") }),
+      confirmText: t("trashMoveConfirm"),
+    })) return;
 
     try {
       const result = await deleteAppointment(appointmentId);

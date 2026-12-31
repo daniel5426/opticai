@@ -1,3 +1,4 @@
+import { askConfirm } from "@/lib/confirm-dialog";
 import { useSearch } from "@tanstack/react-router";
 import { messagingTopupIdFromSearch } from "@/lib/messaging-topup-return";
 import { GoogleCalendarIntegration } from "@/components/settings/GoogleCalendarIntegration";
@@ -183,7 +184,7 @@ export default function ControlCenterSettingsPage() {
       return
     }
     
-    if (window.confirm('האם אתה בטוח שברצונך למחוק את המשתמש?')) {
+    if (await askConfirm({ title: t('confirmDialog.deleteUser.title'), description: t('confirmDialog.deleteUser.description'), confirmText: t('confirmDialog.deleteUser.confirm') })) {
       try {
         const success = await deleteUser(userId)
         if (success) {

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { askConfirm } from "@/lib/confirm-dialog";
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -16,6 +18,7 @@ interface ChatsModalProps {
 }
 
 export function ChatsModal({ isOpen, onClose, onSelectChat }: ChatsModalProps) {
+  const { t } = useTranslation();
   const [chats, setChats] = useState<Chat[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [editingChatId, setEditingChatId] = useState<number | null>(null);
@@ -113,7 +116,7 @@ export function ChatsModal({ isOpen, onClose, onSelectChat }: ChatsModalProps) {
   const handleDeleteChat = async (chatId: number, event: React.MouseEvent) => {
     event.stopPropagation();
     
-    if (window.confirm('האם אתה בטוח שברצונך למחוק את השיחה?')) {
+    if (await askConfirm({ title: t('confirmDialog.deleteChat.title'), description: t('confirmDialog.deleteChat.description'), confirmText: t('confirmDialog.deleteChat.confirm') })) {
       try {
         await apiClient.deleteChat(chatId);
         setChats(prev => prev.filter(chat => chat.id !== chatId));

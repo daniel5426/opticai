@@ -4,7 +4,7 @@ import { apiClient } from '../api-client';
 import { ApiError, expectData, expectRecord } from '../api-error';
 import { createOnce } from '../create-once';
 import { saveRecordChanges } from '../client-records';
-import { saveErrorMessage } from '../save-error-message';
+import { SaveStopped, saveErrorMessage } from '../save-error-message';
 import i18n from '@/localization/i18n';
 
 interface AppointmentConflict {
@@ -16,11 +16,20 @@ interface AppointmentConflict {
 
 let lastSaveError: unknown = null;
 
+/** A refusal we have no words for still shows its code, so a screenshot is enough to find the reason. */
+function refusalMessage(reason: unknown, fallback: string): string {
+  const message = saveErrorMessage(reason, fallback);
+  if (message !== fallback || !(reason instanceof ApiError) || !reason.status) return message;
+  if (reason.status === 401) return i18n.t('clientRecords.appointmentErrors.signedOut');
+  if (reason.status === 403) return i18n.t('clientRecords.appointmentErrors.notAllowed');
+  return i18n.t('clientRecords.appointmentErrors.withCode', { message, code: reason.status });
+}
+
 /** Why an appointment save failed, by default the last one, in words the user can act on. */
 export function appointmentSaveErrorMessage(fallback: string, reason: unknown = lastSaveError): string {
   const detail = (reason instanceof ApiError ? reason.detail ?? reason.message : reason) as { code?: string; conflict?: AppointmentConflict } | string | null;
   const code = typeof detail === 'string' ? detail : detail?.code;
-  if (code !== 'agent.slotUnavailable') return saveErrorMessage(reason, fallback);
+  if (code !== 'agent.slotUnavailable') return refusalMessage(reason, fallback);
   const conflict = typeof detail === 'object' ? detail?.conflict : undefined;
   if (!conflict?.time) return i18n.t('appointmentOverlap');
   const values = {
@@ -72,6 +81,10 @@ export async function getAppointmentById(id: number): Promise<Appointment | null
 }
 
 function newAppointmentPayload(appointment: Omit<Appointment, 'id'>): Record<string, unknown> {
+  // Without a date and a time it would be stored but never appear on the calendar.
+  if (!appointment.time || !appointment.date || Number.isNaN(new Date(appointment.date).getTime())) {
+    throw new SaveStopped('clientRecords.appointmentErrors.appointmentTimeRequired');
+  }
   // Build appointment data, only including fields that have values
   const appointmentData: any = {
     client_id: appointment.client_id,

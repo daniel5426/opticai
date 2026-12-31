@@ -1,3 +1,4 @@
+import { askConfirm } from "@/lib/confirm-dialog";
 import React, { useState, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -114,9 +115,7 @@ export function UserModal({
   const handleUserFormChange = async (field: string, value: any) => {
     // Show warning when user is changing their own role
     if (field === 'role_level' && editingUser && currentUser && editingUser.id === currentUser.id) {
-      const confirmed = window.confirm(
-        'אתה עומד לשנות את התפקיד שלך. פעולה זו עלולה להגביל את הגישה שלך למערכת. האם אתה בטוח?'
-      )
+      const confirmed = await askConfirm({ title: t('confirmDialog.ownRole.title'), description: t('confirmDialog.ownRole.description'), confirmText: t('confirmDialog.ownRole.confirm') })
       if (!confirmed) {
         return // Don't change the role
       }

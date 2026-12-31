@@ -99,7 +99,7 @@ describe("saveAppointmentStatus", () => {
 it("sends a new appointment's recorded answers and leaves the rest unknown", async () => {
   const create = vi.fn(async (body: object) => ({ data: { ...body, id: 1 } }));
   (apiClient as any).createAppointment = create;
-  await createAppointment({ client_id: 3, time: "10:00", confirmed: true, arrived: null });
+  await createAppointment({ client_id: 3, date: "2026-12-21", time: "10:00", confirmed: true, arrived: null });
   expect(create.mock.calls[0][0]).toMatchObject({ client_id: 3, confirmed: true });
   expect(create.mock.calls[0][0]).not.toHaveProperty("arrived");
 });
