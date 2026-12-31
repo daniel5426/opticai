@@ -18,6 +18,8 @@ export interface ColumnFilterDefinition<Row = unknown> {
   label: string
   kind: ColumnFilterKind
   options?: readonly ColumnFilterOption[]
+  /** Hint for a text filter that does not match on part of the value. */
+  placeholder?: string
   /** Reads the row value for client-side filtering (tables that hold every row in memory). */
   getValue?: (row: Row) => unknown
 }

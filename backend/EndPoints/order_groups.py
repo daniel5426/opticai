@@ -1,7 +1,7 @@
 from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy import or_, exists, false, select, literal, union_all, func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 from sqlalchemy.exc import IntegrityError
 from database import get_db
 from auth import get_current_user
@@ -55,6 +55,25 @@ def _option_values(column_filters: dict, key: str) -> list[str]:
     return [item for item in values if item]
 
 
+def _payment_status_conditions(filters, model, anchor):
+    """Conditions on `model` for the balance column: the same three states its cells show.
+
+    An order without a bill, or with nothing to charge, shows no state and matches none of them.
+    """
+    total, paid = func.coalesce(Billing.total_after_discount, 0), func.coalesce(Billing.prepayment_amount, 0)
+    states = {"unpaid": paid <= 0, "partial": (paid > 0) & (paid < total), "paid": (paid > 0) & (paid >= total)}
+    # The list shows an order's first bill.
+    earlier = aliased(Billing)
+    first_bill = ~exists().where(getattr(earlier, anchor.key) == anchor, earlier.id < Billing.id)
+
+    def condition(value):
+        if value not in states:
+            return None
+        return model.id.in_(select(anchor).where(anchor.is_not(None), total > 0, states[value], first_bill))
+
+    return build_column_filter_conditions(filters, {"balance": ColumnFilter(None, "options", option_condition=condition)})
+
+
 def order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filters=None, client_fields: ClientFieldSearch | None = None):
     """Groups plus ungrouped legacy orders as one union, filtered by the toolbar and the column filters."""
     allowed = get_record_clinic_ids(db, user, clinic_id)
@@ -76,6 +95,10 @@ def order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filte
     client_names, payer_names = name_filter("clients"), name_filter("payer")
     named_clients = db.query(Client.id).filter(*client_names) if client_names else None
     named_payers = db.query(Client.id).filter(*payer_names) if payer_names else None
+    number = column_filters.get("number") or ""
+    if not isinstance(number, str):
+        raise HTTPException(400, "Invalid column filters: 'number' expects text")
+    number = number.strip()
     query = db.query(OrderGroup).filter(record_filter(db, user, OrderGroup, clinic_id))
     if client_id:
         get_scoped_client(db, user, client_id)
@@ -105,6 +128,12 @@ def order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filte
         query = query.filter(OrderGroup.id.in_(named_entries))
     if named_payers is not None:
         query = query.filter(OrderGroup.payer_client_id.in_(named_payers))
+    if number:
+        # The whole number: it is looked up in the per-clinic order number index instead of reading every order.
+        query = query.filter(OrderGroup.id.in_(union_all(
+            select(OrderGroupEntry.group_id).join(Order, OrderGroupEntry.order_id == Order.id).where(Order.clinic_id.in_(allowed), order_number_matches(Order, number)),
+            select(OrderGroupEntry.group_id).join(ContactLensOrder, OrderGroupEntry.contact_lens_id == ContactLensOrder.id).where(ContactLensOrder.clinic_id.in_(allowed), order_number_matches(ContactLensOrder, number)))))
+    query = query.filter(*_payment_status_conditions(filters, OrderGroup, Billing.order_group_id))
     query = query.filter(*build_column_filter_conditions(filters, {"date": ColumnFilter(OrderGroup.opened_date, "date"), "clinic": lookup_filter(OrderGroup.clinic_id)}))
     if kinds != LIST_KINDS or statuses is not None:
         regular = db.query(OrderGroupEntry.group_id).join(Order, OrderGroupEntry.order_id == Order.id).filter(*_order_kind_filters(kinds))
@@ -136,6 +165,9 @@ def order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filte
         for named in (named_clients, named_payers, field_clients):
             if named is not None:
                 legacy = legacy.where(model.client_id.in_(named))
+        if number:
+            legacy = legacy.where(order_number_matches(model, number))
+        legacy = legacy.where(*_payment_status_conditions(filters, model, Billing.order_id if model is Order else Billing.contact_lens_id))
         legacy = legacy.where(*build_column_filter_conditions(filters, {"date": ColumnFilter(model.order_date, "date"), "clinic": lookup_filter(model.clinic_id)}))
         candidates.append(legacy)
     combined = union_all(*candidates).subquery()
@@ -176,7 +208,7 @@ def order_list_items(db, page):
 @router.get("")
 def list_groups(client_id: int | None = None, clinic_id: int | None = None, limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0), q: str | None = None, kind: str | None = None, status: str | None = None, order: str = "date_desc",
                 db: Session = Depends(get_db), user: User = Depends(get_current_user),
-                filters: str | None = None,  # JSON column filters: date|clients|kinds|status|payer
+                filters: str | None = None,  # JSON column filters: number|date|clients|kinds|status|payer|balance
                 client_fields: ClientFieldSearch = Depends(client_field_params)):
     combined = order_list_candidates(db, user, client_id, clinic_id, q, kind, status, filters, client_fields)
     total = db.execute(select(func.count()).select_from(combined)).scalar_one()

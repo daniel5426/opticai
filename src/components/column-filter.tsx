@@ -238,7 +238,7 @@ export function ColumnFilterControl({ filterKey, showLabel }: { filterKey?: stri
         {filter && definition && <div className={cn("p-3", select && "border-t")}>
           {isLookupFilter(definition) && <LookupFilterEditor definition={definition} value={filter.value} onChange={filter.setValue} />}
           {!isLookupFilter(definition) && definition.kind === "text" && (
-            <TextFilterEditor value={typeof filter.value === "string" ? filter.value : ""} onChange={filter.setValue} onSubmit={() => setOpen(false)} />
+            <TextFilterEditor placeholder={definition.placeholder} value={typeof filter.value === "string" ? filter.value : ""} onChange={filter.setValue} onSubmit={() => setOpen(false)} />
           )}
           {!isLookupFilter(definition) && definition.kind === "options" && (
             <OptionsFilterEditor
@@ -260,10 +260,12 @@ export function ColumnFilterControl({ filterKey, showLabel }: { filterKey?: stri
 }
 
 function TextFilterEditor({
+  placeholder,
   value,
   onChange,
   onSubmit,
 }: {
+  placeholder?: string
   value: string
   onChange: (value: ColumnFilterValue | undefined) => void
   onSubmit: () => void
@@ -296,7 +298,7 @@ function TextFilterEditor({
     <Input
       autoFocus
       value={draft}
-      placeholder={t("columnFilters.containsPlaceholder")}
+      placeholder={placeholder ?? t("columnFilters.containsPlaceholder")}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => {
         if (event.key === "Enter") {
