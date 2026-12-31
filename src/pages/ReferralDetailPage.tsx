@@ -9,7 +9,7 @@ import React, {
   useCallback,
 } from "react";
 import { FileDown, FileText, Loader2, Save, Edit, Printer } from "lucide-react";
-import { useParams, useNavigate, useLocation } from "@tanstack/react-router";
+import { useParams, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { SiteHeader } from "@/components/site-header";
@@ -80,7 +80,6 @@ export default function ReferralDetailPage() {
 
 function ReferralPage({ onCreated }: { onCreated: (id: number) => void }) {
   const { t } = useTranslation();
-  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { currentClinic } = useUser();
@@ -101,17 +100,16 @@ function ReferralPage({ onCreated }: { onCreated: (id: number) => void }) {
   }, []);
   const [activeTab, setActiveTab] = useState("referrals");
 
-  // Check if we're on the create route
-  const isNewReferral = location.pathname.endsWith("/referrals/new");
+  const routeParams = useParams({ strict: false }) as {clientId?: string; referralId?: string};
+  // Read with the id, never from the address: the address changes first, and the page would load referral "new".
+  const isNewReferral = (routeParams.referralId ?? "new") === "new";
   const [isEditing, setIsEditing] = useState(isNewReferral);
 
-  // Get params for nested referral routes
-  const routeParams = useParams({ strict: false }) as {clientId?: string; referralId?: string};
   const savedReferralId = useRef<number | null>(null);
   const clientIdFromRoute = routeParams.clientId as string | undefined;
   const referralId = isNewReferral
     ? undefined
-    : ((routeParams as any).referralId as string | undefined);
+    : routeParams.referralId;
 
   const [formData, setFormData] = useState<Referral>({
     client_id: Number(clientIdFromRoute) || 0,

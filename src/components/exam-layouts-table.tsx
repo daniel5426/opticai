@@ -439,7 +439,14 @@ export function ExamLayoutsTable({
       : internalSearchQuery;
   const typeFilter = externalTypeFilter ?? selectedType;
 
-  React.useEffect(() => setLocalData(data), [data]);
+  React.useEffect(() => {
+    setLocalData(data);
+    // A deleted layout must not stay selected: the server refuses a bulk delete that names a missing one.
+    setSelectedIds((current) => {
+      const existing = [...current].filter((id) => findNode(data, id));
+      return existing.length === current.size ? current : new Set(existing);
+    });
+  }, [data]);
 
   const handleSearchChange = (value: string) => {
     if (onSearchChange) {
@@ -684,6 +691,8 @@ export function ExamLayoutsTable({
         onRefresh();
       } else {
         toast.error("שגיאה במחיקה");
+        // It may be gone already: deleted by somebody else, or the answer was lost.
+        onRefresh();
       }
     } catch (error) {
       console.error("Error deleting layout", error);
@@ -712,6 +721,7 @@ export function ExamLayoutsTable({
     } catch (error) {
       console.error("Error deleting layouts", error);
       toast.error("שגיאה במחיקת פריסות");
+      onRefresh();
     } finally {
       setIsBulkDeleting(false);
       setIsBulkDeleteModalOpen(false);
