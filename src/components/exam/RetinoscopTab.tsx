@@ -55,7 +55,7 @@ export function RetinoscopTab({
   const dataRef = useRef(retinoscopData);
   dataRef.current = retinoscopData;
 
-  const { handleManualTranspose, getPowerWarningMessage } = usePrescriptionLogic(
+  const { handleManualTranspose, transposeEye, getPowerWarningMessage } = usePrescriptionLogic(
     retinoscopData,
     onRetinoscopChange,
     isEditing
@@ -190,6 +190,7 @@ export function RetinoscopTab({
                 const eyeWarnings = fieldWarnings.R;
                 return (
                   <AxisWarningInput
+                    onTransposeEye={transposeEye}
                     {...colProps}
                     key={`r-${key}`}
                     data-tab-stop={`r-${key}`}
@@ -310,6 +311,7 @@ export function RetinoscopTab({
                 const eyeWarnings = fieldWarnings.L;
                 return (
                   <AxisWarningInput
+                    onTransposeEye={transposeEye}
                     {...colProps}
                     key={`l-${key}`}
                     data-tab-stop={`l-${key}`}

@@ -55,7 +55,7 @@ export function RetinoscopDilationTab({
   const dataRef = useRef(retinoscopDilationData);
   dataRef.current = retinoscopDilationData;
 
-  const { handleManualTranspose, getPowerWarningMessage } = usePrescriptionLogic(
+  const { handleManualTranspose, transposeEye, getPowerWarningMessage } = usePrescriptionLogic(
     retinoscopDilationData,
     onRetinoscopDilationChange,
     isEditing
@@ -183,6 +183,7 @@ export function RetinoscopDilationTab({
                 if (key === 'cyl' || key === 'ax') {
                 return (
                   <AxisWarningInput
+                    onTransposeEye={transposeEye}
                     {...colProps}
                     step={step}
                     key={`r-${key}`}
@@ -282,6 +283,7 @@ export function RetinoscopDilationTab({
               if (key === 'cyl' || key === 'ax') {
                 return (
                   <AxisWarningInput
+                    onTransposeEye={transposeEye}
                     {...colProps}
                     step={step}
                     key={`l-${key}`}

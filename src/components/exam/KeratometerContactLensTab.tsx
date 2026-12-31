@@ -209,6 +209,7 @@ export function KeratometerContactLensTab({
               if (key === 'cyl' || key === 'ax') {
                 return (
                   <AxisWarningInput
+                    cylSignRule="measurement"
                     {...colProps}
                     step={step}
                     min={min}
@@ -270,6 +271,7 @@ export function KeratometerContactLensTab({
               if (key === 'cyl' || key === 'ax') {
                 return (
                   <AxisWarningInput
+                    cylSignRule="measurement"
                     {...colProps}
                     step={step}
                     min={min}

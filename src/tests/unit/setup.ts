@@ -1,6 +1,9 @@
 import "@testing-library/jest-dom";
 import { vi } from "vitest";
 
+// jsdom has none, and an open tooltip measures itself with it.
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+
 // Mock api-client
 vi.mock("@/lib/api-client", () => ({
   apiClient: {

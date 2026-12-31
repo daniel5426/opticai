@@ -58,7 +58,7 @@ export function ContactLensExamTab({
   const dataRef = useRef(contactLensExamData);
   dataRef.current = contactLensExamData;
 
-  const { handleManualTranspose, getPowerWarningMessage } = usePrescriptionLogic(
+  const { handleManualTranspose, transposeEye, getPowerWarningMessage } = usePrescriptionLogic(
     contactLensExamData,
     onContactLensExamChange,
     isEditing,
@@ -212,6 +212,8 @@ export function ContactLensExamTab({
                   />
                 ) : key === "cyl" || key === "ax" ? (
                   <AxisWarningInput
+                    onTransposeEye={transposeEye}
+                    cylSignRule="contact-lens"
                     {...colProps}
                     step={step}
                     min={min}
@@ -340,6 +342,8 @@ export function ContactLensExamTab({
                   />
                 ) : key === "cyl" || key === "ax" ? (
                   <AxisWarningInput
+                    onTransposeEye={transposeEye}
+                    cylSignRule="contact-lens"
                     {...colProps}
                     step={step}
                     min={min}

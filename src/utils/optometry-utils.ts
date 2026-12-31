@@ -77,6 +77,20 @@ export function getCylStartValue(notation: string | null | undefined): number {
 }
 
 /**
+ * What a cylinder field holds: a prescription follows the user's notation. Contact lenses are made in minus cylinder
+ * only, so minus is right there under either setting. A measurement (the keratometer's difference between its two
+ * readings) has no notation.
+ */
+export type CylSignRule = "prescription" | "contact-lens" | "measurement";
+
+/** The sign a cylinder must have by the user's notation, or null when both are right. */
+export function getRequiredCylSign(notation: string | null | undefined, rule: CylSignRule = "prescription"): "minus" | "plus" | null {
+  if (rule === "measurement") return null;
+  if (notation === "plus") return rule === "contact-lens" ? null : "plus";
+  return "minus";
+}
+
+/**
  * Transposes a prescription between Minus and Plus cylinder notation.
  * Formula:
  * 1. New Sphere = Old Sphere + Old Cylinder

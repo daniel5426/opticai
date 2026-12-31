@@ -39,7 +39,7 @@ export function OverRefractionTab({
   const dataRef = useRef(data);
   dataRef.current = data;
 
-  const { handleManualTranspose, getPowerWarningMessage } = usePrescriptionLogic(
+  const { handleManualTranspose, transposeEye, getPowerWarningMessage } = usePrescriptionLogic(
     data,
     onChange,
     isEditing
@@ -116,6 +116,7 @@ export function OverRefractionTab({
     if (key === "cyl" || key === "ax") {
       return (
         <AxisWarningInput
+          onTransposeEye={transposeEye}
           step={config.step}
           min={config.min}
           max={config.max}

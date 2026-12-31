@@ -1,80 +1,71 @@
-import { PrismAxisCompatibility } from '@/lib/prism-axis-compatibility';
+import { IMPORTED_COPY_FLAG } from '@/lib/imported-exam-seed';
 import { SyncRule, FieldChange, SyncContext, FieldUpdates } from '../types';
 
+const TARGET = 'final-prescription';
+
+// Field of the subjective card (without its eye): field of the final prescription card. That card has one prism per eye,
+// so the subjective's horizontal prism goes there under either of its names and a vertical prism has no place. The ADD
+// is not on the subjective card, and the exam's PD is kept equal in all its cards apart from this setting (exam-pd.ts).
+const EYE_FIELDS: Record<string, string> = {
+  sph: 'sph',
+  cyl: 'cyl',
+  ax: 'ax',
+  pris: 'pris',
+  pr_h: 'pris',
+  base: 'base',
+  base_h: 'base',
+  va: 'va',
+  j: 'j',
+};
+
+const FIELD_MAPPING: Record<string, string> = {
+  comb_va: 'comb_va',
+  ...Object.fromEntries(['r', 'l'].flatMap(eye =>
+    Object.entries(EYE_FIELDS).map(([source, target]) => [`${eye}_${source}`, `${eye}_${target}`]))),
+};
+
+const text = (value: unknown) => String(value ?? '').trim();
+const sameValue = (a: unknown, b: unknown) =>
+  text(a) === text(b) || (text(a) !== '' && text(b) !== '' && Number(text(a)) === Number(text(b)));
+
+/** Writes what is entered in an exam's subjective card into the final prescription card of the same exam. */
 export class SubjectiveToFinalSyncRule implements SyncRule {
   id = 'subjective-to-final-sync';
 
-  // Fields to map from Subjective to Final Subjective
-  // Key: Subjective field, Value: Final Subjective field
-  private fieldMapping: Record<string, string> = {
-    'r_sph': 'r_sph',
-    'l_sph': 'l_sph',
-    'r_cyl': 'r_cyl',
-    'l_cyl': 'l_cyl',
-    'r_ax': 'r_ax',
-    'l_ax': 'l_ax',
-    'r_pris': 'r_pris',
-    'l_pris': 'l_pris',
-    'r_base': 'r_base',
-    'l_base': 'l_base',
-    'r_pr_h': 'r_pr_h',
-    'l_pr_h': 'l_pr_h',
-    'r_base_h': 'r_base_h',
-    'l_base_h': 'l_base_h',
-    'r_pr_v': 'r_pr_v',
-    'l_pr_v': 'l_pr_v',
-    'r_base_v': 'r_base_v',
-    'l_base_v': 'l_base_v',
-    'r_va': 'r_va',
-    'l_va': 'l_va',
-    'r_pd_far': 'r_pd_far',
-    'l_pd_far': 'l_pd_far',
-    'r_pd_close': 'r_pd_close',
-    'l_pd_close': 'l_pd_close',
-    'comb_va': 'comb_va',
-    'comb_pd_far': 'comb_pd_far',
-    'comb_pd_close': 'comb_pd_close',
-  };
-
   isEnabled(context: SyncContext): boolean {
+    // The setting keeps the name it was stored under when the target was the final subjective card.
     return !!context.userSettings.sync_subjective_to_final_subjective;
   }
 
   shouldRun(change: FieldChange, context: SyncContext): boolean {
-    // Only run if changing 'subjective' component
-    return change.modelName === 'subjective' && Object.keys(this.fieldMapping).includes(change.fieldName);
+    if (change.modelName !== 'subjective' || !(change.fieldName in FIELD_MAPPING)) return false;
+    const source = context.activeInstanceData[change.instanceId];
+    return !!source && context.isOwnBlock(String(context.activeInstanceId), source);
   }
 
   execute(change: FieldChange, context: SyncContext): FieldUpdates {
-    const targetField = this.fieldMapping[change.fieldName];
-    if (!targetField) return {};
-
-    const linkedField = PrismAxisCompatibility.linkedField('final-subjective', targetField);
+    const targetField = FIELD_MAPPING[change.fieldName];
+    // Leaving a field reports its value again, at most written differently. That is no reason to replace a final value
+    // that was since changed by hand.
+    const unchanged = sameValue(change.previousValue, change.newValue);
     const updates: FieldUpdates = {};
-    
-    // Helper to process data bucket
+
     const processBucket = (instanceId: string, data: Record<string, any>) => {
-         Object.keys(data).forEach(key => {
-            if (key.startsWith('final-subjective-')) {
-                if (!updates[instanceId]) updates[instanceId] = {};
-                if (!updates[instanceId][key]) updates[instanceId][key] = {};
-                updates[instanceId][key][targetField] = change.newValue;
-                if (linkedField) updates[instanceId][key][linkedField] = change.newValue;
-            }
-         });
+      Object.entries(data || {}).forEach(([key, block]) => {
+        // Under the bare type there may be only the empty block kept for every card type.
+        const isCard = key.startsWith(`${TARGET}-`) || (key === TARGET && block?.card_instance_id);
+        if (!isCard || !block || block.__deleted || block[IMPORTED_COPY_FLAG] || !context.isOwnBlock(instanceId, block)) return;
+        if (unchanged && !sameValue(block[targetField], change.newValue)) return;
+        (updates[instanceId] ??= {})[key] = { [targetField]: change.newValue };
+      });
     };
 
-    // 1. Check Active Instance
     if (context.activeInstanceId != null) {
-        processBucket(context.activeInstanceId.toString(), context.activeInstanceData);
+      processBucket(String(context.activeInstanceId), context.activeInstanceData);
     }
-    
-    // 2. Check Other Instances
-    Object.entries(context.otherInstancesData).forEach(([instId, data]) => {
-        // Skip active instance if present in otherInstancesData (it shouldn't be relied on as source of truth if we have activeInstanceData, but checking ID is safer)
-        if (String(instId) !== String(context.activeInstanceId)) {
-             processBucket(String(instId), data);
-        }
+    // The other layout tabs of this exam; no other exam's data is in here.
+    Object.entries(context.otherInstancesData).forEach(([instanceId, data]) => {
+      if (instanceId !== String(context.activeInstanceId)) processBucket(instanceId, data);
     });
 
     return updates;

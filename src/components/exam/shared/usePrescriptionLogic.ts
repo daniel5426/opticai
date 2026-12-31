@@ -75,6 +75,14 @@ export function usePrescriptionLogic<T>(
     fields.forEach(row => transposeRow(row, latestData));
   }, [fields, transposeRow, isEditing]);
 
+  /** Transposes one eye, so an eye that is already in the user's notation stays as it is. */
+  const transposeEye = useCallback((eye: string) => {
+    if (!isEditing) return;
+    inputSyncManager.flush();
+    const row = fields.find(fieldMap => fieldMap.eye === eye);
+    if (row) transposeRow(row, dataRef.current);
+  }, [fields, transposeRow, isEditing]);
+
   // Handle automatic transposition on mount/load
   useEffect(() => {
     if (!autoTransposeOnEdit) {
@@ -112,6 +120,7 @@ export function usePrescriptionLogic<T>(
 
   return {
     handleManualTranspose,
+    transposeEye,
     preferredNotation,
     hasPowerWarning,
     getPowerWarningMessage,

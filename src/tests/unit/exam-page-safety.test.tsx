@@ -905,15 +905,15 @@ describe('the PD of an exam', () => {
     expect(onScreen('final-prescription-f1')).toMatchObject({ r_pd_far: '28', l_pd_far: '28', comb_pd_far: '56' });
   });
 
-  it('works together with the Subjective to Final Subjective sync', async () => {
+  it('works together with the subjective to final prescription setting', async () => {
     user.currentUser = { id: 1, role_level: 4, sync_subjective_to_final_subjective: true } as any;
     await open('/clients/2/exams/new?layoutId=5'); await add(6);
     await act(async () => { fireEvent.click(screen.getByText('Layout')); }); await wait();
     await change('subjective-s1', 'r_sph', '-2.00');
     await typePd('subjective-s1', 'far', '31.5', '31.5');
     await save();
-    expect(api.exams[100].instances[1].exam_data['final-subjective-fs1']).toMatchObject({ r_sph: '-2.00', r_pd_far: '31.5', comb_pd_far: '31.5' });
-    expect(storedPd(100, 0, 'final-prescription-f1')).toEqual({ r_pd_far: '31.5', comb_pd_far: '31.5' });
+    expect(api.exams[100].instances[0].exam_data['final-prescription-f1']).toMatchObject({ r_sph: '-2.00', r_pd_far: '31.5', comb_pd_far: '31.5' });
+    expect(measured(api.exams[100].instances[1].exam_data['final-subjective-fs1'])).toEqual({ r_pd_far: '31.5', comb_pd_far: '31.5' });
   });
 
   it('never changes imported values', async () => {
@@ -926,5 +926,76 @@ describe('the PD of an exam', () => {
     await save();
     expect(storedPd(7, 0, 'subjective')).toEqual({ r_pd_far: 35 });
     expect(storedPd(7, 0, 'final-prescription')).toEqual({ r_pd_far: 30 });
+  });
+});
+
+describe('copying the subjective to the final prescription', () => {
+  const grid = (...cards: Array<[string, string]>) => JSON.stringify({ version: 2, grid: { columns: 24 }, items: cards.map(([type, id], y) => ({ id, type, x: 0, y, w: 12 })) });
+  const FINAL = 'final-prescription-f1';
+  const onScreen = (key: string) => measured(api.props.examFormData[key]);
+  const block = (id: string, values: object, layout = 70) => ({ card_instance_id: id, layout_instance_id: layout, ...values });
+  const typed = { r_sph: '-2.00', r_cyl: '-0.50', r_ax: '90', r_pris: '1.00', r_base: 'IN', r_va: '6/6', comb_va: '6/5', l_sph: '+1.00' };
+
+  beforeEach(() => {
+    user.currentUser = { id: 1, role_level: 4, sync_subjective_to_final_subjective: true } as any;
+    api.layouts = [
+      { id: 5, name: 'Layout', is_group: false, children: [], layout_data: grid(['subjective', 's1'], ['final-prescription', 'f1'], ['final-subjective', 'fs1']) },
+      { id: 6, name: 'Second', is_group: false, children: [], layout_data: grid(['final-prescription', 'f2']) },
+    ];
+    api.exams[7].instances = [{ instance: { id: 70, layout_id: 5, order: 0, is_active: true }, layout: api.layouts[0], exam_data: {
+      'subjective-s1': block('s1', { r_sph: '-1.00', r_cyl: '-1.5' }), [FINAL]: block('f1', { r_sph: '-1.25', r_cyl: '-1.75', r_ad: '2.00' }) } }];
+  });
+
+  it('writes the fields that card has, and leaves the final subjective card alone', async () => {
+    await open('/clients/2/exams/new?layoutId=5');
+    for (const [field, value] of Object.entries(typed)) await change('subjective-s1', field, value);
+    await change('subjective-s1', 'r_pr_v', '2.00'); await change('subjective-s1', 'r_base_v', 'UP');
+    await save();
+    expect(serverCard(100, FINAL)).toEqual(typed);
+    expect(serverCard(100, 'final-subjective-fs1')).toEqual({});
+  });
+
+  it('writes nothing while the setting is off', async () => {
+    user.currentUser = { id: 1, role_level: 4 } as any;
+    await open('/clients/2/exams/new?layoutId=5');
+    await change('subjective-s1', 'r_sph', '-2.00');
+    expect(onScreen(FINAL)).toEqual({});
+  });
+
+  it('replaces a value typed by hand only when that subjective field changes', async () => {
+    await open('/clients/2/exams/7'); await edit();
+    await change('subjective-s1', 'l_sph', '-3.00');
+    await change('subjective-s1', 'r_cyl', '-1.50'); // Leaving the field reports its value again.
+    expect(onScreen(FINAL)).toEqual({ r_sph: '-1.25', r_cyl: '-1.75', r_ad: '2.00', l_sph: '-3.00' });
+    await change('subjective-s1', 'r_sph', '-1.50'); await save();
+    expect(serverCard(7, FINAL)).toEqual({ r_sph: '-1.50', r_cyl: '-1.75', r_ad: '2.00', l_sph: '-3.00' });
+  });
+
+  it('reaches the other layout tabs of the exam, and no other exam', async () => {
+    api.exams[8].instances = structuredClone(api.exams[7].instances);
+    api.exams[8].instances[0].instance.id = 80;
+    const other = structuredClone(api.exams[8]);
+    api.exams[7].instances.push({ instance: { id: 71, layout_id: 6, order: 1, is_active: false }, layout: api.layouts[1], exam_data: { 'final-prescription-f2': block('f2', {}, 71) } });
+    await open('/clients/2/exams/8'); await go('/clients/2'); await go('/clients/2/exams/7'); await edit();
+    await change('subjective-s1', 'r_sph', '-1.50'); await save();
+    expect(serverCard(7, FINAL)).toMatchObject({ r_sph: '-1.50' });
+    expect(measured(api.exams[7].instances[1].exam_data['final-prescription-f2'])).toEqual({ r_sph: '-1.50' });
+    expect(api.exams[8]).toEqual(other);
+    expect(api.saves.map(item => item.id)).toEqual([7]);
+  });
+
+  it('works from the all-data view', async () => {
+    await open('/clients/2/exams/7'); await edit(); await press(/כל הנתונים/);
+    await change('subjective-s1', 'r_sph', '-1.50'); await save();
+    expect(serverCard(7, FINAL)).toMatchObject({ r_sph: '-1.50', r_cyl: '-1.75' });
+  });
+
+  it('never changes an imported final prescription', async () => {
+    api.exams[7].instances = [{ instance: { id: 70, layout_id: null, layout_data: '[]', order: 0, is_active: true }, exam_data: {
+      subjective: block('s1', { r_sph: -1 }), 'final-prescription': block('f1', { r_sph: -1.25 }) } }];
+    await open('/clients/2/exams/7'); await edit();
+    await change(Object.keys(api.props.examFormData).find(key => key.startsWith('subjective'))!, 'r_sph', '-3.00'); await save();
+    expect(serverCard(7, 'subjective')).toMatchObject({ r_sph: -3 });
+    expect(serverCard(7, 'final-prescription')).toMatchObject({ r_sph: -1.25 });
   });
 });

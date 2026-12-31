@@ -720,9 +720,9 @@ export const legacyStaticCopy = {
     "en": "Cancelled",
     "fr": "Annulé"
   },
-  "בחירה זו תקבע את פורמט ברירת המחדל של הצילינדר. המערכת תבצע המרה (Transposition) אוטומטית במידת הצורך.": {
-    "en": "This selection will set the default cylinder format. The system will perform a conversion (transposition) automatically if necessary.",
-    "fr": "Cette sélection définira le format de cylindre par défaut. Le système effectuera automatiquement une conversion (transposition) si nécessaire."
+  "החיצים בשדה CYL לא יעברו לסימן השני, והקלדה בסימן השני תציג אזהרה עם אפשרות להמיר את העין. ערך קיים לא משתנה לבד.": {
+    "en": "The arrows in a CYL field stop at 0 instead of crossing to the other sign, and typing the other sign shows a warning with an option to transpose the eye. Existing values never change on their own.",
+    "fr": "Les flèches d'un champ CYL s'arrêtent à 0 sans passer au signe opposé, et la saisie du signe opposé affiche un avertissement avec la possibilité de transposer l'œil. Les valeurs existantes ne changent jamais d'elles-mêmes."
   },
   "בחירה זו תקבע כיצד יוצגו ערכי חדות הראייה בכל טבלאות הבדיקה.": {
     "en": "This selection will determine how the visual acuity values ​​will be displayed in all test tables.",
@@ -2580,9 +2580,9 @@ export const legacyStaticCopy = {
     "en": "free time",
     "fr": "temps libre"
   },
-  "חבר אוטומטית בין בדיקה סובייקטיבית למרשם סופי": {
-    "en": "Automatically connect a subjective test to a final prescription",
-    "fr": "Connecter automatiquement un test subjectif à une prescription finale"
+  "העתק אוטומטית את הבדיקה הסובייקטיבית לכרטיס מרשם סופי משקפיים": {
+    "en": "Copy the subjective exam to the Final glasses prescription card automatically",
+    "fr": "Copier automatiquement l'examen subjectif vers la carte Prescription finale de lunettes"
   },
   "חבר את המרפאה שלך ל-WhatsApp Cloud API בקליק אחד": {
     "en": "Connect your clinic to the WhatsApp Cloud API in one click",
@@ -3252,9 +3252,9 @@ export const legacyStaticCopy = {
     "en": "When this option is active, value filling will automatically move to the next field and format decimal values ​​as you type. Keyboard navigation remains always available.",
     "fr": "Lorsque cette option est active, le remplissage des valeurs se déplacera automatiquement vers le champ suivant et formatera les valeurs décimales au fur et à mesure que vous tapez. La navigation au clavier reste toujours disponible."
   },
-  "כאשר אפשרות זו פעילה, שינויים בבדיקה הסובייקטיבית יעודכנו אוטומטית במרשם הסופי באותו המפגש.": {
-    "en": "When this option is active, changes to the subjective test will be automatically updated in the final register at that session.",
-    "fr": "Lorsque cette option est active, les modifications apportées au test subjectif seront automatiquement mises à jour dans le registre final de cette session."
+  "כל שינוי בכרטיס Subjective נרשם גם בכרטיס מרשם סופי משקפיים של אותה בדיקה, ומחליף את מה שכתוב שם באותו שדה. הכרטיס Final Subjective, ה-ADD ופריזמה אנכית לא מתעדכנים.": {
+    "en": "Every change in the Subjective card is also written to the Final glasses prescription card of the same exam, replacing what that field held. The Final Subjective card, the ADD and a vertical prism are not updated.",
+    "fr": "Chaque modification de la carte Subjective est aussi inscrite dans la carte Prescription finale de lunettes du même examen et remplace la valeur de ce champ. La carte Final Subjective, l'ADD et un prisme vertical ne sont pas mis à jour."
   },
   "כבוי כברירת מחדל. ללא ייבוא, הרשומות ישויכו למשתמש ההסבה בלבד.": {
     "en": "Off by default. Without import, the records will be associated with the conversion user only.",

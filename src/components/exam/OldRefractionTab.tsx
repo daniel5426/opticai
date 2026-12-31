@@ -71,7 +71,7 @@ export const OldRefractionTab = React.memo(function OldRefractionTab({
   const dataRef = useRef(oldRefractionData);
   dataRef.current = oldRefractionData;
 
-  const { handleManualTranspose, getPowerWarningMessage } = usePrescriptionLogic(
+  const { handleManualTranspose, transposeEye, getPowerWarningMessage } = usePrescriptionLogic(
     oldRefractionData,
     onOldRefractionChange,
     isEditing,
@@ -171,6 +171,7 @@ export const OldRefractionTab = React.memo(function OldRefractionTab({
       const eyeWarnings = fieldWarnings[eye as "R" | "L"];
       return (
         <AxisWarningInput
+          onTransposeEye={transposeEye}
           {...inputProps}
           eye={eye as "R" | "L"}
           field={key as "cyl" | "ax"}

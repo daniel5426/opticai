@@ -793,12 +793,15 @@ function ExamForm({
                 activeInstanceData: result, // result is the new active state
                 otherInstancesData: examFormDataByInstanceRef.current,
                 activeInstanceId: activeInstanceIdRef.current,
+                isOwnBlock: (instanceId, block) => ownLayoutIds.current.has(
+                  isVirtualFullDataTabId(instanceId) ? String(block.source_layout_instance_id) : instanceId),
               };
 
               const change = {
                 modelName: baseType,
                 fieldName: field,
                 newValue: normalized,
+                previousValue: prevValue,
                 instanceId: key,
                 layoutInstanceId: activeInstanceIdRef.current || 0,
               };
