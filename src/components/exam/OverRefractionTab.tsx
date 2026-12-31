@@ -65,6 +65,7 @@ export function OverRefractionTab({
   const renderFixedSelect = (eye: "R" | "L" | "C", key: string, options: readonly string[]) => (
     <div className="w-[136px] max-w-full">
       {quickPick ? <SearchableSelect
+        searchable
         value={getFieldValue(eye, key)}
         onValueChange={(val) => handleChange(eye, key, val)}
         disabled={!isEditing}

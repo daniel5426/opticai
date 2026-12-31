@@ -27,6 +27,8 @@ interface CoverTestTabProps {
 }
 
 import { FastInput } from "./shared/OptimizedInputs"
+import { ClearableField, arrowSide } from "./shared/ClearValueButton"
+import { useAppLocale } from "@/localization/use-app-locale"
 
 export function CoverTestTab({
   coverTestData,
@@ -41,6 +43,7 @@ export function CoverTestTab({
   onDeleteTab,
   onDuplicateTab,
 }: CoverTestTabProps) {
+  const { direction } = useAppLocale();
   const [isHoveringTabs, setIsHoveringTabs] = useState(false);
   const [dropdownTabIdx, setDropdownTabIdx] = useState<number | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -158,28 +161,36 @@ export function CoverTestTab({
             </div>
 
             {/* Row 2: Direction, fv_1, nv_1 */}
-            <Select
-              value={coverTestData.deviation_direction || ""}
-              onValueChange={(value) =>
-                handleChange("deviation_direction", value)
-              }
+            <ClearableField
+              filled={Boolean(coverTestData.deviation_direction)}
               disabled={!isEditing}
+              onClear={() => handleChange("deviation_direction", "")}
+              buttonClassName={arrowSide(direction)}
             >
-              <SelectTrigger
-                size="xs"
-                className={`h-8 w-full text-xs disabled:cursor-default disabled:opacity-100`}
+              <Select
+                value={coverTestData.deviation_direction || ""}
+                onValueChange={(value) =>
+                  handleChange("deviation_direction", value)
+                }
                 disabled={!isEditing}
               >
-                <SelectValue placeholder="Direction" />
-              </SelectTrigger>
-              <SelectContent>
-                {deviationDirections.map((direction) => (
-                  <SelectItem key={direction.value} value={direction.value}>
-                    {direction.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+                <SelectTrigger
+                  hideIcon={isEditing && Boolean(coverTestData.deviation_direction)}
+                  size="xs"
+                  className={`h-8 w-full text-xs disabled:cursor-default disabled:opacity-100`}
+                  disabled={!isEditing}
+                >
+                  <SelectValue placeholder="Direction" />
+                </SelectTrigger>
+                <SelectContent>
+                  {deviationDirections.map((direction) => (
+                    <SelectItem key={direction.value} value={direction.value}>
+                      {direction.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </ClearableField>
 
             <FastInput
               type="number"
@@ -211,27 +222,35 @@ export function CoverTestTab({
             )}
 
             {/* Row 3: Type, fv_2, nv_2 */}
-            <Select
-              value={coverTestData.deviation_type || ""}
-              onValueChange={(value) =>
-                handleChange("deviation_type", value)
-              }
+            <ClearableField
+              filled={Boolean(coverTestData.deviation_type)}
               disabled={!isEditing}
+              onClear={() => handleChange("deviation_type", "")}
+              buttonClassName={arrowSide(direction)}
             >
-              <SelectTrigger
-                size="xs"
-                className={`h-8 w-full text-xs ${isEditing ? "bg-white" : "bg-accent/50"} disabled:cursor-default disabled:opacity-100`}
+              <Select
+                value={coverTestData.deviation_type || ""}
+                onValueChange={(value) =>
+                  handleChange("deviation_type", value)
+                }
+                disabled={!isEditing}
               >
-                <SelectValue placeholder="Type" />
-              </SelectTrigger>
-              <SelectContent>
-                {deviationTypes.map((type) => (
-                  <SelectItem key={type.value} value={type.value}>
-                    {type.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+                <SelectTrigger
+                  hideIcon={isEditing && Boolean(coverTestData.deviation_type)}
+                  size="xs"
+                  className={`h-8 w-full text-xs ${isEditing ? "bg-white" : "bg-accent/50"} disabled:cursor-default disabled:opacity-100`}
+                >
+                  <SelectValue placeholder="Type" />
+                </SelectTrigger>
+                <SelectContent>
+                  {deviationTypes.map((type) => (
+                    <SelectItem key={type.value} value={type.value}>
+                      {type.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </ClearableField>
 
             <FastInput
               type="number"

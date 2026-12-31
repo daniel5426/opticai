@@ -109,6 +109,11 @@ export function WheelSelect({
   leaveRef.current = leave
   const handleDismiss = useCallback(() => leaveRef.current(), [])
 
+  const clear = () => {
+    setOpen(false)
+    if (!disabled && value) onSelect("")
+  }
+
   const applyTypeahead = (key: string) => {
     const now = Date.now()
     const text = ((now - typeaheadRef.current.at < 800 ? typeaheadRef.current.text : "") + key).toLowerCase()
@@ -128,6 +133,10 @@ export function WheelSelect({
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     const inNav = isInClinicalNavScope(event.currentTarget)
+    if (event.key === "Delete") {
+      event.preventDefault()
+      return clear()
+    }
     if (open) {
       const moveTo = (index: number) => {
         event.preventDefault()

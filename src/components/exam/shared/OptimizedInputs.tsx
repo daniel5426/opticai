@@ -11,8 +11,10 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog";
 import { cn } from "@/utils/tailwind";
+import { ClearableField, arrowSide } from "./ClearValueButton";
 import { flushSync } from 'react-dom';
 import { useTranslation } from "react-i18next";
+import { useAppLocale } from "@/localization/use-app-locale";
 import { UI_CONFIG } from '@/config/ui-config';
 import { useUser } from "@/contexts/UserContext";
 import { inputSyncManager } from "@/lib/input-sync-manager";
@@ -527,6 +529,7 @@ export const FastSelect = memo(function FastSelect({
     ...props
 }: FastSelectProps) {
     const { t } = useTranslation();
+    const { direction } = useAppLocale();
     const { localValue, handleValueChange } = useOptimizedSelect(value, onChange, debounceMs);
     const [open, setOpen] = useState(false);
     const knownValues = options.map((opt) => typeof opt === "string" ? opt : opt.value);
@@ -540,7 +543,11 @@ export const FastSelect = memo(function FastSelect({
         handleValueChange(next);
     };
 
-    return (
+    // An X on the filled field, and the Delete key, empty it.
+    const quickClear = props.clearable !== false;
+    const canClear = quickClear && Boolean(localValue) && !props.disabled;
+
+    const select = (
         <Select 
             {...props} 
             clearable={allowImportedValue ? false : props.clearable}
@@ -569,6 +576,7 @@ export const FastSelect = memo(function FastSelect({
                 data-tab-stop={tabStop}
                 data-clinical-nav-item="true"
                 data-clinical-nav-kind="select"
+                hideIcon={canClear}
                 onKeyDown={(event) => {
                     if (!isInClinicalNavScope(event.currentTarget)) return;
                     if (event.key === "ArrowRight") {
@@ -615,5 +623,18 @@ export const FastSelect = memo(function FastSelect({
                 })}
             </SelectContent>
         </Select>
+    );
+    if (!quickClear) return select;
+    return (
+        <ClearableField
+            filled={canClear}
+            onClear={() => {
+                setOpen(false);
+                handleValueChange("");
+            }}
+            buttonClassName={center ? undefined : arrowSide(direction)}
+        >
+            {select}
+        </ClearableField>
     );
 });

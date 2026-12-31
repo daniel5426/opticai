@@ -108,6 +108,11 @@ export function SearchableSelect({
 
   const handleTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (open) return
+    if (event.key === "Delete" && showClear) {
+      event.preventDefault()
+      choose("")
+      return
+    }
     if (isInClinicalNavScope(event.currentTarget) && ["ArrowRight", "ArrowLeft", " "].includes(event.key)) {
       event.preventDefault()
       focusClinicalNavSibling(event.currentTarget, event.key === "ArrowLeft" ? "previous" : "next")
