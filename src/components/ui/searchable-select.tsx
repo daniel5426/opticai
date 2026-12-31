@@ -189,7 +189,7 @@ export function SearchableSelect({
       >
         <Command filter={matchesLabel} defaultValue={value}>
           <CommandInput value={query} onValueChange={setQuery} placeholder={searchPlaceholder ?? t("search")} aria-label={searchPlaceholder ?? t("search")} />
-          <CommandList className="p-1">
+          <CommandList className="max-h-[min(300px,calc(var(--radix-popover-content-available-height,100vh)-3rem))] p-1">
             {choices.length === 0 && emptyContent
               ? emptyContent
               : <CommandEmpty>{t("columnFilters.noOptions")}</CommandEmpty>}

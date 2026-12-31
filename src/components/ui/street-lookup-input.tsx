@@ -1,10 +1,12 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Input } from "./input";
 import { Card } from "./card";
 import { FieldClearButton } from "./field-clear-button";
 import { cn } from "@/utils/tailwind";
+import { useListPlacement } from "@/hooks/useListPlacement";
 import { loadCityCodes, loadStreets, normalizePlaceName, searchStreets } from "@/lib/israel-streets";
 
 interface StreetLookupInputProps {
@@ -35,6 +37,7 @@ export function StreetLookupInput({ value = "", onChange, city = "", placeholder
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const placement = useListPlacement(isOpen && !disabled, containerRef, listRef, { dir });
 
   const cityKey = normalizePlaceName(city);
   const wanted = isOpen && !disabled && Boolean(cityKey);
@@ -64,7 +67,8 @@ export function StreetLookupInput({ value = "", onChange, city = "", placeholder
   useEffect(() => {
     if (!isOpen) return;
     const closeOutside = (event: MouseEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) close();
+      const target = event.target as Node;
+      if (!containerRef.current?.contains(target) && !listRef.current?.contains(target)) close();
     };
     document.addEventListener("mousedown", closeOutside);
     return () => document.removeEventListener("mousedown", closeOutside);
@@ -116,12 +120,12 @@ export function StreetLookupInput({ value = "", onChange, city = "", placeholder
         className={cn("h-9 text-start text-sm disabled:cursor-default disabled:opacity-100", showClear && "pe-6")}
       />
       {showClear && <FieldClearButton fieldRef={inputRef} onClear={() => change("")} label={t("streetLookup.label")} className="end-0" />}
-      {isOpen && !disabled && (
-        <Card className="absolute z-50 mt-1 w-full gap-0 border p-1 shadow-lg">
+      {isOpen && !disabled && createPortal(
+        <Card ref={listRef} dir={dir} className="z-[9999] gap-0 overflow-y-auto border p-1 shadow-lg" style={{ ...placement, scrollbarWidth: "thin" }}>
           {message ? (
             <p role="status" className="text-muted-foreground px-2 py-1.5 text-xs">{message}</p>
           ) : (
-            <div ref={listRef} id={listId} role="listbox" aria-label={t("streetLookup.label")} className="max-h-60 overflow-y-auto" style={{ scrollbarWidth: "thin" }}>
+            <div id={listId} role="listbox" aria-label={t("streetLookup.label")}>
               {matches.map((street, index) => (
                 <div
                   key={street.name + index}
@@ -139,7 +143,8 @@ export function StreetLookupInput({ value = "", onChange, city = "", placeholder
               ))}
             </div>
           )}
-        </Card>
+        </Card>,
+        document.body,
       )}
     </div>
   );

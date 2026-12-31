@@ -244,12 +244,12 @@ export function InventoryCatalogCombobox({
           sideOffset={6}
           align="start"
           collisionPadding={16}
-          className="bg-popover text-popover-foreground z-[9999] flex w-max max-w-[min(440px,calc(100vw-2rem))] min-w-[var(--radix-popover-trigger-width)] flex-col overflow-hidden rounded-lg border shadow-lg outline-none"
+          className="bg-popover text-popover-foreground z-[9999] flex max-h-[var(--radix-popover-content-available-height)] w-max max-w-[min(440px,calc(100vw-2rem))] min-w-[var(--radix-popover-trigger-width)] flex-col overflow-hidden rounded-lg border shadow-lg outline-none"
           dir={direction}
           onOpenAutoFocus={(event) => event.preventDefault()}
         >
           <section
-            className="catalog-dropdown-scroll max-h-[168px] shrink-0 touch-pan-y overflow-y-auto overscroll-contain p-1.5"
+            className="catalog-dropdown-scroll max-h-[168px] min-h-0 touch-pan-y overflow-y-auto overscroll-contain p-1.5"
             aria-label={lookupLabel}
           >
             {loading ? (
@@ -298,7 +298,7 @@ export function InventoryCatalogCombobox({
           <div className="border-border/50 mx-3 border-t" />
 
           <section
-            className="catalog-dropdown-scroll max-h-[188px] shrink-0 touch-pan-y overflow-y-auto overscroll-contain p-1.5"
+            className="catalog-dropdown-scroll max-h-[188px] min-h-0 touch-pan-y overflow-y-auto overscroll-contain p-1.5"
             aria-label={t("orderWorkspace.catalogSuggestions")}
           >
             {loadingCatalog ? (
